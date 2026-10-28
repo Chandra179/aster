@@ -1,10 +1,11 @@
-import { fetchFeed, type FeedItem, type Source } from '../../src/lib/feeds.ts';
+import { fetchFeed, FeedError, type FeedItem, type Source } from '../../src/lib/feeds.ts';
 
 export const KEY = 'aggregate';
 // One source per run keeps each scheduled invocation inside the free plan's 10 ms CPU limit.
 // A 125 KB feed parses in about 5 ms in Node, so two per run is too close to the limit.
 export const SOURCES_PER_RUN = 1;
-// A source that fetched fine is cached for 12 hours; one that failed is tried again after 15 minutes.
+// A source that fetched fine, or failed for good (404, 406, bad body), is cached for 12 hours;
+// one that failed for a transient reason is tried again after 15 minutes.
 export const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 export const RETRY_AFTER_MS = 15 * 60 * 1000;
 
@@ -26,6 +27,8 @@ interface SourceState {
   feedUrl?: string;
   ok: boolean;
   error?: string;
+  // The failure cannot be fixed by retrying, so it waits out the full cache time.
+  permanent?: boolean;
   checkedAt: string | null;
   items: StoredItem[];
 }
@@ -74,7 +77,7 @@ ${entries}
 function isDue(state: SourceState | undefined, source: Source, now: Date): boolean {
   if (!state?.checkedAt || state.feedUrl !== source.feedUrl) return true;
   const age = now.getTime() - Date.parse(state.checkedAt);
-  return age >= (state.ok ? CACHE_TTL_MS : RETRY_AFTER_MS);
+  return age >= (state.ok || state.permanent ? CACHE_TTL_MS : RETRY_AFTER_MS);
 }
 
 // Fetches the SOURCES_PER_RUN most overdue sources whose cache has expired, merges them into the
@@ -118,6 +121,7 @@ export async function runIngest(
         feedUrl: source.feedUrl ?? undefined,
         ok: false,
         error: message(result.reason),
+        permanent: result.reason instanceof FeedError && !result.reason.retryable,
         checkedAt,
         items: states[source.name]?.items ?? [],
       };

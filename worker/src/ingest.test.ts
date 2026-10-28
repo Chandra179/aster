@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runIngest, renderRss, KEY, type Env, type StoredState } from './ingest.ts';
-import type { FeedItem, Source } from '../../src/lib/feeds.ts';
+import { FeedError, type FeedItem, type Source } from '../../src/lib/feeds.ts';
 
 const sources: Source[] = [
   { name: 'A', siteUrl: 'https://a.example', feedUrl: 'https://a.example/feed' },
@@ -126,6 +126,20 @@ test('a failing source keeps its old items and is retried after 15 minutes, not 
   assert.deepEqual(calls, ['A', 'B', 'C'], 'A is not retried inside 15 minutes');
   await runIngest(envWith(kv), sources, failing, after(12 * HOUR + 16 * MIN));
   assert.equal(calls[3], 'A');
+});
+
+test('a permanent failure (404) is not retried after 15 minutes, only after 12 hours', async () => {
+  const { kv } = fakeKv();
+  const calls: string[] = [];
+  const gone = async (s: Source) => {
+    calls.push(s.name);
+    throw new FeedError('HTTP 404', false);
+  };
+  await runIngest(envWith(kv), [sources[0]], gone, T0);
+  await runIngest(envWith(kv), [sources[0]], gone, after(20 * MIN));
+  assert.equal(calls.length, 1);
+  await runIngest(envWith(kv), [sources[0]], gone, after(12 * HOUR));
+  assert.equal(calls.length, 2);
 });
 
 test('a changed feed URL is fetched at once even though the old one was cached', async () => {
