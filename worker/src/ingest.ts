@@ -1,0 +1,135 @@
+import { fetchFeed, type FeedItem, type Source } from '../../src/lib/feeds.ts';
+
+export const KEY = 'aggregate';
+// One source per run keeps each scheduled invocation inside the free plan's 10 ms CPU limit.
+// A 125 KB feed parses in about 5 ms in Node, so two per run is too close to the limit.
+export const SOURCES_PER_RUN = 1;
+
+export interface Env {
+  FEEDS: KVNamespace;
+  ASSETS: Fetcher;
+  SITE_URL: string;
+}
+
+export interface StoredItem {
+  source: string;
+  title: string;
+  link: string;
+  date: string;
+  summary: string;
+}
+
+interface SourceState {
+  ok: boolean;
+  error?: string;
+  checkedAt: string | null;
+  items: StoredItem[];
+}
+
+export interface StoredState {
+  cursor: number;
+  sources: Record<string, SourceState>;
+  rss: string;
+  reads: {
+    items: StoredItem[];
+    sources: { source: string; ok: boolean; error?: string; checkedAt: string | null; count: number }[];
+  };
+}
+
+type SourceFetcher = (source: Source) => Promise<FeedItem[]>;
+
+const message = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
+
+const escapeXml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+export function renderRss(items: StoredItem[], siteUrl: string, now: Date): string {
+  const entries = items
+    .map(
+      (i) => `<item>
+<title>${escapeXml(`${i.source}: ${i.title}`)}</title>
+<link>${escapeXml(i.link)}</link>
+<guid isPermaLink="true">${escapeXml(i.link)}</guid>
+<description>${escapeXml(i.summary)}</description>
+<pubDate>${new Date(i.date).toUTCString()}</pubDate>
+</item>`,
+    )
+    .join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+<title>Reads</title>
+<link>${escapeXml(siteUrl)}/reads</link>
+<description>Latest posts from other engineering blogs.</description>
+<lastBuildDate>${now.toUTCString()}</lastBuildDate>
+${entries}
+</channel>
+</rss>
+`;
+}
+
+// Fetches the next SOURCES_PER_RUN sources, merges them into the stored state,
+// and writes everything back with a single KV put.
+export async function runIngest(
+  env: Env,
+  sources: Source[],
+  fetcher: SourceFetcher = fetchFeed,
+  now: Date = new Date(),
+): Promise<StoredState> {
+  const prev = await env.FEEDS.get<StoredState>(KEY, 'json');
+  const withFeeds = sources.filter((s) => s.feedUrl);
+  const cursor = prev?.cursor ?? 0;
+  const count = Math.min(SOURCES_PER_RUN, withFeeds.length);
+  const picks = Array.from({ length: count }, (_, k) => withFeeds[(cursor + k) % withFeeds.length]);
+  const results = await Promise.allSettled(picks.map((s) => fetcher(s)));
+
+  const states: Record<string, SourceState> = { ...(prev?.sources ?? {}) };
+  const checkedAt = now.toISOString();
+
+  picks.forEach((source, i) => {
+    const result = results[i];
+    if (result.status === 'fulfilled') {
+      states[source.name] = {
+        ok: true,
+        checkedAt,
+        items: result.value.map((item) => ({ ...item, date: item.date.toISOString() })),
+      };
+    } else {
+      // Keep the last good items so a temporary failure does not empty the list.
+      states[source.name] = {
+        ok: false,
+        error: message(result.reason),
+        checkedAt,
+        items: states[source.name]?.items ?? [],
+      };
+    }
+  });
+
+  for (const s of sources) {
+    if (!s.feedUrl) states[s.name] = { ok: false, error: 'No feed URL configured', checkedAt: null, items: [] };
+    else if (!states[s.name]) states[s.name] = { ok: false, error: 'Not fetched yet', checkedAt: null, items: [] };
+  }
+
+  const items = sources
+    .flatMap((s) => states[s.name]?.items ?? [])
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+
+  const next: StoredState = {
+    cursor: withFeeds.length ? (cursor + count) % withFeeds.length : 0,
+    sources: states,
+    rss: renderRss(items, env.SITE_URL, now),
+    reads: {
+      items,
+      sources: sources.map((s) => ({
+        source: s.name,
+        ok: states[s.name].ok,
+        error: states[s.name].error,
+        checkedAt: states[s.name].checkedAt,
+        count: states[s.name].items.length,
+      })),
+    },
+  };
+
+  await env.FEEDS.put(KEY, JSON.stringify(next));
+  return next;
+}
