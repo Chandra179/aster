@@ -1,4 +1,4 @@
-import { fetchFeed, FeedError, type FeedItem, type Source } from '../../src/lib/feeds.ts';
+import { fetchFeed, feedKey, FeedError, type FeedItem, type Source } from '../../src/lib/feeds.ts';
 
 export const KEY = 'aggregate';
 // One source per run keeps each scheduled invocation inside the free plan's 10 ms CPU limit.
@@ -94,7 +94,7 @@ ${entries}
 }
 
 function isDue(state: SourceState | undefined, source: Source, now: Date): boolean {
-  if (!state?.checkedAt || state.feedUrl !== source.feedUrl || state.version !== CACHE_VERSION) return true;
+  if (!state?.checkedAt || state.feedUrl !== feedKey(source) || state.version !== CACHE_VERSION) return true;
   const age = now.getTime() - Date.parse(state.checkedAt);
   return age >= (state.ok || state.permanent ? CACHE_TTL_MS : RETRY_AFTER_MS);
 }
@@ -129,7 +129,7 @@ export async function runIngest(
     const result = results[i];
     if (result.status === 'fulfilled') {
       states[source.name] = {
-        feedUrl: source.feedUrl ?? undefined,
+        feedUrl: feedKey(source),
         version: CACHE_VERSION,
         fetched: result.value.length,
         ok: true,
@@ -142,7 +142,7 @@ export async function runIngest(
     } else {
       // Keep the last good items so a temporary failure does not empty the list.
       states[source.name] = {
-        feedUrl: source.feedUrl ?? undefined,
+        feedUrl: feedKey(source),
         version: CACHE_VERSION,
         fetched: states[source.name]?.fetched,
         ok: false,

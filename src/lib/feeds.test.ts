@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFeed, fetchWithRetry, FeedError, type Source } from './feeds.ts';
+import { parseFeed, fetchFeed, fetchWithRetry, FeedError, type Source } from './feeds.ts';
 
 const rss = `<?xml version="1.0"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
@@ -119,4 +119,45 @@ test('fetchWithRetry does not retry permanent errors', async () => {
     /HTTP 404/,
   );
   assert.equal(calls, 1);
+});
+
+const rssOf = (items: [string, string][]) =>
+  `<rss version="2.0"><channel>${items.map(([t, d]) => `<item><title>${t}</title><link>https://e.com/${t}</link><pubDate>${d}</pubDate></item>`).join('')}</channel></rss>`;
+
+async function withFetch(bodies: Record<string, string | number>, run: () => Promise<void>) {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => {
+    const body = bodies[url];
+    return typeof body === 'number' ? new Response('', { status: body }) : new Response(body);
+  }) as typeof fetch;
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+
+test('fetchFeed merges extra feeds into one source, newest first, without duplicates', async () => {
+  const merged: Source = { name: 'Go', siteUrl: 'https://go.dev', feedUrl: 'https://a.test/feed', extraFeedUrls: ['https://b.test/rss'] };
+  await withFetch(
+    {
+      'https://a.test/feed': rssOf([['one', 'Mon, 12 Oct 2026 10:00:00 GMT'], ['shared', 'Tue, 20 Oct 2026 10:00:00 GMT']]),
+      'https://b.test/rss': rssOf([['shared', 'Tue, 20 Oct 2026 10:00:00 GMT'], ['two', 'Wed, 21 Oct 2026 10:00:00 GMT']]),
+    },
+    async () => {
+      const items = await fetchFeed(merged);
+      assert.deepEqual(items.map((i) => i.title), ['two', 'shared', 'one']);
+      assert.ok(items.every((i) => i.source === 'Go'));
+    },
+  );
+});
+
+test('fetchFeed uses the feeds that worked when one fails, and throws only if all fail', async () => {
+  const merged: Source = { name: 'Go', siteUrl: 'https://go.dev', feedUrl: 'https://a.test/feed', extraFeedUrls: ['https://b.test/rss'] };
+  await withFetch({ 'https://a.test/feed': 503, 'https://b.test/rss': rssOf([['two', 'Wed, 21 Oct 2026 10:00:00 GMT']]) }, async () => {
+    assert.deepEqual((await fetchFeed(merged)).map((i) => i.title), ['two']);
+  });
+  await withFetch({ 'https://a.test/feed': 503, 'https://b.test/rss': 404 }, async () => {
+    await assert.rejects(fetchFeed(merged), /HTTP 503/);
+  });
 });

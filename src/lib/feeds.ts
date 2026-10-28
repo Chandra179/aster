@@ -4,6 +4,8 @@ export interface Source {
   name: string;
   siteUrl: string;
   feedUrl: string | null;
+  // More feeds merged into this source (same name, logo and filter chip), e.g. a newsletter.
+  extraFeedUrls?: string[];
   logo?: string;
   // Brand color; omit for black/near-black logos, which then follow the text color.
   logoColor?: string;
@@ -98,11 +100,26 @@ export class FeedError extends Error {
   }
 }
 
+// All feed URLs of a source, as one string: changes when any of them changes.
+export const feedKey = (source: Source) => [source.feedUrl, ...(source.extraFeedUrls ?? [])].join(' ');
+
+// Fetches the main feed and any extra ones together. Posts are merged, deduplicated by link and
+// capped. If some feeds fail, the ones that worked are used; only when all fail does it throw.
 export async function fetchFeed(source: Source): Promise<FeedItem[]> {
   if (!source.feedUrl) throw new FeedError('No feed URL configured', false);
+  const urls = [source.feedUrl, ...(source.extraFeedUrls ?? [])];
+  const results = await Promise.allSettled(urls.map((url) => fetchOne(url, source.name)));
+  const fulfilled = results.filter((r): r is PromiseFulfilledResult<FeedItem[]> => r.status === 'fulfilled');
+  if (!fulfilled.length) throw (results[0] as PromiseRejectedResult).reason;
+  const byLink = new Map<string, FeedItem>();
+  for (const { value } of fulfilled) for (const item of value) if (!byLink.has(item.link)) byLink.set(item.link, item);
+  return [...byLink.values()].sort((a, b) => b.date.valueOf() - a.date.valueOf()).slice(0, MAX_PER_SOURCE);
+}
+
+async function fetchOne(url: string, sourceName: string): Promise<FeedItem[]> {
   let res: Response;
   try {
-    res = await fetch(source.feedUrl, {
+    res = await fetch(url, {
       headers: {
         'user-agent': 'Mozilla/5.0 (compatible; engineering-blog-aggregator)',
         accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
@@ -115,7 +132,7 @@ export async function fetchFeed(source: Source): Promise<FeedItem[]> {
   if (!res.ok) {
     throw new FeedError(`HTTP ${res.status}`, res.status === 408 || res.status === 429 || res.status >= 500);
   }
-  return parseFeed(await res.text(), source.name);
+  return parseFeed(await res.text(), sourceName);
 }
 
 export interface RetryOptions {
