@@ -8,11 +8,15 @@ export default {
     const { pathname } = new URL(request.url);
 
     if (pathname === '/reads.xml' || pathname === '/reads.json') {
-      const state = await env.FEEDS.get<StoredState>(KEY, 'json');
+      let state = await env.FEEDS.get<StoredState>(KEY, 'json');
+      if (!state) {
+        // First request after a fresh deploy: ingest one source now instead of waiting for the cron.
+        state = await runIngest(env, sources).catch(() => null);
+      }
       if (!state) {
         return new Response('Feed not ready yet. Try again in a few minutes.', {
           status: 503,
-          headers: { 'retry-after': '900' },
+          headers: { 'retry-after': '300' },
         });
       }
       if (pathname === '/reads.xml') {
