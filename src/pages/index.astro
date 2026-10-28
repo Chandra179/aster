@@ -1,0 +1,21 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PostRow from '../components/PostRow.astro';
+import { SITE_DESCRIPTION } from '../consts';
+
+const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
+  (a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf(),
+);
+---
+
+<BaseLayout description={SITE_DESCRIPTION}>
+  <header class="space-y-2">
+    <h1 class="text-3xl font-bold tracking-tight">Blog</h1>
+    <p class="text-zinc-600 dark:text-zinc-400">{SITE_DESCRIPTION}</p>
+  </header>
+
+  <ul class="mt-6 divide-y divide-zinc-200 dark:divide-zinc-800">
+    {posts.map((post) => <PostRow post={post} />)}
+  </ul>
+</BaseLayout>

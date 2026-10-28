@@ -1,0 +1,31 @@
+---
+import type { FeedItem } from '../lib/feeds';
+
+interface Props {
+  item: FeedItem;
+}
+
+const { item } = Astro.props;
+const dateLabel = item.date.toLocaleDateString('en-US', {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+---
+
+<li class="py-6">
+  <article class="space-y-2">
+    <p class="text-sm text-zinc-500 dark:text-zinc-400">
+      <span>{item.source}</span>
+      <span aria-hidden="true"> · </span>
+      <time datetime={item.date.toISOString()}>{dateLabel}</time>
+    </p>
+    <h3 class="text-lg font-semibold tracking-tight">
+      <a class="text-zinc-900 no-underline hover:underline dark:text-zinc-100" href={item.link} target="_blank" rel="noopener noreferrer">
+        {item.title}
+      </a>
+    </h3>
+    {item.summary && <p class="text-zinc-600 dark:text-zinc-400">{item.summary}</p>}
+  </article>
+</li>

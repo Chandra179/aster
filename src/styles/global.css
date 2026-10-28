@@ -1,0 +1,26 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --color-accent: oklch(0.51 0.22 277);
+  --color-accent-dark: oklch(0.79 0.15 277);
+}
+
+@layer base {
+  html {
+    color-scheme: light dark;
+  }
+
+  body {
+    @apply bg-white text-zinc-900 font-sans antialiased dark:bg-zinc-950 dark:text-zinc-100;
+  }
+
+  a {
+    @apply text-accent dark:text-accent-dark underline-offset-4 hover:underline;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent dark:outline-accent-dark rounded-sm;
+  }
+}
