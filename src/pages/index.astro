@@ -10,19 +10,13 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
 <BaseLayout description={SITE_DESCRIPTION}>
   <header class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
     <div id="source-filter" class="flex flex-wrap gap-2" role="group" aria-label="Filter by source"></div>
-    <div class="flex items-center gap-4 text-sm">
-      <label class="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
-        Sort
-        <select id="sort" class="select-arrow appearance-none rounded border border-zinc-300 bg-transparent py-1 pr-8 pl-2 dark:border-zinc-700">
-          <option value="desc">Newest first</option>
-          <option value="asc">Oldest first</option>
-        </select>
-      </label>
-      <label class="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
-        <input id="hide-read" type="checkbox" class="h-4 w-4" />
-        <span id="hide-read-label">Hide read</span>
-      </label>
-      <button id="mark-all" class="rounded border border-zinc-300 px-2 py-1 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">Mark all read</button>
+    <div class="flex items-center gap-2 text-sm">
+      <button id="sort" type="button" class="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg border border-zinc-300 px-2 text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 aria-pressed:bg-zinc-900 aria-pressed:text-white dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:aria-pressed:bg-zinc-100 dark:aria-pressed:text-zinc-900"></button>
+      <button id="hide-read" type="button" aria-pressed="false" class="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg border border-zinc-300 px-2 text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 aria-pressed:bg-zinc-900 aria-pressed:text-white dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:aria-pressed:bg-zinc-100 dark:aria-pressed:text-zinc-900">
+        <span id="hide-read-icon" class="inline-flex"></span>
+        <span id="hide-read-count" class="text-sm tabular-nums"></span>
+      </button>
+      <button id="mark-all" type="button" class="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg border border-zinc-300 px-2 text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 aria-pressed:bg-zinc-900 aria-pressed:text-white dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:aria-pressed:bg-zinc-100 dark:aria-pressed:text-zinc-900"></button>
       <a href="/reads.xml" class="text-zinc-500 dark:text-zinc-400">RSS</a>
     </div>
   </header>
@@ -53,13 +47,14 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   const list = document.getElementById('reads-list')!;
   const sourceList = document.getElementById('sources-list')!;
   const filterEl = document.getElementById('source-filter')!;
-  const sortEl = document.getElementById('sort') as HTMLSelectElement;
+  const sortEl = document.getElementById('sort') as HTMLButtonElement;
   const pager = document.getElementById('pager')!;
   const prevBtn = document.getElementById('prev') as HTMLButtonElement;
   const nextBtn = document.getElementById('next') as HTMLButtonElement;
   const pageInfo = document.getElementById('page-info')!;
-  const hideReadEl = document.getElementById('hide-read') as HTMLInputElement;
-  const hideReadLabel = document.getElementById('hide-read-label')!;
+  const hideReadEl = document.getElementById('hide-read') as HTMLButtonElement;
+  const hideReadIcon = document.getElementById('hide-read-icon')!;
+  const hideReadCount = document.getElementById('hide-read-count')!;
   const markAllBtn = document.getElementById('mark-all') as HTMLButtonElement;
 
   // localStorage can be missing or blocked (private windows); the page then just forgets on close.
@@ -77,6 +72,8 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   let allItems: Item[] = [];
   let selected = new Set<string>();
   let page = 1;
+  let sortDir: 'asc' | 'desc' = 'desc';
+  let hideRead = false;
   const logos = new Map<string, { logo?: string; color?: string }>(
     Object.entries(JSON.parse(document.getElementById('logo-map')!.textContent ?? '{}')),
   );
@@ -107,11 +104,33 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     return icon;
   }
 
+  // Icons are fixed strings below (24px grid, stroke follows the text color), never user data.
+  const ICONS: Record<string, string> = {
+    arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+    arrowUp: '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>',
+    eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10.5 10.5 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1"/><path d="M6.6 6.6A16.5 16.5 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 4.4-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+    checkCheck: '<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>',
+    undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
+    circleCheck: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/>',
+    circleCheckFilled: '<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="m8 12.5 3 3 5-6" class="stroke-white dark:stroke-zinc-900"/>',
+  };
+  const iconSvg = (name: string, size = 20) =>
+    `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+  function setIconButton(btn: HTMLElement, icon: string, label: string) {
+    btn.innerHTML = iconSvg(icon);
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+  }
+
+  hideReadIcon.innerHTML = iconSvg('eyeOff');
+
   function applyRead(li: HTMLElement, link: string) {
     const done = isRead(read, link);
     li.querySelector('article')!.classList.toggle('opacity-60', done);
     const toggle = li.querySelector('[data-toggle]') as HTMLButtonElement;
-    toggle.textContent = done ? 'Mark unread' : 'Mark read';
+    toggle.innerHTML = iconSvg(done ? 'circleCheckFilled' : 'circleCheck', 28);
+    toggle.setAttribute('aria-label', done ? 'Mark as unread' : 'Mark as read');
+    toggle.title = done ? 'Mark as unread' : 'Mark as read';
     toggle.setAttribute('aria-pressed', String(done));
   }
 
@@ -120,9 +139,15 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   function updateCounts() {
     const inFilter = allItems.filter((i) => !selected.size || selected.has(i.source));
     const unread = inFilter.filter((i) => !isRead(read, i.link)).length;
-    hideReadLabel.textContent = `Hide read (${unread} unread)`;
-    markAllBtn.textContent = unread > 0 || !inFilter.length ? 'Mark all read' : 'Mark all unread';
+    hideReadCount.textContent = String(unread);
+    const hideLabel = `${hideRead ? 'Show' : 'Hide'} read posts (${unread} unread)`;
+    hideReadEl.setAttribute('aria-label', hideLabel);
+    hideReadEl.title = hideLabel;
+    hideReadEl.setAttribute('aria-pressed', String(hideRead));
+    if (unread > 0 || !inFilter.length) setIconButton(markAllBtn, 'checkCheck', 'Mark all as read');
+    else setIconButton(markAllBtn, 'undo', 'Mark all as unread');
     markAllBtn.disabled = !inFilter.length;
+    setIconButton(sortEl, sortDir === 'asc' ? 'arrowUp' : 'arrowDown', sortDir === 'asc' ? 'Sorted oldest first (tap for newest first)' : 'Sorted newest first (tap for oldest first)');
   }
 
   function renderItem(item: Item) {
@@ -131,6 +156,11 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     const article = el('article', 'space-y-2');
     const meta = el('p', 'flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400');
     meta.append(logoEl(item.source), `${item.source} · ${dateLabel(item.date)}`);
+    const toggle = el('button', '-my-3 -mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center text-zinc-500 dark:text-zinc-400');
+    toggle.dataset.toggle = '';
+    toggle.setAttribute('type', 'button');
+    const metaRow = el('div', 'flex items-center justify-between gap-2');
+    metaRow.append(meta, toggle);
     const heading = el('h3', 'text-lg font-semibold tracking-tight');
     const link = document.createElement('a');
     link.className = 'text-zinc-900 no-underline hover:underline dark:text-zinc-100';
@@ -139,11 +169,8 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     heading.append(link);
-    article.append(meta, heading);
+    article.append(metaRow, heading);
     if (item.summary) article.append(el('p', 'text-zinc-600 dark:text-zinc-400', item.summary));
-    const toggle = el('button', 'text-sm text-zinc-500 underline-offset-2 hover:underline dark:text-zinc-400');
-    toggle.dataset.toggle = '';
-    article.append(toggle);
     li.append(article);
     applyRead(li, item.link);
     return li;
@@ -165,8 +192,8 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   function syncUrl() {
     const params = new URLSearchParams();
     if (selected.size) params.set('source', [...selected].join(','));
-    if (sortEl.value === 'asc') params.set('sort', 'asc');
-    if (hideReadEl.checked) params.set('unread', '1');
+    if (sortDir === 'asc') params.set('sort', 'asc');
+    if (hideRead) params.set('unread', '1');
     if (page > 1) params.set('page', String(page));
     const qs = params.toString();
     history.replaceState(null, '', qs ? `?${qs}` : location.pathname);
@@ -175,15 +202,15 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   function render() {
     const bySource = allItems.filter((i) => !selected.size || selected.has(i.source));
     updateCounts();
-    const filtered = hideReadEl.checked ? bySource.filter((i) => !isRead(read, i.link)) : [...bySource];
-    const dir = sortEl.value === 'asc' ? 1 : -1;
+    const filtered = hideRead ? bySource.filter((i) => !isRead(read, i.link)) : [...bySource];
+    const dir = sortDir === 'asc' ? 1 : -1;
     filtered.sort((a, b) => dir * (Date.parse(a.date) - Date.parse(b.date)));
     const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     page = Math.min(Math.max(1, page), pages);
 
     status.textContent = filtered.length
       ? ''
-      : hideReadEl.checked && bySource.length
+      : hideRead && bySource.length
         ? "You're all caught up."
         : allItems.length
           ? 'No posts match.'
@@ -224,8 +251,8 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     );
   }
 
-  sortEl.addEventListener('change', () => { page = 1; render(); });
-  hideReadEl.addEventListener('change', () => { page = 1; render(); });
+  sortEl.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; page = 1; render(); });
+  hideReadEl.addEventListener('click', () => { hideRead = !hideRead; page = 1; render(); });
   // Acts on every post matching the current source filter, across all pages.
   markAllBtn.addEventListener('click', () => {
     const inFilter = allItems.filter((i) => !selected.size || selected.has(i.source));
@@ -280,8 +307,8 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
       const params = new URLSearchParams(location.search);
       const known = new Set(data.items.map((i) => i.source));
       selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n)));
-      sortEl.value = params.get('sort') === 'asc' ? 'asc' : 'desc';
-      hideReadEl.checked = params.get('unread') === '1';
+      sortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
+      hideRead = params.get('unread') === '1';
       page = Number.parseInt(params.get('page') ?? '1', 10) || 1;
       render();
     } catch {
@@ -291,12 +318,3 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
 
   load();
 </script>
-
-<style>
-  .select-arrow {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2371717a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 0.625rem center;
-    background-size: 0.75rem;
-  }
-</style>
