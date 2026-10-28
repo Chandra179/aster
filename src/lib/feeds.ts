@@ -4,6 +4,7 @@ export interface Source {
   name: string;
   siteUrl: string;
   feedUrl: string | null;
+  logo?: string;
 }
 
 export interface FeedItem {

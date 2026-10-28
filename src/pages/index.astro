@@ -34,7 +34,7 @@ import { SITE_DESCRIPTION } from '../consts';
 
 <script>
   interface Item { source: string; title: string; link: string; date: string; summary: string }
-  interface SourceInfo { source: string; ok: boolean; error?: string; count: number }
+  interface SourceInfo { source: string; logo?: string; ok: boolean; error?: string; count: number }
   interface Reads { items: Item[]; sources: SourceInfo[] }
 
   const status = document.getElementById('reads-status')!;
@@ -51,6 +51,7 @@ import { SITE_DESCRIPTION } from '../consts';
   let allItems: Item[] = [];
   let selected = new Set<string>();
   let page = 1;
+  const logos = new Map<string, string | undefined>();
 
   const el = (tag: string, className = '', text = '') => {
     const node = document.createElement(tag);
@@ -62,10 +63,26 @@ import { SITE_DESCRIPTION } from '../consts';
   const dateLabel = (iso: string) =>
     new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
+  // Monochrome mask so the logo takes the surrounding text color in light and dark mode.
+  function logoEl(source: string) {
+    const url = logos.get(source);
+    if (!url) {
+      return el('span', 'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-[10px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300', source[0].toUpperCase());
+    }
+    const icon = el('span', 'inline-block h-4 w-4 shrink-0 bg-current');
+    icon.style.maskImage = `url(${url})`;
+    icon.style.maskSize = 'contain';
+    icon.style.maskRepeat = 'no-repeat';
+    icon.style.maskPosition = 'center';
+    icon.setAttribute('aria-hidden', 'true');
+    return icon;
+  }
+
   function renderItem(item: Item) {
     const li = el('li', 'py-6');
     const article = el('article', 'space-y-2');
-    const meta = el('p', 'text-sm text-zinc-500 dark:text-zinc-400', `${item.source} · ${dateLabel(item.date)}`);
+    const meta = el('p', 'flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400');
+    meta.append(logoEl(item.source), `${item.source} · ${dateLabel(item.date)}`);
     const heading = el('h3', 'text-lg font-semibold tracking-tight');
     const link = document.createElement('a');
     link.className = 'text-zinc-900 no-underline hover:underline dark:text-zinc-100';
@@ -82,7 +99,9 @@ import { SITE_DESCRIPTION } from '../consts';
 
   function renderSource(s: SourceInfo) {
     const li = el('li', 'flex flex-wrap items-baseline justify-between gap-x-4');
-    li.append(el('span', 'text-zinc-900 dark:text-zinc-100', s.source));
+    const name = el('span', 'flex items-center gap-2 text-zinc-900 dark:text-zinc-100');
+    name.append(logoEl(s.source), s.source);
+    li.append(name);
     li.append(
       s.ok
         ? el('span', 'text-zinc-500 dark:text-zinc-400', `${s.count} posts`)
@@ -124,8 +143,12 @@ import { SITE_DESCRIPTION } from '../consts';
 
   function buildFilter(sources: SourceInfo[]) {
     const chip = (label: string, source?: string) => {
-      const btn = el('button', chipClass, label);
-      if (source) btn.dataset.source = source;
+      const btn = el('button', `${chipClass} inline-flex items-center gap-2`);
+      if (source) {
+        btn.dataset.source = source;
+        btn.append(logoEl(source));
+      }
+      btn.append(label);
       btn.addEventListener('click', () => {
         if (!source) selected.clear();
         else if (!selected.delete(source)) selected.add(source);
@@ -151,6 +174,7 @@ import { SITE_DESCRIPTION } from '../consts';
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: Reads = await res.json();
       allItems = data.items;
+      for (const s of data.sources) logos.set(s.source, s.logo);
       buildFilter(data.sources);
       sourceList.replaceChildren(...data.sources.map(renderSource));
 

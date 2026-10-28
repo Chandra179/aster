@@ -1,10 +1,10 @@
 [
-  { "name": "Google Developers", "siteUrl": "https://developers.googleblog.com/", "feedUrl": "https://developers.googleblog.com/feeds/posts/default" },
-  { "name": "Netflix", "siteUrl": "https://netflixtechblog.com/", "feedUrl": "https://netflixtechblog.com/feed" },
-  { "name": "Spotify", "siteUrl": "https://engineering.atspotify.com/", "feedUrl": "https://engineering.atspotify.com/feed/" },
-  { "name": "Uber", "siteUrl": "https://www.uber.com/blog/engineering/", "feedUrl": "https://www.uber.com/blog/engineering/rss/" },
-  { "name": "Anthropic", "siteUrl": "https://www.anthropic.com/", "feedUrl": null },
-  { "name": "Meta", "siteUrl": "https://engineering.fb.com/", "feedUrl": "https://engineering.fb.com/feed/" },
+  { "name": "Google Developers", "siteUrl": "https://developers.googleblog.com/", "feedUrl": "https://developers.googleblog.com/feeds/posts/default", "logo": "/logos/google.svg" },
+  { "name": "Netflix", "siteUrl": "https://netflixtechblog.com/", "feedUrl": "https://netflixtechblog.com/feed", "logo": "/logos/netflix.svg" },
+  { "name": "Spotify", "siteUrl": "https://engineering.atspotify.com/", "feedUrl": "https://engineering.atspotify.com/feed/", "logo": "/logos/spotify.svg" },
+  { "name": "Uber", "siteUrl": "https://www.uber.com/blog/engineering/", "feedUrl": "https://www.uber.com/blog/engineering/rss/", "logo": "/logos/uber.svg" },
+  { "name": "Anthropic", "siteUrl": "https://www.anthropic.com/", "feedUrl": null, "logo": "/logos/anthropic.svg" },
+  { "name": "Meta", "siteUrl": "https://engineering.fb.com/", "feedUrl": "https://engineering.fb.com/feed/", "logo": "/logos/meta.svg" },
   { "name": "OpenAI", "siteUrl": "https://openai.com/", "feedUrl": null },
-  { "name": "Cloudflare", "siteUrl": "https://blog.cloudflare.com/", "feedUrl": "https://blog.cloudflare.com/rss/" }
+  { "name": "Cloudflare", "siteUrl": "https://blog.cloudflare.com/", "feedUrl": "https://blog.cloudflare.com/rss/", "logo": "/logos/cloudflare.svg" }
 ]

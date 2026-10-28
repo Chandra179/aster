@@ -122,6 +122,7 @@ export async function runIngest(
       items,
       sources: sources.map((s) => ({
         source: s.name,
+        logo: s.logo,
         ok: states[s.name].ok,
         error: states[s.name].error,
         checkedAt: states[s.name].checkedAt,
