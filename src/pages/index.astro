@@ -13,7 +13,7 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     <div class="flex items-center gap-4 text-sm">
       <label class="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
         Sort
-        <select id="sort" class="rounded border border-zinc-300 bg-transparent px-2 py-1 dark:border-zinc-700">
+        <select id="sort" class="select-arrow appearance-none rounded border border-zinc-300 bg-transparent py-1 pr-8 pl-2 dark:border-zinc-700">
           <option value="desc">Newest first</option>
           <option value="asc">Oldest first</option>
         </select>
@@ -199,3 +199,12 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
 
   load();
 </script>
+
+<style>
+  .select-arrow {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2371717a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.625rem center;
+    background-size: 0.75rem;
+  }
+</style>
