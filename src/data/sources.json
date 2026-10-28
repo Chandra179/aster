@@ -8,5 +8,6 @@
   { "name": "OpenAI", "siteUrl": "https://openai.com/news/", "feedUrl": "https://openai.com/news/rss.xml", "logo": "/logos/openai.svg" },
   { "name": "Cloudflare", "siteUrl": "https://blog.cloudflare.com/", "feedUrl": "https://blog.cloudflare.com/rss/", "logo": "/logos/cloudflare.svg", "logoColor": "#F38020" },
   { "name": "Go", "siteUrl": "https://go.dev/blog/", "feedUrl": "https://go.dev/blog/feed.atom", "logo": "/logos/go.svg", "logoColor": "#00ADD8" },
-  { "name": "Google Research", "siteUrl": "https://research.google/blog/", "feedUrl": "https://research.google/blog/rss/", "logo": "/logos/google.svg", "logoColor": "#4285F4" }
+  { "name": "Google Research", "siteUrl": "https://research.google/blog/", "feedUrl": "https://research.google/blog/rss/", "logo": "/logos/google.svg", "logoColor": "#4285F4" },
+  { "name": "Meituan", "siteUrl": "https://tech.meituan.com/", "feedUrl": "https://tech.meituan.com/rss.xml", "logo": "/logos/meituan.svg", "logoColor": "#FFC300" }
 ]
