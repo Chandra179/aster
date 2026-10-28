@@ -3,7 +3,7 @@
   "name": "engineering-blog",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
-  // Every 5 minutes (one source per run, so all sources refresh about every 40 minutes). Free accounts allow 5 Cron Triggers.
+  // Every 5 minutes (one source per run, so all sources refresh about every 50 minutes). Free accounts allow 5 Cron Triggers.
   "triggers": { "crons": ["*/5 * * * *"] },
   // Create with: npx wrangler kv namespace create FEEDS, then paste the id here.
   "kv_namespaces": [{ "binding": "FEEDS", "id": "e4e812a74d65486abfaa76400d2b8f57" }],

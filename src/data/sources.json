@@ -5,6 +5,8 @@
   { "name": "Uber", "siteUrl": "https://www.uber.com/blog/engineering/", "feedUrl": "https://www.uber.com/blog/engineering/rss/", "logo": "/logos/uber.svg" },
   { "name": "Anthropic", "siteUrl": "https://www.anthropic.com/", "feedUrl": null, "logo": "/logos/anthropic.svg" },
   { "name": "Meta", "siteUrl": "https://engineering.fb.com/", "feedUrl": "https://engineering.fb.com/feed/", "logo": "/logos/meta.svg", "logoColor": "#0467DF" },
-  { "name": "OpenAI", "siteUrl": "https://openai.com/", "feedUrl": null, "logo": "/logos/openai.svg" },
-  { "name": "Cloudflare", "siteUrl": "https://blog.cloudflare.com/", "feedUrl": "https://blog.cloudflare.com/rss/", "logo": "/logos/cloudflare.svg", "logoColor": "#F38020" }
+  { "name": "OpenAI", "siteUrl": "https://openai.com/news/", "feedUrl": "https://openai.com/news/rss.xml", "logo": "/logos/openai.svg" },
+  { "name": "Cloudflare", "siteUrl": "https://blog.cloudflare.com/", "feedUrl": "https://blog.cloudflare.com/rss/", "logo": "/logos/cloudflare.svg", "logoColor": "#F38020" },
+  { "name": "Go", "siteUrl": "https://go.dev/blog/", "feedUrl": "https://go.dev/blog/feed.atom", "logo": "/logos/go.svg", "logoColor": "#00ADD8" },
+  { "name": "Google Research", "siteUrl": "https://research.google/blog/", "feedUrl": "https://research.google/blog/rss/", "logo": "/logos/google.svg", "logoColor": "#4285F4" }
 ]
