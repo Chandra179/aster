@@ -12,6 +12,5 @@
     "binding": "ASSETS",
     "run_worker_first": ["/reads.xml", "/reads.json"]
   },
-  // Placeholder until the real domain is set.
-  "vars": { "SITE_URL": "https://example.com" }
+  "vars": { "SITE_URL": "https://aster.chan179.com" }
 }
