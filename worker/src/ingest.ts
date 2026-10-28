@@ -10,6 +10,9 @@ export const MAX_ITEMS_PER_SOURCE = 100;
 export const MAX_TOTAL_ITEMS = 1000;
 // /reads.xml is for feed readers, which only need the latest posts.
 export const RSS_ITEMS = 50;
+// Bump when fetching or parsing changes (caps, summary length): cached sources from an older version
+// are fetched again instead of waiting out the 12 hours.
+export const CACHE_VERSION = 2;
 // A source that fetched fine, or failed for good (404, 406, bad body), is cached for 12 hours;
 // one that failed for a transient reason is tried again after 15 minutes.
 export const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
@@ -31,6 +34,9 @@ export interface StoredItem {
 
 interface SourceState {
   feedUrl?: string;
+  version?: number;
+  // Items the feed itself listed on the last good fetch (before merging with the archive).
+  fetched?: number;
   ok: boolean;
   error?: string;
   // The failure cannot be fixed by retrying, so it waits out the full cache time.
@@ -44,7 +50,7 @@ export interface StoredState {
   rss: string;
   reads: {
     items: StoredItem[];
-    sources: { source: string; ok: boolean; error?: string; checkedAt: string | null; count: number }[];
+    sources: { source: string; ok: boolean; error?: string; checkedAt: string | null; count: number; fetched?: number }[];
   };
 }
 
@@ -88,7 +94,7 @@ ${entries}
 }
 
 function isDue(state: SourceState | undefined, source: Source, now: Date): boolean {
-  if (!state?.checkedAt || state.feedUrl !== source.feedUrl) return true;
+  if (!state?.checkedAt || state.feedUrl !== source.feedUrl || state.version !== CACHE_VERSION) return true;
   const age = now.getTime() - Date.parse(state.checkedAt);
   return age >= (state.ok || state.permanent ? CACHE_TTL_MS : RETRY_AFTER_MS);
 }
@@ -124,6 +130,8 @@ export async function runIngest(
     if (result.status === 'fulfilled') {
       states[source.name] = {
         feedUrl: source.feedUrl ?? undefined,
+        version: CACHE_VERSION,
+        fetched: result.value.length,
         ok: true,
         checkedAt,
         items: mergeItems(
@@ -135,6 +143,8 @@ export async function runIngest(
       // Keep the last good items so a temporary failure does not empty the list.
       states[source.name] = {
         feedUrl: source.feedUrl ?? undefined,
+        version: CACHE_VERSION,
+        fetched: states[source.name]?.fetched,
         ok: false,
         error: message(result.reason),
         permanent: result.reason instanceof FeedError && !result.reason.retryable,
@@ -169,6 +179,7 @@ export async function runIngest(
         error: states[s.name].error,
         checkedAt: states[s.name].checkedAt,
         count: states[s.name].items.length,
+        fetched: states[s.name].fetched,
       })),
     },
   };

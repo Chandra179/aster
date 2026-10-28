@@ -39,7 +39,7 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
 
 <script>
   interface Item { source: string; title: string; link: string; date: string; summary: string }
-  interface SourceInfo { source: string; logo?: string; ok: boolean; error?: string; count: number }
+  interface SourceInfo { source: string; logo?: string; ok: boolean; error?: string; count: number; fetched?: number }
   interface Reads { items: Item[]; sources: SourceInfo[] }
 
   const status = document.getElementById('reads-status')!;
@@ -112,7 +112,7 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     li.append(name);
     li.append(
       s.ok
-        ? el('span', 'text-zinc-500 dark:text-zinc-400', `${s.count} posts`)
+        ? el('span', 'text-zinc-500 dark:text-zinc-400', s.fetched !== undefined ? `${s.count} posts (feed lists ${s.fetched})` : `${s.count} posts`)
         : el('span', 'text-amber-700 dark:text-amber-400', `Unavailable: ${s.error ?? 'unknown error'}`),
     );
     return li;

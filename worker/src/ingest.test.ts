@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runIngest, renderRss, MAX_TOTAL_ITEMS, RSS_ITEMS, KEY, type Env, type StoredState } from './ingest.ts';
+import { runIngest, renderRss, MAX_TOTAL_ITEMS, RSS_ITEMS, CACHE_VERSION, KEY, type Env, type StoredState } from './ingest.ts';
 import { FeedError, type FeedItem, type Source } from '../../src/lib/feeds.ts';
 
 const sources: Source[] = [
@@ -140,6 +140,25 @@ test('a permanent failure (404) is not retried after 15 minutes, only after 12 h
   assert.equal(calls.length, 1);
   await runIngest(envWith(kv), [sources[0]], gone, after(12 * HOUR));
   assert.equal(calls.length, 2);
+});
+
+test('a source cached under an older code version is fetched again, and records how many posts the feed listed', async () => {
+  const { kv } = fakeKv();
+  const calls: string[] = [];
+  const fetcher = async (s: Source) => {
+    calls.push(s.name);
+    return [item(s.name, 'p1', '2026-10-01T00:00:00Z'), item(s.name, 'p2', '2026-10-02T00:00:00Z')];
+  };
+  const one = [sources[0]];
+  const first = await runIngest(envWith(kv), one, fetcher, T0);
+  assert.equal(first.sources.A.fetched, 2);
+  assert.equal(first.reads.sources[0].fetched, 2);
+  await runIngest(envWith(kv), one, fetcher, after(MIN));
+  assert.equal(calls.length, 1, 'same version, still cached');
+  const old = { ...first, sources: { A: { ...first.sources.A, version: CACHE_VERSION - 1 } } };
+  const { kv: kv2 } = fakeKv(old);
+  await runIngest(envWith(kv2), one, fetcher, after(2 * MIN));
+  assert.equal(calls.length, 2, 'older version is re-fetched at once');
 });
 
 test('a changed feed URL is fetched at once even though the old one was cached', async () => {
