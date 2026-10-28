@@ -18,6 +18,11 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
           <option value="asc">Oldest first</option>
         </select>
       </label>
+      <label class="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
+        <input id="hide-read" type="checkbox" class="h-4 w-4" />
+        <span id="hide-read-label">Hide read</span>
+      </label>
+      <button id="mark-all" class="rounded border border-zinc-300 px-2 py-1 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">Mark all read</button>
       <a href="/reads.xml" class="text-zinc-500 dark:text-zinc-400">RSS</a>
     </div>
   </header>
@@ -38,6 +43,8 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
 </BaseLayout>
 
 <script>
+  import { STORAGE_KEY, isRead, loadRead, markAllRead, markRead, markUnread, saveRead } from '../lib/read-state.ts';
+
   interface Item { source: string; title: string; link: string; date: string; summary: string }
   interface SourceInfo { source: string; logo?: string; ok: boolean; error?: string; count: number; fetched?: number }
   interface Reads { items: Item[]; sources: SourceInfo[] }
@@ -51,6 +58,20 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   const prevBtn = document.getElementById('prev') as HTMLButtonElement;
   const nextBtn = document.getElementById('next') as HTMLButtonElement;
   const pageInfo = document.getElementById('page-info')!;
+  const hideReadEl = document.getElementById('hide-read') as HTMLInputElement;
+  const hideReadLabel = document.getElementById('hide-read-label')!;
+  const markAllBtn = document.getElementById('mark-all') as HTMLButtonElement;
+
+  // localStorage can be missing or blocked (private windows); the page then just forgets on close.
+  const store = (() => {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  })();
+  let read = loadRead(store);
+  const persist = () => saveRead(store, read);
 
   const PAGE_SIZE = 10;
   let allItems: Item[] = [];
@@ -86,8 +107,18 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     return icon;
   }
 
+  function applyRead(li: HTMLElement, link: string) {
+    const done = isRead(read, link);
+    li.querySelector('article')!.classList.toggle('opacity-60', done);
+    li.querySelector('[data-dot]')!.classList.toggle('invisible', done);
+    const toggle = li.querySelector('[data-toggle]') as HTMLButtonElement;
+    toggle.textContent = done ? 'Mark unread' : 'Mark read';
+    toggle.setAttribute('aria-pressed', String(done));
+  }
+
   function renderItem(item: Item) {
     const li = el('li', 'py-6');
+    li.dataset.link = item.link;
     const article = el('article', 'space-y-2');
     const meta = el('p', 'flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400');
     meta.append(logoEl(item.source), `${item.source} · ${dateLabel(item.date)}`);
@@ -98,10 +129,17 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     link.href = item.link;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    heading.append(link);
+    const dot = el('span', 'mr-2 inline-block h-2 w-2 rounded-full bg-sky-500 align-middle');
+    dot.dataset.dot = '';
+    dot.setAttribute('aria-hidden', 'true');
+    heading.append(dot, link);
     article.append(meta, heading);
     if (item.summary) article.append(el('p', 'text-zinc-600 dark:text-zinc-400', item.summary));
+    const toggle = el('button', 'text-sm text-zinc-500 underline-offset-2 hover:underline dark:text-zinc-400');
+    toggle.dataset.toggle = '';
+    article.append(toggle);
     li.append(article);
+    applyRead(li, item.link);
     return li;
   }
 
@@ -122,19 +160,29 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     const params = new URLSearchParams();
     if (selected.size) params.set('source', [...selected].join(','));
     if (sortEl.value === 'asc') params.set('sort', 'asc');
+    if (hideReadEl.checked) params.set('unread', '1');
     if (page > 1) params.set('page', String(page));
     const qs = params.toString();
     history.replaceState(null, '', qs ? `?${qs}` : location.pathname);
   }
 
   function render() {
-    const filtered = allItems.filter((i) => !selected.size || selected.has(i.source));
+    const bySource = allItems.filter((i) => !selected.size || selected.has(i.source));
+    const unread = bySource.filter((i) => !isRead(read, i.link)).length;
+    hideReadLabel.textContent = `Hide read (${unread} unread)`;
+    const filtered = hideReadEl.checked ? bySource.filter((i) => !isRead(read, i.link)) : [...bySource];
     const dir = sortEl.value === 'asc' ? 1 : -1;
     filtered.sort((a, b) => dir * (Date.parse(a.date) - Date.parse(b.date)));
     const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     page = Math.min(Math.max(1, page), pages);
 
-    status.textContent = filtered.length ? '' : allItems.length ? 'No posts match.' : 'No posts are available right now.';
+    status.textContent = filtered.length
+      ? ''
+      : hideReadEl.checked && bySource.length
+        ? "You're all caught up."
+        : allItems.length
+          ? 'No posts match.'
+          : 'No posts are available right now.';
     list.replaceChildren(...filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(renderItem));
     pager.hidden = pages <= 1;
     pageInfo.textContent = `Page ${page} of ${pages}`;
@@ -172,6 +220,41 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   }
 
   sortEl.addEventListener('change', () => { page = 1; render(); });
+  hideReadEl.addEventListener('change', () => { page = 1; render(); });
+  markAllBtn.addEventListener('click', () => {
+    markAllRead(read, allItems.filter((i) => !selected.size || selected.has(i.source)).map((i) => i.link));
+    persist();
+    render();
+  });
+  // Opening a post (click, Enter or middle-click) marks it read; the row is updated in place so the
+  // list does not jump. The Mark read/unread button toggles it.
+  function setRead(li: HTMLElement, done: boolean) {
+    const link = li.dataset.link!;
+    if (done) markRead(read, link);
+    else markUnread(read, link);
+    persist();
+    applyRead(li, link);
+    const unread = allItems.filter((i) => (!selected.size || selected.has(i.source)) && !isRead(read, i.link)).length;
+    hideReadLabel.textContent = `Hide read (${unread} unread)`;
+  }
+  const onOpen = (e: MouseEvent) => {
+    const target = e.target as HTMLElement;
+    const li = target.closest('li[data-link]') as HTMLElement | null;
+    if (!li) return;
+    if (target.closest('[data-toggle]')) {
+      if (e.type === 'click') setRead(li, !isRead(read, li.dataset.link!));
+    } else if (target.closest('a') && (e.type === 'click' || e.button === 1)) {
+      setRead(li, true);
+    }
+  };
+  list.addEventListener('click', onOpen);
+  list.addEventListener('auxclick', onOpen);
+  // Keep other open tabs in step.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORAGE_KEY) return;
+    read = loadRead(store);
+    render();
+  });
   const goTo = (n: number) => { page = n; render(); list.scrollIntoView({ block: 'start' }); };
   prevBtn.addEventListener('click', () => goTo(page - 1));
   nextBtn.addEventListener('click', () => goTo(page + 1));
@@ -190,6 +273,7 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
       const known = new Set(data.items.map((i) => i.source));
       selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n)));
       sortEl.value = params.get('sort') === 'asc' ? 'asc' : 'desc';
+      hideReadEl.checked = params.get('unread') === '1';
       page = Number.parseInt(params.get('page') ?? '1', 10) || 1;
       render();
     } catch {
