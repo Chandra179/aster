@@ -6,15 +6,18 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro check && astro build",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "test": "node --test --experimental-strip-types src/lib/feeds.test.ts"
   },
   "dependencies": {
     "@astrojs/rss": "^4.0.19",
-    "astro": "^6.4.8"
+    "astro": "^6.4.8",
+    "fast-xml-parser": "^5.11.2"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^22.20.5",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
     "vite": "^7.3.7"
