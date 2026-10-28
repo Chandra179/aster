@@ -5,6 +5,6 @@
   { "name": "Uber", "siteUrl": "https://www.uber.com/blog/engineering/", "feedUrl": "https://www.uber.com/blog/engineering/rss/", "logo": "/logos/uber.svg" },
   { "name": "Anthropic", "siteUrl": "https://www.anthropic.com/", "feedUrl": null, "logo": "/logos/anthropic.svg" },
   { "name": "Meta", "siteUrl": "https://engineering.fb.com/", "feedUrl": "https://engineering.fb.com/feed/", "logo": "/logos/meta.svg" },
-  { "name": "OpenAI", "siteUrl": "https://openai.com/", "feedUrl": null },
+  { "name": "OpenAI", "siteUrl": "https://openai.com/", "feedUrl": null, "logo": "/logos/openai.svg" },
   { "name": "Cloudflare", "siteUrl": "https://blog.cloudflare.com/", "feedUrl": "https://blog.cloudflare.com/rss/", "logo": "/logos/cloudflare.svg" }
 ]
