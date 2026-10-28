@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STORAGE_KEY, isRead, loadRead, markAllRead, markRead, markUnread, saveRead, type StorageLike } from './read-state.ts';
+import { STORAGE_KEY, isRead, loadRead, markAllRead, markAllUnread, markRead, markUnread, saveRead, type StorageLike } from './read-state.ts';
 
 const memory = (initial?: string): StorageLike & { value: string | null } => {
   const s = { value: initial ?? null, getItem: () => s.value, setItem: (_k: string, v: string) => void (s.value = v) };
@@ -32,6 +32,13 @@ test('markAllRead marks every given link', () => {
   const map = {};
   markAllRead(map, ['a', 'b', 'c'], NOW);
   assert.deepEqual(Object.keys(map), ['a', 'b', 'c']);
+});
+
+test('markAllUnread clears only the given links', () => {
+  const map = {};
+  markAllRead(map, ['a', 'b', 'c'], NOW);
+  markAllUnread(map, ['a', 'c']);
+  assert.deepEqual(Object.keys(map), ['b']);
 });
 
 test('entries older than a year are dropped on load', () => {

@@ -46,3 +46,7 @@ export function markUnread(map: ReadMap, link: string): void {
 export function markAllRead(map: ReadMap, links: string[], now: number = Date.now()): void {
   for (const link of links) markRead(map, link, now);
 }
+
+export function markAllUnread(map: ReadMap, links: string[]): void {
+  for (const link of links) markUnread(map, link);
+}

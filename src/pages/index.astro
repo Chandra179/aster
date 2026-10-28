@@ -23,6 +23,7 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
         <span id="hide-read-label">Hide read</span>
       </label>
       <button id="mark-all" class="rounded border border-zinc-300 px-2 py-1 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">Mark all read</button>
+      <button id="mark-none" class="rounded border border-zinc-300 px-2 py-1 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">Mark all unread</button>
       <a href="/reads.xml" class="text-zinc-500 dark:text-zinc-400">RSS</a>
     </div>
   </header>
@@ -43,7 +44,7 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
 </BaseLayout>
 
 <script>
-  import { STORAGE_KEY, isRead, loadRead, markAllRead, markRead, markUnread, saveRead } from '../lib/read-state.ts';
+  import { STORAGE_KEY, isRead, loadRead, markAllRead, markAllUnread, markRead, markUnread, saveRead } from '../lib/read-state.ts';
 
   interface Item { source: string; title: string; link: string; date: string; summary: string }
   interface SourceInfo { source: string; logo?: string; ok: boolean; error?: string; count: number; fetched?: number }
@@ -61,6 +62,7 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   const hideReadEl = document.getElementById('hide-read') as HTMLInputElement;
   const hideReadLabel = document.getElementById('hide-read-label')!;
   const markAllBtn = document.getElementById('mark-all') as HTMLButtonElement;
+  const markNoneBtn = document.getElementById('mark-none') as HTMLButtonElement;
 
   // localStorage can be missing or blocked (private windows); the page then just forgets on close.
   const store = (() => {
@@ -221,11 +223,16 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
 
   sortEl.addEventListener('change', () => { page = 1; render(); });
   hideReadEl.addEventListener('change', () => { page = 1; render(); });
-  markAllBtn.addEventListener('click', () => {
-    markAllRead(read, allItems.filter((i) => !selected.size || selected.has(i.source)).map((i) => i.link));
+  // Both buttons act on every post matching the current source filter, across all pages.
+  const markAll = (done: boolean) => {
+    const links = allItems.filter((i) => !selected.size || selected.has(i.source)).map((i) => i.link);
+    if (done) markAllRead(read, links);
+    else markAllUnread(read, links);
     persist();
     render();
-  });
+  };
+  markAllBtn.addEventListener('click', () => markAll(true));
+  markNoneBtn.addEventListener('click', () => markAll(false));
   // Opening a post (click, Enter or middle-click) marks it read; the row is updated in place so the
   // list does not jump. The Mark read/unread button toggles it.
   function setRead(li: HTMLElement, done: boolean) {
