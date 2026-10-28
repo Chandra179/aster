@@ -4,6 +4,9 @@ export const KEY = 'aggregate';
 // One source per run keeps each scheduled invocation inside the free plan's 10 ms CPU limit.
 // A 125 KB feed parses in about 5 ms in Node, so two per run is too close to the limit.
 export const SOURCES_PER_RUN = 1;
+// A source that fetched fine is cached for 12 hours; one that failed is tried again after 15 minutes.
+export const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+export const RETRY_AFTER_MS = 15 * 60 * 1000;
 
 export interface Env {
   FEEDS: KVNamespace;
@@ -20,6 +23,7 @@ export interface StoredItem {
 }
 
 interface SourceState {
+  feedUrl?: string;
   ok: boolean;
   error?: string;
   checkedAt: string | null;
@@ -27,7 +31,6 @@ interface SourceState {
 }
 
 export interface StoredState {
-  cursor: number;
   sources: Record<string, SourceState>;
   rss: string;
   reads: {
@@ -68,8 +71,15 @@ ${entries}
 `;
 }
 
-// Fetches the next SOURCES_PER_RUN sources, merges them into the stored state,
-// and writes everything back with a single KV put.
+function isDue(state: SourceState | undefined, source: Source, now: Date): boolean {
+  if (!state?.checkedAt || state.feedUrl !== source.feedUrl) return true;
+  const age = now.getTime() - Date.parse(state.checkedAt);
+  return age >= (state.ok ? CACHE_TTL_MS : RETRY_AFTER_MS);
+}
+
+// Fetches the SOURCES_PER_RUN most overdue sources whose cache has expired, merges them into the
+// stored state, and writes everything back with a single KV put. When every source is still
+// cached it writes nothing.
 export async function runIngest(
   env: Env,
   sources: Source[],
@@ -78,9 +88,16 @@ export async function runIngest(
 ): Promise<StoredState> {
   const prev = await env.FEEDS.get<StoredState>(KEY, 'json');
   const withFeeds = sources.filter((s) => s.feedUrl);
-  const cursor = prev?.cursor ?? 0;
-  const count = Math.min(SOURCES_PER_RUN, withFeeds.length);
-  const picks = Array.from({ length: count }, (_, k) => withFeeds[(cursor + k) % withFeeds.length]);
+  const age = (s: Source) => Date.parse(prev?.sources[s.name]?.checkedAt ?? '') || 0;
+  const picks = withFeeds
+    .filter((s) => isDue(prev?.sources[s.name], s, now))
+    .sort((a, b) => age(a) - age(b))
+    .slice(0, SOURCES_PER_RUN);
+
+  const sameList =
+    prev?.reads.sources.length === sources.length && sources.every((s, i) => prev.reads.sources[i].source === s.name);
+  if (prev && picks.length === 0 && sameList) return prev;
+
   const results = await Promise.allSettled(picks.map((s) => fetcher(s)));
 
   const states: Record<string, SourceState> = { ...(prev?.sources ?? {}) };
@@ -90,6 +107,7 @@ export async function runIngest(
     const result = results[i];
     if (result.status === 'fulfilled') {
       states[source.name] = {
+        feedUrl: source.feedUrl ?? undefined,
         ok: true,
         checkedAt,
         items: result.value.map((item) => ({ ...item, date: item.date.toISOString() })),
@@ -97,6 +115,7 @@ export async function runIngest(
     } else {
       // Keep the last good items so a temporary failure does not empty the list.
       states[source.name] = {
+        feedUrl: source.feedUrl ?? undefined,
         ok: false,
         error: message(result.reason),
         checkedAt,
@@ -115,7 +134,6 @@ export async function runIngest(
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
 
   const next: StoredState = {
-    cursor: withFeeds.length ? (cursor + count) % withFeeds.length : 0,
     sources: states,
     rss: renderRss(items, env.SITE_URL, now),
     reads: {

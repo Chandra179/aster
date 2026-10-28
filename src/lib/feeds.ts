@@ -88,12 +88,55 @@ export function parseFeed(xml: string, source: string): FeedItem[] {
     .slice(0, MAX_PER_SOURCE);
 }
 
+// retryable tells fetchWithRetry whether another attempt can help: network or TLS failures,
+// timeouts, 408, 429 and 5xx do; 404, 406 and unparseable bodies do not.
+export class FeedError extends Error {
+  retryable: boolean;
+  constructor(message: string, retryable: boolean) {
+    super(message);
+    this.retryable = retryable;
+  }
+}
+
 export async function fetchFeed(source: Source): Promise<FeedItem[]> {
-  if (!source.feedUrl) throw new Error('No feed URL configured');
-  const res = await fetch(source.feedUrl, {
-    headers: { 'user-agent': 'engineering-blog-aggregator' },
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!source.feedUrl) throw new FeedError('No feed URL configured', false);
+  let res: Response;
+  try {
+    res = await fetch(source.feedUrl, {
+      headers: {
+        'user-agent': 'Mozilla/5.0 (compatible; engineering-blog-aggregator)',
+        accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
+      },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new FeedError(err instanceof Error ? err.message : String(err), true);
+  }
+  if (!res.ok) {
+    throw new FeedError(`HTTP ${res.status}`, res.status === 408 || res.status === 429 || res.status >= 500);
+  }
   return parseFeed(await res.text(), source.name);
+}
+
+export interface RetryOptions {
+  retries?: number;
+  baseMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+// Retries transient failures with exponential backoff: baseMs, 2x, 4x, ... (5, 10, 20, 40, 80 s by default).
+export async function fetchWithRetry(
+  source: Source,
+  { retries = 5, baseMs = 5000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }: RetryOptions = {},
+  fetcher: (source: Source) => Promise<FeedItem[]> = fetchFeed,
+): Promise<FeedItem[]> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetcher(source);
+    } catch (err) {
+      const retryable = err instanceof FeedError ? err.retryable : false;
+      if (!retryable || attempt >= retries) throw err;
+      await sleep(baseMs * 2 ** attempt);
+    }
+  }
 }

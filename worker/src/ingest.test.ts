@@ -36,7 +36,12 @@ const item = (source: string, title: string, date: string): FeedItem => ({
   summary: `${title} summary`,
 });
 
-test('each run fetches one source and advances the cursor, with one KV write', async () => {
+const T0 = new Date('2026-10-28T12:00:00Z');
+const after = (ms: number) => new Date(T0.getTime() + ms);
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+test('each run fetches one source, with one KV write', async () => {
   const { kv, writes } = fakeKv();
   const called: string[] = [];
   const fetcher = async (s: Source) => {
@@ -44,35 +49,47 @@ test('each run fetches one source and advances the cursor, with one KV write', a
     return [item(s.name, 'post', '2026-10-20T00:00:00Z')];
   };
 
-  const state = await runIngest(envWith(kv), sources, fetcher, new Date('2026-10-28T12:00:00Z'));
+  const state = await runIngest(envWith(kv), sources, fetcher, T0);
 
   assert.deepEqual(called, ['A']);
-  assert.equal(state.cursor, 1);
   assert.equal(writes(), 1, 'exactly one KV write per run');
   assert.equal(state.reads.items.length, 1);
 });
 
-test('runs rotate through every source with a feed and wrap around', async () => {
+test('runs work through every source once, then stop while the cache is fresh', async () => {
+  const { kv, writes } = fakeKv();
+  const calls: string[] = [];
+  const fetcher = async (s: Source) => {
+    calls.push(s.name);
+    return [];
+  };
+  for (let run = 0; run < 5; run++) await runIngest(envWith(kv), sources, fetcher, after(run * 5 * MIN));
+
+  assert.deepEqual(calls, ['A', 'B', 'C']);
+  assert.equal(writes(), 3, 'no KV write once every source is cached');
+});
+
+test('a source is fetched again once its 12 hour cache expires, oldest first', async () => {
   const { kv } = fakeKv();
   const calls: string[] = [];
   const fetcher = async (s: Source) => {
     calls.push(s.name);
     return [];
   };
-  let state: StoredState | undefined;
-  for (let run = 0; run < 4; run++) state = await runIngest(envWith(kv), sources, fetcher);
-
-  assert.deepEqual(calls, ['A', 'B', 'C', 'A']);
-  assert.equal(state?.cursor, 1);
+  for (let run = 0; run < 3; run++) await runIngest(envWith(kv), sources, fetcher, after(run * MIN));
+  await runIngest(envWith(kv), sources, fetcher, after(12 * HOUR - MIN));
+  assert.equal(calls.length, 3, 'still cached just before 12 hours');
+  await runIngest(envWith(kv), sources, fetcher, after(12 * HOUR));
+  await runIngest(envWith(kv), sources, fetcher, after(12 * HOUR + 5 * MIN));
+  assert.deepEqual(calls, ['A', 'B', 'C', 'A', 'B']);
 });
 
 test("a failed fetch keeps that source's last good items and records the error", async () => {
-  const seeded = await runIngest(envWith(fakeKv().kv), sources, async (s) => [item(s.name, 'old', '2026-10-01T00:00:00Z')]);
-  const { kv } = fakeKv(seeded);
-  // The seeded run fetched A. The next run's cursor points at B, so make B fail.
+  const { kv } = fakeKv();
+  await runIngest(envWith(kv), sources, async (s) => [item(s.name, 'old', '2026-10-01T00:00:00Z')], T0);
   const state = await runIngest(envWith(kv), sources, async () => {
     throw new Error('HTTP 503');
-  }, new Date('2026-10-28T12:15:00Z'));
+  }, after(MIN));
 
   const b = state.reads.sources.find((s) => s.source === 'B');
   assert.equal(b?.ok, false);
@@ -84,18 +101,44 @@ test("a failed fetch keeps that source's last good items and records the error",
   assert.ok(state.reads.items.some((i) => i.title === 'old'));
 });
 
-test('a failing source that keeps its items shows the error next to its old count', async () => {
-  const seeded = await runIngest(envWith(fakeKv().kv), sources, async (s) => [item(s.name, 'old', '2026-10-01T00:00:00Z')]);
-  // Cursor is at B. Run three times with A failing to reach A again.
-  const { kv } = fakeKv({ ...seeded, cursor: 0 });
-  const state = await runIngest(envWith(kv), sources, async () => {
+test('a failing source keeps its old items and is retried after 15 minutes, not before', async () => {
+  const { kv } = fakeKv();
+  const ok = async (s: Source) => [item(s.name, 'old', '2026-10-01T00:00:00Z')];
+  for (let run = 0; run < 3; run++) await runIngest(envWith(kv), sources, ok, after(run * MIN));
+
+  const calls: string[] = [];
+  const failing = async (s: Source) => {
+    calls.push(s.name);
     throw new Error('HTTP 503');
-  });
+  };
+  // A expires first, at 12 hours, and fails.
+  const state = await runIngest(envWith(kv), sources, failing, after(12 * HOUR));
   const a = state.reads.sources.find((s) => s.source === 'A');
   assert.equal(a?.ok, false);
   assert.equal(a?.error, 'HTTP 503');
   assert.equal(a?.count, 1, 'previous items are kept');
   assert.ok(state.reads.items.some((i) => i.title === 'old'));
+
+  // B expires one minute later, so it is next. Then nothing is due until A's 15 minute retry.
+  await runIngest(envWith(kv), sources, failing, after(12 * HOUR + 2 * MIN));
+  await runIngest(envWith(kv), sources, failing, after(12 * HOUR + 3 * MIN));
+  await runIngest(envWith(kv), sources, failing, after(12 * HOUR + 5 * MIN));
+  assert.deepEqual(calls, ['A', 'B', 'C'], 'A is not retried inside 15 minutes');
+  await runIngest(envWith(kv), sources, failing, after(12 * HOUR + 16 * MIN));
+  assert.equal(calls[3], 'A');
+});
+
+test('a changed feed URL is fetched at once even though the old one was cached', async () => {
+  const { kv } = fakeKv();
+  const calls: string[] = [];
+  const fetcher = async (s: Source) => {
+    calls.push(`${s.name}:${s.feedUrl}`);
+    return [];
+  };
+  const one = [sources[0]];
+  await runIngest(envWith(kv), one, fetcher, T0);
+  await runIngest(envWith(kv), [{ ...sources[0], feedUrl: 'https://a.example/new' }], fetcher, after(MIN));
+  assert.deepEqual(calls, ['A:https://a.example/feed', 'A:https://a.example/new']);
 });
 
 test('sources without a feed URL are reported, not fetched', async () => {
@@ -107,9 +150,9 @@ test('sources without a feed URL are reported, not fetched', async () => {
 });
 
 test('merged items are sorted newest first across sources', async () => {
-  const seeded = await runIngest(envWith(fakeKv().kv), sources, async () => [item('A', 'a-old', '2026-10-01T00:00:00Z')]);
-  const { kv } = fakeKv(seeded);
-  const state = await runIngest(envWith(kv), sources, async () => [item('B', 'b-new', '2026-10-25T00:00:00Z')]);
+  const { kv } = fakeKv();
+  await runIngest(envWith(kv), sources, async () => [item('A', 'a-old', '2026-10-01T00:00:00Z')], T0);
+  const state = await runIngest(envWith(kv), sources, async () => [item('B', 'b-new', '2026-10-25T00:00:00Z')], after(MIN));
   assert.deepEqual(state.reads.items.map((i) => i.title), ['b-new', 'a-old']);
 });
 

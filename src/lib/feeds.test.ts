@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFeed } from './feeds.ts';
+import { parseFeed, fetchWithRetry, FeedError, type Source } from './feeds.ts';
 
 const rss = `<?xml version="1.0"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
@@ -78,4 +78,45 @@ test('truncates long summaries', () => {
 
 test('rejects documents that are neither RSS nor Atom', () => {
   assert.throws(() => parseFeed('<html><body>Not a feed</body></html>', 'X'), /Unrecognized feed format/);
+});
+
+const src: Source = { name: 'X', siteUrl: 'https://x.example', feedUrl: 'https://x.example/feed' };
+
+test('fetchWithRetry retries transient errors with exponential backoff, then succeeds', async () => {
+  const delays: number[] = [];
+  let calls = 0;
+  const result = await fetchWithRetry(src, { sleep: async (ms) => void delays.push(ms) }, async () => {
+    calls += 1;
+    if (calls < 4) throw new FeedError('internal error', true);
+    return [];
+  });
+  assert.deepEqual(result, []);
+  assert.equal(calls, 4);
+  assert.deepEqual(delays, [5000, 10000, 20000]);
+});
+
+test('fetchWithRetry gives up after 5 retries and throws the last error', async () => {
+  const delays: number[] = [];
+  let calls = 0;
+  await assert.rejects(
+    fetchWithRetry(src, { sleep: async (ms) => void delays.push(ms) }, async () => {
+      calls += 1;
+      throw new FeedError('HTTP 503', true);
+    }),
+    /HTTP 503/,
+  );
+  assert.equal(calls, 6, 'one attempt plus 5 retries');
+  assert.deepEqual(delays, [5000, 10000, 20000, 40000, 80000]);
+});
+
+test('fetchWithRetry does not retry permanent errors', async () => {
+  let calls = 0;
+  await assert.rejects(
+    fetchWithRetry(src, { sleep: async () => {} }, async () => {
+      calls += 1;
+      throw new FeedError('HTTP 404', false);
+    }),
+    /HTTP 404/,
+  );
+  assert.equal(calls, 1);
 });

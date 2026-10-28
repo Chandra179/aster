@@ -1,4 +1,5 @@
 import sources from '../../src/data/sources.json';
+import { fetchWithRetry } from '../../src/lib/feeds.ts';
 import { KEY, runIngest, type Env, type StoredState } from './ingest.ts';
 
 const CACHE = 'public, max-age=300';
@@ -32,6 +33,7 @@ export default {
   },
 
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(runIngest(env, sources));
+    // Only the cron path retries: it can wait minutes, a visitor's request cannot.
+    ctx.waitUntil(runIngest(env, sources, (s) => fetchWithRetry(s)));
   },
 } satisfies ExportedHandler<Env>;
