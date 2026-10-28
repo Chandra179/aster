@@ -122,5 +122,5 @@ test('renderRss escapes markup and includes the site link', () => {
   assert.ok(xml.includes('<title>X: Tom &amp; &lt;Jerry&gt;</title>'));
   assert.ok(xml.includes('<link>https://x.example/a?b=1&amp;c=2</link>'));
   assert.ok(xml.includes('say &quot;hi&quot;'));
-  assert.ok(xml.includes('<link>https://site.example/reads</link>'));
+  assert.ok(xml.includes('<link>https://site.example/</link>'));
 });

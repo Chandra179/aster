@@ -59,7 +59,7 @@ export function renderRss(items: StoredItem[], siteUrl: string, now: Date): stri
 <rss version="2.0">
 <channel>
 <title>Reads</title>
-<link>${escapeXml(siteUrl)}/reads</link>
+<link>${escapeXml(siteUrl)}/</link>
 <description>Latest posts from other engineering blogs.</description>
 <lastBuildDate>${now.toUTCString()}</lastBuildDate>
 ${entries}
