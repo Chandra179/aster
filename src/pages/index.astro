@@ -1,6 +1,10 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { SITE_DESCRIPTION } from '../consts';
+import sources from '../data/sources.json';
+
+// Logos come from the build, so they show even before the Worker's stored feed includes them.
+const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.name, s.logo]));
 ---
 
 <BaseLayout description={SITE_DESCRIPTION}>
@@ -30,6 +34,7 @@ import { SITE_DESCRIPTION } from '../consts';
     <h2 id="sources-heading" class="text-lg font-semibold tracking-tight">Sources</h2>
     <ul id="sources-list" class="mt-3 space-y-2 text-sm"></ul>
   </section>
+  <script type="application/json" id="logo-map" set:html={JSON.stringify(logoMap)} />
 </BaseLayout>
 
 <script>
@@ -51,7 +56,9 @@ import { SITE_DESCRIPTION } from '../consts';
   let allItems: Item[] = [];
   let selected = new Set<string>();
   let page = 1;
-  const logos = new Map<string, string | undefined>();
+  const logos = new Map<string, string | undefined>(
+    Object.entries(JSON.parse(document.getElementById('logo-map')!.textContent ?? '{}')),
+  );
 
   const el = (tag: string, className = '', text = '') => {
     const node = document.createElement(tag);
@@ -174,7 +181,7 @@ import { SITE_DESCRIPTION } from '../consts';
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: Reads = await res.json();
       allItems = data.items;
-      for (const s of data.sources) logos.set(s.source, s.logo);
+      for (const s of data.sources) if (s.logo) logos.set(s.source, s.logo);
       buildFilter(data.sources);
       sourceList.replaceChildren(...data.sources.map(renderSource));
 
