@@ -5,6 +5,8 @@ export interface Source {
   siteUrl: string;
   feedUrl: string | null;
   logo?: string;
+  // Brand color; omit for black/near-black logos, which then follow the text color.
+  logoColor?: string;
 }
 
 export interface FeedItem {

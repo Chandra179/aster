@@ -4,7 +4,7 @@ import { SITE_DESCRIPTION } from '../consts';
 import sources from '../data/sources.json';
 
 // Logos come from the build, so they show even before the Worker's stored feed includes them.
-const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.name, s.logo]));
+const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.name, { logo: s.logo, color: s.logoColor }]));
 ---
 
 <BaseLayout description={SITE_DESCRIPTION}>
@@ -56,7 +56,7 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   let allItems: Item[] = [];
   let selected = new Set<string>();
   let page = 1;
-  const logos = new Map<string, string | undefined>(
+  const logos = new Map<string, { logo?: string; color?: string }>(
     Object.entries(JSON.parse(document.getElementById('logo-map')!.textContent ?? '{}')),
   );
 
@@ -70,13 +70,14 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   const dateLabel = (iso: string) =>
     new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-  // Monochrome mask so the logo takes the surrounding text color in light and dark mode.
+  // The SVG is a mask: brand-colored when a color is set, otherwise the text color (readable in both themes).
   function logoEl(source: string) {
-    const url = logos.get(source);
+    const { logo: url, color } = logos.get(source) ?? {};
     if (!url) {
-      return el('span', 'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-[10px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300', source[0].toUpperCase());
+      return el('span', 'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-[10px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300', source[0].toUpperCase());
     }
-    const icon = el('span', 'inline-block h-4 w-4 shrink-0 bg-current');
+    const icon = el('span', 'inline-block h-5 w-5 shrink-0 bg-current');
+    if (color) icon.style.backgroundColor = color;
     icon.style.maskImage = `url(${url})`;
     icon.style.maskSize = 'contain';
     icon.style.maskRepeat = 'no-repeat';
@@ -181,7 +182,7 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: Reads = await res.json();
       allItems = data.items;
-      for (const s of data.sources) if (s.logo) logos.set(s.source, s.logo);
+      for (const s of data.sources) if (s.logo && !logos.has(s.source)) logos.set(s.source, { logo: s.logo });
       buildFilter(data.sources);
       sourceList.replaceChildren(...data.sources.map(renderSource));
 
