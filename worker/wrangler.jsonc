@@ -6,7 +6,7 @@
   // Every 15 minutes. Free accounts allow 5 Cron Triggers.
   "triggers": { "crons": ["*/15 * * * *"] },
   // Create with: npx wrangler kv namespace create FEEDS, then paste the id here.
-  "kv_namespaces": [{ "binding": "FEEDS", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }],
+  "kv_namespaces": [{ "binding": "FEEDS", "id": "e4e812a74d65486abfaa76400d2b8f57" }],
   "assets": {
     "directory": "../dist",
     "binding": "ASSETS",
