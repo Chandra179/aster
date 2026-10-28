@@ -14,12 +14,6 @@ export interface FeedItem {
   summary: string;
 }
 
-export interface SourceStatus {
-  source: string;
-  ok: boolean;
-  count: number;
-  error?: string;
-}
 
 const MAX_PER_SOURCE = 10;
 const SUMMARY_MAX = 300;
@@ -91,7 +85,7 @@ export function parseFeed(xml: string, source: string): FeedItem[] {
     .slice(0, MAX_PER_SOURCE);
 }
 
-async function fetchFeed(source: Source): Promise<FeedItem[]> {
+export async function fetchFeed(source: Source): Promise<FeedItem[]> {
   if (!source.feedUrl) throw new Error('No feed URL configured');
   const res = await fetch(source.feedUrl, {
     headers: { 'user-agent': 'engineering-blog-aggregator' },
@@ -99,25 +93,4 @@ async function fetchFeed(source: Source): Promise<FeedItem[]> {
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return parseFeed(await res.text(), source.name);
-}
-
-// One failing source never fails the build; its error is reported instead.
-export async function loadAllFeeds(sources: Source[]): Promise<{ items: FeedItem[]; statuses: SourceStatus[] }> {
-  const results = await Promise.allSettled(sources.map(fetchFeed));
-  const statuses: SourceStatus[] = [];
-  const items: FeedItem[] = [];
-
-  results.forEach((result, i) => {
-    const name = sources[i].name;
-    if (result.status === 'fulfilled') {
-      items.push(...result.value);
-      statuses.push({ source: name, ok: true, count: result.value.length });
-    } else {
-      const error = result.reason instanceof Error ? result.reason.message : String(result.reason);
-      statuses.push({ source: name, ok: false, count: 0, error });
-    }
-  });
-
-  items.sort((a, b) => b.date.valueOf() - a.date.valueOf());
-  return { items, statuses };
 }
