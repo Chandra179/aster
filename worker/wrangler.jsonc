@@ -12,5 +12,7 @@
     "binding": "ASSETS",
     "run_worker_first": ["/reads.xml", "/reads.json"]
   },
-  "vars": { "SITE_URL": "https://aster.chan179.com" }
+  "vars": { "SITE_URL": "https://aster.chan179.com" },
+  // Serves the site on the custom domain. The chan179.com zone must be on Cloudflare.
+  "routes": [{ "pattern": "aster.chan179.com", "custom_domain": true }]
 }
