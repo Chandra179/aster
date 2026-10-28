@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runIngest, renderRss, KEY, type Env, type StoredState } from './ingest.ts';
+import { runIngest, renderRss, MAX_TOTAL_ITEMS, RSS_ITEMS, KEY, type Env, type StoredState } from './ingest.ts';
 import { FeedError, type FeedItem, type Source } from '../../src/lib/feeds.ts';
 
 const sources: Source[] = [
@@ -168,6 +168,29 @@ test('merged items are sorted newest first across sources', async () => {
   await runIngest(envWith(kv), sources, async () => [item('A', 'a-old', '2026-10-01T00:00:00Z')], T0);
   const state = await runIngest(envWith(kv), sources, async () => [item('B', 'b-new', '2026-10-25T00:00:00Z')], after(MIN));
   assert.deepEqual(state.reads.items.map((i) => i.title), ['b-new', 'a-old']);
+});
+
+test('posts a feed no longer lists stay in the archive, and a repeated post is not duplicated', async () => {
+  const { kv } = fakeKv();
+  const one = [sources[0]];
+  await runIngest(envWith(kv), one, async (s) => [item(s.name, 'p1', '2026-10-01T00:00:00Z'), item(s.name, 'p2', '2026-10-02T00:00:00Z')], T0);
+  const state = await runIngest(envWith(kv), one, async (s) => [item(s.name, 'p2', '2026-10-02T00:00:00Z'), item(s.name, 'p3', '2026-10-03T00:00:00Z')], after(12 * HOUR));
+  assert.deepEqual(state.reads.items.map((i) => i.title), ['p3', 'p2', 'p1']);
+});
+
+test('the archive is capped at 100 per source and 1000 overall, newest kept, and RSS lists 50', async () => {
+  const many = (s: string, n: number) =>
+    Array.from({ length: n }, (_, k) => item(s, `p${k}`, new Date(Date.UTC(2026, 0, 1) + k * 3600_000).toISOString()));
+  const names = Array.from({ length: 12 }, (_, k) => `S${k}`);
+  const list: Source[] = names.map((n) => ({ name: n, siteUrl: `https://${n}.example`, feedUrl: `https://${n}.example/feed` }));
+  const { kv } = fakeKv();
+  let state!: StoredState;
+  for (let k = 0; k < 12; k++) state = await runIngest(envWith(kv), list, async (s) => many(s.name, 150), after(k * MIN));
+  assert.equal(state.reads.sources[0].count <= 100, true);
+  assert.equal(state.reads.items.length, MAX_TOTAL_ITEMS);
+  const stored = Object.values(state.sources).reduce((n, s) => n + s.items.length, 0);
+  assert.equal(stored, MAX_TOTAL_ITEMS, 'per-source archive is trimmed to the same set');
+  assert.equal((state.rss.match(/<item>/g) ?? []).length, RSS_ITEMS);
 });
 
 test('renderRss escapes markup and includes the site link', () => {

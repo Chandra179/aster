@@ -4,6 +4,12 @@ export const KEY = 'aggregate';
 // One source per run keeps each scheduled invocation inside the free plan's 10 ms CPU limit.
 // A 125 KB feed parses in about 5 ms in Node, so two per run is too close to the limit.
 export const SOURCES_PER_RUN = 1;
+// Posts kept across all sources, newest first. Older ones are dropped, which also bounds the stored
+// JSON that every run has to parse inside the free plan's 10 ms CPU limit.
+export const MAX_ITEMS_PER_SOURCE = 100;
+export const MAX_TOTAL_ITEMS = 1000;
+// /reads.xml is for feed readers, which only need the latest posts.
+export const RSS_ITEMS = 50;
 // A source that fetched fine, or failed for good (404, 406, bad body), is cached for 12 hours;
 // one that failed for a transient reason is tried again after 15 minutes.
 export const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
@@ -43,6 +49,13 @@ export interface StoredState {
 }
 
 type SourceFetcher = (source: Source) => Promise<FeedItem[]>;
+
+// Posts a feed no longer lists stay in the archive. A post seen again takes the fresh copy.
+function mergeItems(old: StoredItem[], fresh: StoredItem[]): StoredItem[] {
+  const byLink = new Map(old.map((i) => [i.link, i]));
+  for (const i of fresh) byLink.set(i.link, i);
+  return [...byLink.values()].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, MAX_ITEMS_PER_SOURCE);
+}
 
 const message = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
 
@@ -113,7 +126,10 @@ export async function runIngest(
         feedUrl: source.feedUrl ?? undefined,
         ok: true,
         checkedAt,
-        items: result.value.map((item) => ({ ...item, date: item.date.toISOString() })),
+        items: mergeItems(
+          states[source.name]?.items ?? [],
+          result.value.map((item) => ({ ...item, date: item.date.toISOString() })),
+        ),
       };
     } else {
       // Keep the last good items so a temporary failure does not empty the list.
@@ -135,11 +151,15 @@ export async function runIngest(
 
   const items = sources
     .flatMap((s) => states[s.name]?.items ?? [])
-    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+    .slice(0, MAX_TOTAL_ITEMS);
+  // Items past the total cap are dropped from the per-source archive too.
+  const kept = new Set(items);
+  for (const s of sources) states[s.name].items = states[s.name].items.filter((i) => kept.has(i));
 
   const next: StoredState = {
     sources: states,
-    rss: renderRss(items, env.SITE_URL, now),
+    rss: renderRss(items.slice(0, RSS_ITEMS), env.SITE_URL, now),
     reads: {
       items,
       sources: sources.map((s) => ({

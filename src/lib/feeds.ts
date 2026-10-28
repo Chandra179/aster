@@ -18,8 +18,8 @@ export interface FeedItem {
 }
 
 
-const MAX_PER_SOURCE = 10;
-const SUMMARY_MAX = 300;
+const MAX_PER_SOURCE = 100;
+const SUMMARY_MAX = 200;
 const FETCH_TIMEOUT_MS = 10_000;
 
 const parser = new XMLParser({

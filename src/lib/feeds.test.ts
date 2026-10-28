@@ -62,17 +62,17 @@ test('parses Atom entries and prefers the alternate link', () => {
   assert.equal(item.date.toISOString(), '2026-10-15T08:00:00.000Z');
 });
 
-test('limits each source to 10 items', () => {
-  const entries = Array.from({ length: 15 }, (_, n) => `<item><title>T${n}</title><link>https://e.com/${n}</link><pubDate>Tue, ${String(n + 1).padStart(2, '0')} Oct 2026 10:00:00 GMT</pubDate></item>`).join('');
+test('limits each fetch to 100 items', () => {
+  const entries = Array.from({ length: 120 }, (_, n) => `<item><title>T${n}</title><link>https://e.com/${n}</link><pubDate>${new Date(Date.UTC(2026, 0, 1) + n * 86_400_000).toUTCString()}</pubDate></item>`).join('');
   const xml = `<rss version="2.0"><channel>${entries}</channel></rss>`;
-  assert.equal(parseFeed(xml, 'Many').length, 10);
+  assert.equal(parseFeed(xml, 'Many').length, 100);
 });
 
 test('truncates long summaries', () => {
   const long = 'word '.repeat(200);
   const xml = `<rss version="2.0"><channel><item><title>Long</title><link>https://e.com/l</link><pubDate>Tue, 20 Oct 2026 10:00:00 GMT</pubDate><description>${long}</description></item></channel></rss>`;
   const [item] = parseFeed(xml, 'Long');
-  assert.ok(item.summary.length <= 300);
+  assert.ok(item.summary.length <= 200);
   assert.ok(item.summary.endsWith('…'));
 });
 
