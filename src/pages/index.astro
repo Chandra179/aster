@@ -112,7 +112,6 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   function applyRead(li: HTMLElement, link: string) {
     const done = isRead(read, link);
     li.querySelector('article')!.classList.toggle('opacity-60', done);
-    li.querySelector('[data-dot]')!.classList.toggle('invisible', done);
     const toggle = li.querySelector('[data-toggle]') as HTMLButtonElement;
     toggle.textContent = done ? 'Mark unread' : 'Mark read';
     toggle.setAttribute('aria-pressed', String(done));
@@ -131,10 +130,7 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     link.href = item.link;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    const dot = el('span', 'mr-2 inline-block h-2 w-2 rounded-full bg-sky-500 align-middle');
-    dot.dataset.dot = '';
-    dot.setAttribute('aria-hidden', 'true');
-    heading.append(dot, link);
+    heading.append(link);
     article.append(meta, heading);
     if (item.summary) article.append(el('p', 'text-zinc-600 dark:text-zinc-400', item.summary));
     const toggle = el('button', 'text-sm text-zinc-500 underline-offset-2 hover:underline dark:text-zinc-400');
