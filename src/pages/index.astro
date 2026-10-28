@@ -4,14 +4,27 @@ import { SITE_DESCRIPTION } from '../consts';
 ---
 
 <BaseLayout description={SITE_DESCRIPTION}>
-  <header class="space-y-2">
-    <h1 class="text-3xl font-bold tracking-tight">Latest posts</h1>
-    <p class="text-zinc-600 dark:text-zinc-400">{SITE_DESCRIPTION} Each link opens the original post.</p>
-    <p class="text-sm"><a href="/reads.xml" class="text-zinc-500 dark:text-zinc-400">Subscribe to this list (RSS)</a></p>
+  <header class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+    <div id="source-filter" class="flex flex-wrap gap-2" role="group" aria-label="Filter by source"></div>
+    <div class="flex items-center gap-4 text-sm">
+      <label class="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
+        Sort
+        <select id="sort" class="rounded border border-zinc-300 bg-transparent px-2 py-1 dark:border-zinc-700">
+          <option value="desc">Newest first</option>
+          <option value="asc">Oldest first</option>
+        </select>
+      </label>
+      <a href="/reads.xml" class="text-zinc-500 dark:text-zinc-400">RSS</a>
+    </div>
   </header>
 
   <p id="reads-status" class="mt-8 text-zinc-600 dark:text-zinc-400" role="status">Loading posts…</p>
   <ul id="reads-list" class="mt-6 divide-y divide-zinc-200 dark:divide-zinc-800"></ul>
+  <nav id="pager" class="mt-6 flex items-center justify-between text-sm" aria-label="Pagination" hidden>
+    <button id="prev" class="rounded border border-zinc-300 px-3 py-1 disabled:opacity-40 dark:border-zinc-700">Previous</button>
+    <span id="page-info" class="text-zinc-500 dark:text-zinc-400"></span>
+    <button id="next" class="rounded border border-zinc-300 px-3 py-1 disabled:opacity-40 dark:border-zinc-700">Next</button>
+  </nav>
 
   <section aria-labelledby="sources-heading" class="mt-12 border-t border-zinc-200 pt-6 dark:border-zinc-800">
     <h2 id="sources-heading" class="text-lg font-semibold tracking-tight">Sources</h2>
@@ -27,6 +40,17 @@ import { SITE_DESCRIPTION } from '../consts';
   const status = document.getElementById('reads-status')!;
   const list = document.getElementById('reads-list')!;
   const sourceList = document.getElementById('sources-list')!;
+  const filterEl = document.getElementById('source-filter')!;
+  const sortEl = document.getElementById('sort') as HTMLSelectElement;
+  const pager = document.getElementById('pager')!;
+  const prevBtn = document.getElementById('prev') as HTMLButtonElement;
+  const nextBtn = document.getElementById('next') as HTMLButtonElement;
+  const pageInfo = document.getElementById('page-info')!;
+
+  const PAGE_SIZE = 10;
+  let allItems: Item[] = [];
+  let selected = new Set<string>();
+  let page = 1;
 
   const el = (tag: string, className = '', text = '') => {
     const node = document.createElement(tag);
@@ -67,14 +91,75 @@ import { SITE_DESCRIPTION } from '../consts';
     return li;
   }
 
+  function syncUrl() {
+    const params = new URLSearchParams();
+    if (selected.size) params.set('source', [...selected].join(','));
+    if (sortEl.value === 'asc') params.set('sort', 'asc');
+    if (page > 1) params.set('page', String(page));
+    const qs = params.toString();
+    history.replaceState(null, '', qs ? `?${qs}` : location.pathname);
+  }
+
+  function render() {
+    const filtered = allItems.filter((i) => !selected.size || selected.has(i.source));
+    const dir = sortEl.value === 'asc' ? 1 : -1;
+    filtered.sort((a, b) => dir * (Date.parse(a.date) - Date.parse(b.date)));
+    const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    page = Math.min(Math.max(1, page), pages);
+
+    status.textContent = filtered.length ? '' : allItems.length ? 'No posts match.' : 'No posts are available right now.';
+    list.replaceChildren(...filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(renderItem));
+    pager.hidden = pages <= 1;
+    pageInfo.textContent = `Page ${page} of ${pages}`;
+    prevBtn.disabled = page <= 1;
+    nextBtn.disabled = page >= pages;
+    for (const btn of filterEl.querySelectorAll('button')) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.source ? selected.has(btn.dataset.source) : !selected.size));
+    }
+    syncUrl();
+  }
+
+  const chipClass =
+    'rounded-full border border-zinc-300 px-3 py-1 text-sm aria-pressed:bg-zinc-900 aria-pressed:text-white dark:border-zinc-700 dark:aria-pressed:bg-zinc-100 dark:aria-pressed:text-zinc-900';
+
+  function buildFilter(sources: SourceInfo[]) {
+    const chip = (label: string, source?: string) => {
+      const btn = el('button', chipClass, label);
+      if (source) btn.dataset.source = source;
+      btn.addEventListener('click', () => {
+        if (!source) selected.clear();
+        else if (!selected.delete(source)) selected.add(source);
+        page = 1;
+        render();
+      });
+      return btn;
+    };
+    filterEl.replaceChildren(
+      chip('All'),
+      ...sources.filter((s) => s.count > 0).map((s) => chip(s.source, s.source)),
+    );
+  }
+
+  sortEl.addEventListener('change', () => { page = 1; render(); });
+  const goTo = (n: number) => { page = n; render(); list.scrollIntoView({ block: 'start' }); };
+  prevBtn.addEventListener('click', () => goTo(page - 1));
+  nextBtn.addEventListener('click', () => goTo(page + 1));
+
   async function load() {
     try {
       const res = await fetch('/reads.json');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: Reads = await res.json();
-      status.textContent = data.items.length ? '' : 'No posts are available right now.';
-      list.replaceChildren(...data.items.map(renderItem));
+      allItems = data.items;
+      buildFilter(data.sources);
       sourceList.replaceChildren(...data.sources.map(renderSource));
+
+      const params = new URLSearchParams(location.search);
+      const known = new Set(data.items.map((i) => i.source));
+      selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n)));
+      sortEl.value = params.get('sort') === 'asc' ? 'asc' : 'desc';
+      page = Number.parseInt(params.get('page') ?? '1', 10) || 1;
+      render();
     } catch {
       status.textContent = 'Posts could not be loaded. Try again later.';
     }
