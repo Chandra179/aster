@@ -142,6 +142,17 @@ test('a callback with the wrong state, wrong nonce or no cookie is rejected and 
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n, 0);
 });
 
+test('a database failure during sign-in sends the visitor back with the banner flag', { skip }, async () => {
+  const broken = {
+    prepare() {
+      throw new Error('no such table: users');
+    },
+  } as unknown as D1Database;
+  const { res } = await signIn(envWith(broken));
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/?signin=failed');
+});
+
 test('an expired session no longer signs in', { skip }, async () => {
   const { d1 } = fakeD1();
   const env = envWith(d1);

@@ -147,28 +147,35 @@ export async function handleCallback(
     return fail(err instanceof AuthError ? err.message : 'could not reach Google');
   }
 
-  const db = env.DB!;
-  const user = await db
-    .prepare(
-      `INSERT INTO users (id, google_sub, name, picture, created_at) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT (google_sub) DO UPDATE SET name = excluded.name, picture = excluded.picture
-       RETURNING id`,
-    )
-    .bind(crypto.randomUUID(), claims.sub, claims.name, claims.picture, now)
-    .first<{ id: string }>();
-  if (!user) return fail('could not save the account');
+  // A database problem (for example migrations not applied yet) sends the visitor back with the banner, not an error page.
+  let session: string;
+  try {
+    const db = env.DB!;
+    const user = await db
+      .prepare(
+        `INSERT INTO users (id, google_sub, name, picture, created_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (google_sub) DO UPDATE SET name = excluded.name, picture = excluded.picture
+         RETURNING id`,
+      )
+      .bind(crypto.randomUUID(), claims.sub, claims.name, claims.picture, now)
+      .first<{ id: string }>();
+    if (!user) return fail('could not save the account');
 
-  const token = randomToken();
-  await db.batch([
-    db.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now),
-    db
-      .prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
-      .bind(await sha256Hex(token), user.id, now, now + SESSION_MS),
-  ]);
-  const session = serializeCookie(sessionCookieName(request), token, {
-    maxAge: SESSION_MS / 1000,
-    secure: isSecure(request),
-  });
+    const token = randomToken();
+    await db.batch([
+      db.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now),
+      db
+        .prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+        .bind(await sha256Hex(token), user.id, now, now + SESSION_MS),
+    ]);
+    session = serializeCookie(sessionCookieName(request), token, {
+      maxAge: SESSION_MS / 1000,
+      secure: isSecure(request),
+    });
+  } catch (err) {
+    console.error('sign-in database error', err);
+    return fail('could not save the account');
+  }
   return redirect('/', [session, clearCookie(OAUTH_COOKIE, request, '/auth')]);
 }
 
