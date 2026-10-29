@@ -21,8 +21,8 @@ export interface FeedItem {
   link: string;
   date: Date;
   summary: string;
-  // One of our fixed topics, worked out from the post's tags and title (see categories.ts); the blog's label otherwise.
-  category?: string;
+  // Up to two of our fixed topics, worked out from the post's tags, title and summary (see categories.ts); the blog's label otherwise.
+  categories?: string[];
 }
 
 const MAX_PER_SOURCE = 100;
@@ -48,8 +48,10 @@ function text(value: unknown): string {
   return String(first).trim();
 }
 
+const plainText = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+
 function summarize(html: string): string {
-  const plain = html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  const plain = plainText(html);
   return plain.length > SUMMARY_MAX ? `${plain.slice(0, SUMMARY_MAX - 1).trimEnd()}…` : plain;
 }
 
@@ -99,14 +101,14 @@ export function parseFeedWithTitle(xml: string, source: string, fallbackCategory
   const items = rawEntries(doc)
     .filter((e) => e.title && isHttpUrl(e.link) && !Number.isNaN(Date.parse(e.date)))
     .map((e) => {
-      const category = categorize(e.tags, e.title, fallbackCategory);
+      const categories = categorize({ tags: e.tags, title: e.title, summary: plainText(e.summary) }, fallbackCategory);
       return {
         source,
         title: e.title,
         link: e.link,
         date: new Date(e.date),
         summary: summarize(e.summary),
-        ...(category && { category }),
+        ...(categories.length && { categories }),
       };
     })
     .sort((a, b) => b.date.valueOf() - a.date.valueOf())

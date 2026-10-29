@@ -114,7 +114,7 @@ const tabBtn =
   import { isHttpUrl } from '../lib/url.ts';
   import { fetchServerState, pushPending } from '../lib/sync.ts';
 
-  interface Item { source: string; title: string; link: string; date: string; summary: string; category?: string }
+  interface Item { source: string; title: string; link: string; date: string; summary: string; categories?: string[]; category?: string }
   interface SourceInfo { source: string; logo?: string; ok: boolean; error?: string; count: number; fetched?: number }
   interface Reads { items: Item[]; sources: SourceInfo[] }
 
@@ -346,11 +346,12 @@ const tabBtn =
     setTint(save, isSaved);
   }
 
-  // A post's own topic, or its blog's label when it has none (older stored posts, and the visitor's own feeds).
-  const itemCategory = (i: { source: string; category?: string }) => i.category ?? meta.get(i.source)?.category ?? '';
+  // A post's own topics, or its blog's label when it has none (older stored posts, and the visitor's own feeds).
+  const itemCategories = (i: { source: string; categories?: string[]; category?: string }): string[] =>
+    i.categories ?? [i.category ?? meta.get(i.source)?.category ?? ''];
 
-  const matches = (i: { source: string; category?: string }) =>
-    (!chosen.size || chosen.has(itemCategory(i))) && (!selected.size || selected.has(i.source));
+  const matches = (i: { source: string; categories?: string[]; category?: string }) =>
+    (!chosen.size || itemCategories(i).some((c) => chosen.has(c))) && (!selected.size || selected.has(i.source));
 
   // What the current tab lists, before the read/unread split: the feed under its filters, or saved posts.
   function baseItems(): Item[] {
@@ -439,7 +440,7 @@ const tabBtn =
   }
 
   const sourcesInCategory = () =>
-    sourceInfos.filter((s) => !chosen.size || chosen.has(meta.get(s.source)?.category ?? '') || allItems.some((i) => i.source === s.source && chosen.has(itemCategory(i))));
+    sourceInfos.filter((s) => !chosen.size || chosen.has(meta.get(s.source)?.category ?? '') || allItems.some((i) => i.source === s.source && itemCategories(i).some((c) => chosen.has(c))));
 
   function render() {
     updateCounts();
@@ -510,7 +511,7 @@ const tabBtn =
   window.addEventListener('resize', fadeChips);
 
   function buildCategories() {
-    const withPosts = new Set(allItems.map(itemCategory));
+    const withPosts = new Set(allItems.flatMap(itemCategories));
     categories = [...new Set([...meta.values()].map((m) => m.category))].filter((c): c is string => !!c && withPosts.has(c));
     categoryChips.replaceChildren(categoryChip('All', ''), ...categories.map((c) => categoryChip(c, c)));
     fadeChips();

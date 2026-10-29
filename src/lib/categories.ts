@@ -1,5 +1,6 @@
-// Picks one of our fixed topics for a post. A blog's own tags are only matched against the word lists below,
-// never shown, so a new tag can never add a chip. Order: the post's tags, then its title, then the blog's own label.
+// Picks up to two of our fixed topics for a post. A blog's own tags are only matched against the word lists below,
+// never shown, so a new tag can never add a chip. Each match is worth more in the tags than in the title, and more in
+// the title than in the summary; a post nothing matches gets the blog's own label.
 const RULES: [category: string, words: string[]][] = [
   ['AI and ML', [
     'ai', 'ml', 'machine learning', 'deep learning', 'artificial intelligence', 'llm', 'genai', 'generative', 'gpt',
@@ -49,20 +50,32 @@ const matchers = RULES.map(([category, words]) => ({
 // Lowercase letters and digits only, so "Machine-Learning" and "machine learning" are the same.
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-// The topic with the most word matches in the text; the first listed wins a tie; undefined when nothing matches.
-function best(text: string): string | undefined {
-  let top: string | undefined;
-  let topScore = 0;
-  for (const { category, re } of matchers) {
-    const score = (text.match(re) ?? []).length;
-    if (score > topScore) {
-      top = category;
-      topScore = score;
-    }
-  }
-  return top;
+export const WEIGHTS = { tags: 3, title: 2, summary: 1 };
+export const MAX_CATEGORIES = 2;
+// Longest part of the summary that is read, so a long description stays cheap to scan.
+const SUMMARY_CHARS = 600;
+
+export interface PostText {
+  tags: string[];
+  title: string;
+  summary?: string;
 }
 
-export function categorize(tags: string[], title: string, fallback?: string): string | undefined {
-  return best(tags.map(normalize).join(' ')) ?? best(normalize(title)) ?? fallback;
+// The post's topics: the best-scoring one, plus the runner-up when it scores at least half as well. A tie goes to
+// the topic listed first. Falls back to the blog's own label (or nothing) when no word matches.
+export function categorize(post: PostText, fallback?: string): string[] {
+  const parts: [string, number][] = [
+    [post.tags.map(normalize).join(' '), WEIGHTS.tags],
+    [normalize(post.title), WEIGHTS.title],
+    [normalize((post.summary ?? '').slice(0, SUMMARY_CHARS)), WEIGHTS.summary],
+  ];
+  const scored = matchers
+    .map(({ category, re }) => ({
+      category,
+      score: parts.reduce((sum, [text, weight]) => sum + (text.match(re) ?? []).length * weight, 0),
+    }))
+    .filter((c) => c.score > 0)
+    .sort((a, b) => b.score - a.score);
+  if (!scored.length) return fallback ? [fallback] : [];
+  return scored.filter((c) => c.score * 2 >= scored[0].score).slice(0, MAX_CATEGORIES).map((c) => c.category);
 }

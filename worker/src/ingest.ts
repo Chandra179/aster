@@ -12,7 +12,7 @@ export const MAX_TOTAL_ITEMS = 1000;
 export const RSS_ITEMS = 50;
 // Bump when fetching or parsing changes (caps, summary length): cached sources from an older version
 // are fetched again instead of waiting out the 12 hours.
-export const CACHE_VERSION = 3;
+export const CACHE_VERSION = 4;
 // A source that fetched fine, or failed for good (404, 406, bad body), is cached for 12 hours;
 // one that failed for a transient reason is tried again after 15 minutes.
 export const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
@@ -34,6 +34,8 @@ export interface StoredItem {
   link: string;
   date: string;
   summary: string;
+  categories?: string[];
+  // Posts stored before a post could have several topics carry this one instead.
   category?: string;
 }
 

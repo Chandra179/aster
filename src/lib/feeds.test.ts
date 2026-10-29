@@ -171,25 +171,32 @@ test('drops entries whose link is not http(s)', () => {
   assert.deepEqual(parseFeed(xml, 'S').map((i) => i.title), ['Good']);
 });
 
-test('a post gets a fixed topic from its tags, then its title, then the blog label', () => {
-  const item = (title: string, extra = '') =>
-    `<item><title>${title}</title><link>https://e.com/${encodeURIComponent(title)}</link><pubDate>Tue, 01 Jan 2030 00:00:00 GMT</pubDate>${extra}</item>`;
+test('a post gets up to two fixed topics from its tags, title and summary, else the blog label', () => {
+  const item = (title: string, extra = '', desc = '') =>
+    `<item><title>${title}</title><link>https://e.com/${encodeURIComponent(title)}</link><pubDate>Tue, 01 Jan 2030 00:00:00 GMT</pubDate><description>${desc}</description>${extra}</item>`;
   const xml = `<rss><channel>${[
     item('Our fleet moves', '<category>Kubernetes</category><category>DevOps</category>'),
     item('How we sped up Postgres queries'),
+    item('Postgres and a database', '<category>kubernetes</category>'),
     item('Our engineering culture', '<category>engineering</category>'),
     item('Tagged unknown', '<category>Misc</category>'),
+    item('Plain title', '', 'We trained a neural net with PyTorch on a GPU'),
   ].join('')}</channel></rss>`;
-  const byTitle = Object.fromEntries(parseFeed(xml, 'S', 'Web and Mobile').map((i) => [i.title, i.category]));
-  assert.equal(byTitle['Our fleet moves'], 'Infrastructure');
-  assert.equal(byTitle['How we sped up Postgres queries'], 'Data');
-  assert.equal(byTitle['Our engineering culture'], 'Web and Mobile');
-  assert.equal(byTitle['Tagged unknown'], 'Web and Mobile');
+  const byTitle = Object.fromEntries(parseFeed(xml, 'S', 'Web and Mobile').map((i) => [i.title, i.categories]));
+  assert.deepEqual(byTitle['Our fleet moves'], ['Infrastructure']);
+  assert.deepEqual(byTitle['How we sped up Postgres queries'], ['Data']);
+  assert.deepEqual(byTitle['Postgres and a database'], ['Data', 'Infrastructure']); // title scores 4, tag 3: both kept
+  assert.deepEqual(parseFeed(`<rss><channel>${item('Kubernetes on Kubernetes', '<category>Kubernetes</category>', 'a postgres note')}</channel></rss>`, 'S')[0].categories, ['Infrastructure']); // runner-up too weak
+  assert.deepEqual(byTitle['Our engineering culture'], ['Web and Mobile']);
+  assert.deepEqual(byTitle['Tagged unknown'], ['Web and Mobile']);
+  assert.deepEqual(byTitle['Plain title'], ['AI and ML']); // the summary counts too
   const noLabel = parseFeed(xml, 'S').find((i) => i.title === 'Tagged unknown');
-  assert.equal(noLabel && 'category' in noLabel, false);
+  assert.equal(noLabel && 'categories' in noLabel, false);
 });
 
-test('Atom term attributes count as tags, and the tag text is normalized', () => {
-  const xml = `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Post</title><link href="https://e.com/a"/><updated>2030-01-01T00:00:00Z</updated><category term="Machine-Learning"/></entry></feed>`;
-  assert.equal(parseFeed(xml, 'A', 'Data')[0].category, 'AI and ML');
+test('a weak second topic is dropped, and Atom term attributes count as tags', () => {
+  const entry = (extra: string) =>
+    `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Post about Kubernetes and a database</title><link href="https://e.com/a"/><updated>2030-01-01T00:00:00Z</updated>${extra}</entry></feed>`;
+  assert.deepEqual(parseFeed(entry('<category term="Machine-Learning"/><category term="llm"/><category term="AI"/>'), 'A', 'Data')[0].categories, ['AI and ML']);
+  assert.deepEqual(parseFeed(entry(''), 'A', 'Data')[0].categories, ['Infrastructure', 'Data']);
 });
