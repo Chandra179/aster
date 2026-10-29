@@ -2,6 +2,7 @@ import sources from '../../src/data/sources.json';
 import { fetchWithRetry } from '../../src/lib/feeds.ts';
 import { handleCallback, handleLogin, handleLogout, handleMe } from './auth.ts';
 import { handleGetState, handlePostState } from './state.ts';
+import { handleFeeds, refreshUserFeed, USER_FEEDS_CRON } from './userfeeds.ts';
 import { json } from './http.ts';
 import { KEY, runIngest, type Env, type StoredState } from './ingest.ts';
 
@@ -41,11 +42,18 @@ export default {
       return json({ error: 'Method not allowed' }, 405, { allow: 'GET, POST' });
     }
 
+    if (pathname === '/api/feeds') return handleFeeds(request, env);
+
     // Everything else is the static Astro site.
     return env.ASSETS.fetch(request);
   },
 
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    // The two crons are separate invocations so each gets its own CPU budget.
+    if (controller.cron === USER_FEEDS_CRON) {
+      ctx.waitUntil(refreshUserFeed(env));
+      return;
+    }
     // Only the cron path retries: it can wait minutes, a visitor's request cannot.
     ctx.waitUntil(runIngest(env, sources, (s) => fetchWithRetry(s)));
   },

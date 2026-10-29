@@ -67,6 +67,16 @@ OAuth redirect URI to `https://aster.chan179.com/auth/callback` instead of trust
 
 Hardening to do in the Cloudflare dashboard: add a rate-limiting rule for the path `/auth/*` (Security, WAF, Rate limiting
 rules; for example 20 requests per 10 seconds per IP, action Block), so nobody can hammer the Google token exchange.
+Add a second rule for `POST /api/feeds` (for example 10 requests per minute per IP): each add can make the Worker fetch a
+new address, and the 20-feed cap only counts feeds currently followed.
+
+Feeds users add themselves (`My feeds` in the filter sheet) are per user: `subscriptions` (private, at most 20 per user)
+and `feeds` (shared fetch state, one row per URL) come from `migrations/0003_user_feeds.sql`, so run the migrations command
+again. The posts are cached in KV under `userfeed:<hash>`. Only plain public `https://` addresses are accepted (no IP
+addresses, ports, credentials or internal names, and every redirect is re-checked), responses over 1 MB are refused, and
+the second cron (`2-59/5 * * * *`) refreshes the one most overdue followed feed per run: every 3 hours, backing off up to
+a day when a feed keeps failing. A feed nobody follows any more is deleted. Both crons together can use about 576 of the
+1,000 daily KV writes.
 
 Saved posts (`Saved` tab) use `article_state.archived_at` plus a small `{ source, title, date }` snapshot, added by
 `migrations/0002_saved.sql`; run the migrations command again after pulling this. Summaries shared by everyone would be

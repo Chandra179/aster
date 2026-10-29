@@ -80,7 +80,14 @@ function rawEntries(doc: Node): Node[] {
 
 // Parses one feed document into the newest items for a source.
 export function parseFeed(xml: string, source: string): FeedItem[] {
-  return rawEntries(parser.parse(xml))
+  return parseFeedWithTitle(xml, source).items;
+}
+
+// Like parseFeed, but also returns the feed's own title (empty when it has none).
+export function parseFeedWithTitle(xml: string, source: string): { title: string; items: FeedItem[] } {
+  const doc = parser.parse(xml);
+  const title = text(doc.rss?.channel?.title ?? doc.feed?.title);
+  const items = rawEntries(doc)
     .filter((e) => e.title && isHttpUrl(e.link) && !Number.isNaN(Date.parse(e.date)))
     .map((e) => ({
       source,
@@ -91,6 +98,7 @@ export function parseFeed(xml: string, source: string): FeedItem[] {
     }))
     .sort((a, b) => b.date.valueOf() - a.date.valueOf())
     .slice(0, MAX_PER_SOURCE);
+  return { title, items };
 }
 
 // retryable tells fetchWithRetry whether another attempt can help: network or TLS failures,

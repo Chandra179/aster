@@ -1,44 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { handleCallback, handleLogin, handleLogout, handleMe, pkceChallenge, sessionCookieName, verifyIdTokenClaims, type AuthEnv } from './auth.ts';
 import { MAX_SAVED, handleGetState, handlePostState, parseChanges, parseSaves } from './state.ts';
 import { parseCookies, serializeCookie } from './http.ts';
-
-// The SQL runs against real SQLite (node:sqlite) loaded with the real migration. Skipped on a Node without it.
-const sqlite = await import('node:sqlite').catch(() => null);
-const skip = !sqlite && 'node:sqlite is not available';
-
-function fakeD1() {
-  const db = new sqlite!.DatabaseSync(':memory:');
-  for (const file of ['0001_init.sql', '0002_saved.sql']) {
-    db.exec(readFileSync(new URL(`../../migrations/${file}`, import.meta.url), 'utf8'));
-  }
-  const stmt = (sql: string, params: unknown[] = []) => ({
-    bind: (...p: unknown[]) => stmt(sql, p),
-    first: async () => db.prepare(sql).get(...(params as never[])) ?? null,
-    all: async () => ({ results: db.prepare(sql).all(...(params as never[])) }),
-    run: async () => {
-      db.prepare(sql).run(...(params as never[]));
-      return { success: true };
-    },
-  });
-  const d1 = {
-    prepare: (sql: string) => stmt(sql),
-    batch: async (list: ReturnType<typeof stmt>[]) => {
-      db.exec('BEGIN');
-      try {
-        for (const s of list) await s.run();
-        db.exec('COMMIT');
-      } catch (e) {
-        db.exec('ROLLBACK');
-        throw e;
-      }
-      return [];
-    },
-  };
-  return { db, d1: d1 as unknown as D1Database };
-}
+import { fakeD1, skip } from './test-db.ts';
 
 const ORIGIN = 'https://site.example';
 const NOW = Date.UTC(2026, 9, 29, 12);

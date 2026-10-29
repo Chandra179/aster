@@ -80,6 +80,18 @@ const tabBtn =
       <div id="sheet-cats" class="flex flex-wrap gap-2"></div>
       <h3 id="sheet-sources-title" class="mb-1 mt-6 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Sources</h3>
       <ul id="sheet-sources" class="divide-y divide-zinc-100 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
+      <p id="my-feeds-hint" hidden class="mt-6 text-sm text-zinc-600 dark:text-zinc-400">Sign in to follow your own RSS or Atom feeds.</p>
+      <div id="my-feeds" hidden class="mt-6 pb-2">
+        <h3 class="mb-1 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">My feeds</h3>
+        <ul id="my-feeds-list" class="divide-y divide-zinc-100 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
+        <form id="feed-form" class="mt-3 space-y-2" novalidate>
+          <label for="feed-url" class="block text-sm text-zinc-600 dark:text-zinc-400">Add any RSS or Atom feed</label>
+          <input id="feed-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://example.com/feed.xml" class="h-12 w-full rounded-lg border border-zinc-300 bg-white px-3 text-base text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100" />
+          <input id="feed-label" type="text" maxlength="60" autocomplete="off" aria-label="Name (optional)" placeholder="Name (optional)" class="h-12 w-full rounded-lg border border-zinc-300 bg-white px-3 text-base text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100" />
+          <button id="feed-add" type="submit" class="h-11 w-full rounded-lg border border-zinc-300 text-[15px] font-semibold text-zinc-900 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-800">Add feed</button>
+          <p id="feed-msg" role="status" class="min-h-5 text-sm text-zinc-600 dark:text-zinc-400"></p>
+        </form>
+      </div>
     </div>
     <div class="border-t border-zinc-200 px-5 pb-6 pt-3 dark:border-zinc-800">
       <button id="sheet-done" type="button" class="h-12 w-full rounded-xl bg-zinc-900 text-base font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"></button>
@@ -129,6 +141,14 @@ const tabBtn =
   const sheetSources = $('sheet-sources');
   const sheetSourcesTitle = $('sheet-sources-title');
   const sheetDone = $('sheet-done');
+  const myFeeds = $('my-feeds');
+  const myFeedsHint = $('my-feeds-hint');
+  const myFeedsList = $('my-feeds-list');
+  const feedForm = $<HTMLFormElement>('feed-form');
+  const feedUrlInput = $<HTMLInputElement>('feed-url');
+  const feedLabelInput = $<HTMLInputElement>('feed-label');
+  const feedAddBtn = $<HTMLButtonElement>('feed-add');
+  const feedMsg = $('feed-msg');
 
   // localStorage can be missing or blocked (private windows); the page then just forgets on close.
   const store = (() => {
@@ -200,10 +220,13 @@ const tabBtn =
   // After the page is drawn: on the first sign-in in this browser, send what was read and saved while signed
   // out, then take the server's copy (with anything still unsent on top).
   async function startSync() {
-    const { user } = await getMe();
+    const { authEnabled, user } = await getMe();
     syncKnown = true;
+    myFeedsHint.hidden = !authEnabled || !!user;
     if (!user) return;
     signedIn = true;
+    myFeeds.hidden = false;
+    void loadMyFeeds();
     for (const e of early) recordChange(pending, e.link, e.done, e.at);
     for (const e of earlySaves) recordSave(savePendingMap, e.link, e.on, e.item, e.at);
     if (getSyncedUser(store) !== user.id) {
@@ -225,6 +248,15 @@ const tabBtn =
   }
 
   const PAGE_SIZE = 20;
+  // Curated sources come from /reads.json; the visitor's own feeds from /api/feeds (signed in only).
+  const MY_CATEGORY = 'My feeds';
+  interface MyFeed { url: string; source: string; ok: boolean; error?: string; count: number }
+  let curatedItems: Item[] = [];
+  let curatedInfos: SourceInfo[] = [];
+  let myItems: Item[] = [];
+  let myInfos: SourceInfo[] = [];
+  let myFeedList: MyFeed[] = [];
+  let myNames: string[] = [];
   let allItems: Item[] = [];
   let sourceInfos: SourceInfo[] = [];
   const byLink = new Map<string, Item>();
@@ -606,22 +638,41 @@ const tabBtn =
     render();
   });
 
+  // Combines curated and personal sources into what the page lists. A personal feed whose name matches a
+  // curated source is shown as "Name (mine)" so the two stay apart.
+  function rebuildAll() {
+    const taken = new Set(curatedInfos.map((s) => s.source));
+    const rename = (name: string) => (taken.has(name) ? `${name} (mine)` : name);
+    for (const name of myNames) meta.delete(name);
+    myNames = myInfos.map((s) => rename(s.source));
+    for (const name of myNames) meta.set(name, { category: MY_CATEGORY });
+    const mine = myItems.map((i) => ({ ...i, source: rename(i.source) }));
+    const mineInfos = myInfos.map((s) => ({ ...s, source: rename(s.source) }));
+    allItems = [...curatedItems, ...mine];
+    sourceInfos = [...curatedInfos, ...mineInfos];
+    byLink.clear();
+    for (const i of allItems) byLink.set(i.link, i);
+    buildCategories();
+    if (category && !categories.includes(category)) category = '';
+    const known = new Set(allItems.map((i) => i.source));
+    selected = new Set([...selected].filter((n) => known.has(n)));
+    const bad = sourceInfos.filter((s) => !s.ok).length;
+    sourcesSummary.textContent = `${sourceInfos.length - bad} sources ok${bad ? ` · ${bad} unavailable` : ''}`;
+    sourceList.replaceChildren(...sourceInfos.map(renderSource));
+  }
+
   async function load() {
     try {
       const res = await fetch('/reads.json');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: Reads = await res.json();
-      allItems = data.items;
-      sourceInfos = data.sources;
-      for (const i of allItems) byLink.set(i.link, i);
+      curatedItems = data.items;
+      curatedInfos = data.sources;
       for (const s of data.sources) {
         const m = meta.get(s.source) ?? {};
         if (s.logo && !m.logo) meta.set(s.source, { ...m, logo: s.logo });
       }
-      buildCategories();
-      const bad = data.sources.filter((s) => !s.ok).length;
-      sourcesSummary.textContent = `${data.sources.length - bad} sources ok${bad ? ` · ${bad} unavailable` : ''}`;
-      sourceList.replaceChildren(...data.sources.map(renderSource));
+      rebuildAll();
 
       const params = new URLSearchParams(location.search);
       const known = new Set(data.items.map((i) => i.source));
@@ -635,6 +686,90 @@ const tabBtn =
       status.textContent = 'Posts could not be loaded. Try again later.';
     }
   }
+
+  // The visitor's own feeds. Never throws: if the endpoint is missing they are simply not shown.
+  async function loadMyFeeds() {
+    try {
+      const res = await fetch('/api/feeds', { credentials: 'same-origin' });
+      if (!res.ok) return;
+      const data = (await res.json()) as { feeds: (MyFeed & { count: number })[]; items: Item[] };
+      myFeedList = data.feeds;
+      myItems = data.items.filter((i) => isHttpUrl(i.link));
+      myInfos = data.feeds.map((f) => ({ source: f.source, ok: f.ok, error: f.error, count: f.count }));
+      rebuildAll();
+      renderMyFeeds();
+      render();
+    } catch {
+      // keep what is shown
+    }
+  }
+
+  function renderMyFeeds() {
+    myFeedsList.replaceChildren(...myFeedList.map((f, i) => {
+      const li = el('li', 'flex min-h-[52px] items-center gap-3');
+      const text = el('span', 'min-w-0 flex-1');
+      text.append(
+        el('span', 'block truncate text-zinc-900 dark:text-zinc-100', myNames[i] ?? f.source),
+        f.ok
+          ? el('span', 'block truncate text-sm text-zinc-600 dark:text-zinc-400', `${f.count} posts · ${new URL(f.url).hostname}`)
+          : el('span', 'block truncate text-sm text-amber-800 dark:text-amber-400', `Unavailable: ${f.error ?? 'unknown error'}`),
+      );
+      const remove = el('button', 'h-11 shrink-0 rounded-lg px-3 text-[15px] font-semibold text-red-700 hover:bg-zinc-100 dark:text-red-400 dark:hover:bg-zinc-800', 'Remove') as HTMLButtonElement;
+      remove.setAttribute('type', 'button');
+      remove.setAttribute('aria-label', `Remove ${myNames[i] ?? f.source}`);
+      remove.addEventListener('click', async () => {
+        remove.disabled = true;
+        try {
+          const res = await fetch('/api/feeds', {
+            method: 'DELETE',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ url: f.url }),
+          });
+          if (!res.ok) throw new Error();
+          feedMsg.textContent = '';
+          await loadMyFeeds();
+        } catch {
+          remove.disabled = false;
+          feedMsg.textContent = 'Could not remove that feed. Try again.';
+        }
+      });
+      li.append(text, remove);
+      return li;
+    }));
+  }
+
+  feedForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const url = feedUrlInput.value.trim();
+    if (!url) {
+      feedMsg.textContent = 'Enter the feed address.';
+      return;
+    }
+    feedAddBtn.disabled = true;
+    feedMsg.textContent = 'Checking the feed…';
+    try {
+      const res = await fetch('/api/feeds', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url, label: feedLabelInput.value }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        feedMsg.textContent = body.error ?? 'Could not add that feed.';
+        return;
+      }
+      feedUrlInput.value = '';
+      feedLabelInput.value = '';
+      feedMsg.textContent = 'Added.';
+      await loadMyFeeds();
+    } catch {
+      feedMsg.textContent = 'Could not reach the server. Try again.';
+    } finally {
+      feedAddBtn.disabled = false;
+    }
+  });
 
   load().then(startSync);
 </script>
