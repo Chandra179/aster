@@ -1,0 +1,120 @@
+# Design: Workers AI fallback for post categories
+
+Status: draft for review. Nothing in this document is built yet.
+
+## 1. Goal
+
+Today each post gets up to two of five fixed topics (AI and ML, Infrastructure, Data, Languages, Web and Mobile) from word lists, scored over the post's tags, title and summary (`src/lib/categories.ts`). When no word matches, or only one weak word does, the post falls back to its blog's label, which is often wrong.
+
+Add a second stage: for those low-confidence posts only, ask a small Workers AI embedding model which topic the post is closest to. The rules stay the first and the fallback path.
+
+### Non-goals
+- No new chips: the topic list stays fixed, so a model can never invent a category.
+- No classification of every post, and no full-text reading.
+- No user-facing setting; this is invisible except that fewer posts land under the wrong chip.
+- No categorising of "My feeds" posts (unchanged).
+
+## 2. Current state (what this builds on)
+
+- `worker/src/ingest.ts` runs on a cron every 5 minutes, fetches one blog per run, merges new posts into per-source archives and writes the whole state (`aggregate`) to KV in one put.
+- `parseFeed` (`src/lib/feeds.ts`) calls `categorize()` per post; result is stored as `StoredItem.categories` (a legacy `category` string may exist on old posts).
+- `/reads.json` is served by the Worker straight from that state; the page filters by `categories`.
+- Free plan limits that shape everything: 10 ms CPU per invocation, 50 subrequests per request, one blog per cron run.
+
+## 3. Overview
+
+```
+cron (every 5 min)
+  └─ runIngest
+       ├─ fetchFeed(source) ──► parseFeed ──► categorize() ──► rules result + confidence
+       ├─ pick new posts whose confidence is low         (never already-classified ones)
+       ├─ if AI enabled and budget left:
+       │     one batched call: env.AI.run(embedding model, texts)   ← 1 subrequest
+       │     compare each vector with the 5 cached topic vectors (cosine)
+       │     decide topics, or keep the blog label if too far from all
+       └─ merge into archive ──► single KV put (as today)
+```
+
+The page and `/reads.json` do not change shape beyond one new optional field.
+
+## 4. Components
+
+### 4.1 Confidence from the rules (`src/lib/categories.ts`)
+`categorize()` returns, besides the categories, the top score. A post is low-confidence when no topic matched or the top score is below `LOW_SCORE` (starting value 3, which is one tag match, or one title match plus one summary match). The value is tuned in section 8.
+
+### 4.2 Topic vectors (`worker/src/ai-topics.ts`, new)
+- Five short descriptions, one per topic, for example Infrastructure: "servers, cloud, networks, Kubernetes, deployment, reliability, security and operations".
+- Embedded once with the same model and cached in KV under `topics:v1:<model>:<hash of descriptions>`. About 5 vectors of 384 numbers, so a few KB. A new model or edited description changes the key and rebuilds it. If the cache is missing, the same call that embeds the posts also embeds the descriptions (6 to 25 texts in one request).
+- Kept in a module variable for the life of the isolate to avoid repeat KV reads.
+
+### 4.3 Classifier (`worker/src/ai-classify.ts`, new)
+`classifyWithAi(env, posts) -> Map<link, string[] | null>`:
+1. Build one text per post: `title + ". " + summary` truncated to 500 characters.
+2. One `env.AI.run('@cf/baai/bge-small-en-v1.5', { text: [...] })` call for up to `AI_BATCH` (20) posts.
+3. Cosine similarity against each topic vector.
+4. Decision: top topic if similarity >= `MIN_SIM`; second topic too if it is within `MARGIN` of the top and also >= `MIN_SIM`. Below `MIN_SIM` for all topics: return null, so the blog label stays. `MIN_SIM` and `MARGIN` come from calibration (section 8).
+5. Any error (limit reached, timeout, bad response) returns null for the whole batch. The caller keeps the rules' result. Nothing throws out of this module.
+
+### 4.4 Which posts go to the AI (`worker/src/ingest.ts`)
+- Only posts that came out of this run's fetch and are low-confidence.
+- Only posts not already stored with `by: 'ai'`. Posts stored with `by: 'label'` (blog-label fallback) are retried on a later fetch if budget allows, so a quota miss today is not permanent.
+- At most `AI_BATCH` per run; the rest wait for the next fetch of that blog.
+
+### 4.5 Budget guard
+Workers AI free allowance is 10,000 Neurons a day. A post is about 100 tokens, so about 184 Neurons at the listed rate for `bge-small-en-v1.5` (1,841 Neurons per million tokens, not yet confirmed on Cloudflare's own page). Estimated usage is kept inside the existing state: `aiUsage: { day: 'YYYY-MM-DD', tokens: n }`, so no extra KV writes. Tokens are estimated as characters / 4. The Worker stops calling the AI once the estimate reaches `AI_DAILY_TOKEN_CAP` (about 60% of the allowance, as headroom for estimate error). Cloudflare's own refusal after the real limit is handled like any other error.
+
+## 5. Data model changes
+
+`StoredItem` (worker) and the page's `Item` get:
+- `by?: 'rules' | 'ai' | 'label'` — which stage decided the categories. Absent on older posts (treated as `rules`).
+
+State gets `aiUsage` (above). `CACHE_VERSION` is bumped so blogs are re-read and re-classified. `/reads.json` gains `by` per item; the page ignores it.
+
+## 6. Configuration
+
+- `worker/wrangler.jsonc`: add `"ai": { "binding": "AI" }`; add a var `AI_CLASSIFY` set to `"off"` at first.
+- `Env.AI` is optional, so tests, local runs and a missing binding all simply skip the stage.
+- No secrets and no API key. Workers Builds deploys the binding with the next push.
+
+## 7. Failure modes
+
+| Situation | Behaviour |
+|---|---|
+| Binding absent or `AI_CLASSIFY` off | Stage skipped; today's behaviour. |
+| Daily budget estimate reached | Stage skipped for the day; posts keep the blog label and `by: 'label'`. |
+| AI call fails or times out | Whole batch keeps the rules result; error logged once per run. |
+| Model returns a wrong-length vector | Treated as a failure. |
+| Every topic below `MIN_SIM` | Post keeps the blog label. |
+| Topic vector cache missing | Rebuilt in the same call; if that fails, stage skipped. |
+
+The page never waits on the AI: classification happens in the cron, and the page only reads stored results.
+
+## 8. Calibrating the thresholds (before turning it on)
+
+`LOW_SCORE`, `MIN_SIM` and `MARGIN` must not be guessed. Plan:
+1. Collect a labelled sample: stored posts whose rules confidence is high, with their category as the label.
+2. Run the embedding stage on that sample (hide the label) and measure how often it agrees at different `MIN_SIM` and `MARGIN` values.
+3. Choose values that give high agreement and keep most posts above `MIN_SIM`. Record the numbers in the code comments.
+This needs a one-off run that can reach Workers AI, for example a temporary Worker route or `wrangler dev` while logged in. It would use part of one day's allowance.
+
+## 9. Tests
+
+- Unit tests with a fake `AI` that returns fixed vectors: decision rule (top, close second, below `MIN_SIM`), batching, cap per run.
+- `runIngest` tests: stage skipped when the binding is absent or the flag is off; failure leaves rules results; budget stops calls; `by: 'label'` posts are retried; no AI call for already-classified posts.
+- Existing 82 tests stay green.
+
+## 10. Rollout
+
+1. Merge with `AI_CLASSIFY="off"`; check nothing changes on the live site.
+2. Run calibration; set the thresholds.
+3. Set `AI_CLASSIFY="on"`; watch Worker logs for a few runs: CPU time under 10 ms, usage estimate, number of posts sent.
+4. Roll back by setting the flag to `"off"`; no data migration needed because `by` is optional.
+
+## 11. Open questions for review
+
+1. **Model and price:** `bge-small-en-v1.5` at 1,841 Neurons per million tokens comes from a mirror of the docs. Confirm on Cloudflare's models and pricing pages.
+2. **CPU accounting:** does time spent awaiting `env.AI.run` count toward the 10 ms CPU limit? Expected not, but it must be measured in step 3 of the rollout.
+3. **Cron limits on the Free plan:** not confirmed; the batch size (20) and one call per run were chosen to stay small.
+4. **English only:** `bge-small-en` is English. Posts in other languages would mostly fall below `MIN_SIM` and keep the blog label. Acceptable?
+5. **Descriptions:** are five one-sentence topic descriptions enough, or should each topic have several example phrases averaged together?
+6. **Alternative:** a small text-classification or zero-shot model instead of embeddings. Simpler wording, but heavier per call and less predictable. Embeddings are recommended.
