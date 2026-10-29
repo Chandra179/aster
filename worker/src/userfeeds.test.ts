@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+// The page's own address check must refuse everything the Worker refuses.
+import { checkFeedUrl } from '../../src/lib/feed-url.ts';
 import { FeedError } from '../../src/lib/feeds.ts';
 import { sha256Hex } from './http.ts';
 import { BadRequest } from './state.ts';
@@ -97,7 +99,9 @@ test('normalizeFeedUrl accepts public https addresses and refuses the rest', () 
     42,
   ]) {
     assert.throws(() => normalizeFeedUrl(bad), BadRequest, String(bad));
+    assert.equal(checkFeedUrl(bad).ok, false, `page check: ${String(bad)}`);
   }
+  assert.deepEqual(checkFeedUrl(' https://Example.com/feed#top '), { ok: true, url: 'https://example.com/feed' });
 });
 
 test('fetchUserFeed parses a feed and returns its title and posts', async () => {

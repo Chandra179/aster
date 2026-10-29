@@ -84,16 +84,14 @@ const tabBtn =
       <h3 class="mb-2 mt-2 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Category</h3>
       <div id="sheet-cats" class="flex flex-wrap gap-2"></div>
       <div id="my-feeds-hint" hidden class="mt-6">
-        <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">My feeds</h3>
         <div class="rounded-2xl bg-zinc-100 p-5 dark:bg-zinc-800">
           <p class="text-[15px] leading-relaxed text-zinc-700 dark:text-zinc-300">Sign in to follow your own RSS or Atom feeds. They stay private to your account.</p>
           <a href="/auth/login" class="mt-4 inline-flex h-11 items-center rounded-full bg-zinc-900 px-5 text-[15px] font-semibold text-white no-underline dark:bg-zinc-100 dark:text-zinc-900">Continue with Google</a>
         </div>
       </div>
-      <div id="my-feeds" hidden class="mt-6 pb-2">
-        <h3 class="mb-1 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">My feeds</h3>
-        <ul id="my-feeds-list" class="divide-y divide-zinc-100 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
-        <form id="feed-form" class="mt-3 space-y-2" novalidate>
+      <div id="my-feeds" hidden class="mt-6">
+        <ul id="my-feeds-list" class="mb-3 divide-y divide-zinc-100 empty:hidden dark:divide-zinc-800"></ul>
+        <form id="feed-form" class="space-y-3" novalidate>
           <label for="feed-url" class="block text-sm text-zinc-600 dark:text-zinc-400">Add any RSS or Atom feed</label>
           <input id="feed-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://example.com/feed.xml" class="h-12 w-full rounded-xl border border-zinc-300 bg-white px-3.5 text-base text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100" />
           <input id="feed-label" type="text" maxlength="60" autocomplete="off" aria-label="Name (optional)" placeholder="Name (optional)" class="h-12 w-full rounded-xl border border-zinc-300 bg-white px-3.5 text-base text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100" />
@@ -112,6 +110,7 @@ const tabBtn =
 </BaseLayout>
 
 <script>
+  import { checkFeedUrl } from '../lib/feed-url.ts';
   import {
     PENDING_KEY, SAVED_KEY, SAVED_PENDING_KEY, STORAGE_KEY, applyPending, applySavePending, getSyncedUser, isRead, loadPending,
     loadRead, loadSavePending, loadSaved, markAllRead, markAllUnread, markRead, markUnread, recordChange, recordSave, saveRead,
@@ -765,11 +764,13 @@ const tabBtn =
 
   feedForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const url = feedUrlInput.value.trim();
-    if (!url) {
-      feedMsg.textContent = 'Enter the feed address.';
+    const check = checkFeedUrl(feedUrlInput.value);
+    if (!check.ok) {
+      feedMsg.textContent = check.error;
+      feedUrlInput.focus();
       return;
     }
+    const url = check.url;
     feedAddBtn.disabled = true;
     feedMsg.textContent = 'Checking the feed…';
     try {
