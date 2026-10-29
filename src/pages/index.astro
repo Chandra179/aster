@@ -52,8 +52,8 @@ const tabBtn =
     <div id="category-chips" class="chips-fade -mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" role="group" aria-label="Filter by category"></div>
   </div>
 
-  <p id="reads-status" class="mt-6 text-zinc-600 dark:text-zinc-400" role="status">Loading posts…</p>
-  <ul id="reads-list" class="divide-y divide-zinc-200 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
+  <p id="reads-status" class="mt-6 whitespace-pre-line rounded-xl bg-zinc-50 px-4 py-10 text-center text-zinc-600 empty:hidden dark:bg-zinc-900 dark:text-zinc-400" role="status">Loading posts…</p>
+  <ul id="reads-list" class="empty:hidden divide-y divide-zinc-200 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
   <div id="more-posts" hidden class="mt-5">
     <button id="load-more" type="button" class="min-h-12 w-full rounded-xl border border-zinc-300 bg-white text-[15px] font-semibold text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"></button>
     <p id="shown-info" class="mt-3 text-center text-sm text-zinc-600 dark:text-zinc-400"></p>
@@ -448,11 +448,11 @@ const tabBtn =
     status.textContent = filtered.length
       ? ''
       : view === 'saved' && !Object.keys(saved).length
-        ? 'Nothing saved yet. Tap the bookmark on a post to keep it here.'
+        ? 'Nothing saved yet.\nTap the bookmark on a post to keep it here.'
         : view === 'read' && base.length
-          ? 'Nothing read yet.'
+          ? 'Nothing read yet.\nPosts you mark as read show up here.'
           : view === 'unread' && base.length
-            ? "You're all caught up."
+            ? "You're all caught up.\nNo unread posts left."
             : allItems.length
               ? 'No posts match.'
               : 'No posts are available right now.';
