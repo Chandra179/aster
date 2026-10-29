@@ -63,8 +63,9 @@ Local testing: put `GOOGLE_CLIENT_ID=...` and `GOOGLE_CLIENT_SECRET=...` in a `.
 `wrangler.jsonc` (it is gitignored), run `npx wrangler d1 migrations apply engineering-blog --local -c worker/wrangler.jsonc`,
 then `make local` and open `http://127.0.0.1:8787` (use `127.0.0.1`, the host registered with Google).
 
-Later features (archive, last read, shared article summaries) are new migrations. `article_state.archived_at`
-is already reserved for archive; summaries shared by everyone would be a separate table keyed by article link.
+Saved posts (`Saved` tab) use `article_state.archived_at` plus a small `{ source, title, date }` snapshot, added by
+`migrations/0002_saved.sql`; run the migrations command again after pulling this. Summaries shared by everyone would be
+a separate table keyed by article link.
 
 ## Local test
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  STORAGE_KEY, applyPending, clearConfirmed, clearLocalState, getSyncedUser, isRead, loadPending, loadRead, markAllRead,
+  STORAGE_KEY, applyPending, applySavePending, clearConfirmedSaves, loadSavePending, loadSaved, recordSave, saveSaved, saveSavePending, setSaved, unsetSaved, type SavedMap, type SavePendingMap, clearConfirmed, clearLocalState, getSyncedUser, isRead, loadPending, loadRead, markAllRead,
   markAllUnread, markRead, markUnread, recordChange, saveRead, savePending, setSyncedUser, type PendingMap, type ReadMap, type StorageLike,
 } from './read-state.ts';
 
@@ -111,4 +111,47 @@ test('synced user and clearing local state on sign-out', () => {
   assert.equal(getSyncedUser(store), 'u1');
   clearLocalState(store);
   assert.equal(getSyncedUser(store), null);
+});
+
+const ITEM = { source: 'Netflix', title: 'T', date: '2026-10-28T00:00:00Z' };
+
+test('saved posts survive a save and load, never expire, and garbage is ignored', () => {
+  const store = keyed();
+  const saved: SavedMap = {};
+  setSaved(saved, 'a', ITEM, 1); // saved a long time ago
+  setSaved(saved, 'a', ITEM, 99); // saving again keeps the first time
+  assert.equal(saved.a.at, 1);
+  saveSaved(store, saved);
+  assert.deepEqual(loadSaved(store), saved);
+  unsetSaved(saved, 'a');
+  assert.deepEqual(saved, {});
+  assert.deepEqual(loadSaved(keyed({ 'reads:saved:v1': '{"a":{"at":1,"item":{"title":3}}}' })), {});
+  assert.deepEqual(loadSaved(null), {});
+});
+
+test('save changes queue, apply on top of the server copy, and keep edits made in flight', () => {
+  const pending: SavePendingMap = {};
+  recordSave(pending, 'a', true, ITEM, 1);
+  recordSave(pending, 'b', true, ITEM, 1);
+  recordSave(pending, 'b', false, ITEM, 2);
+  assert.deepEqual(pending.b, { saved: false, at: 2 });
+  const store = keyed();
+  saveSavePending(store, pending);
+  assert.deepEqual(loadSavePending(store), pending);
+  assert.deepEqual(loadSavePending(keyed({ 'reads:saved-pending:v1': '{"a":{"saved":true,"at":1}}' })), {}, 'a save without an item is dropped');
+
+  const server: SavedMap = { b: { at: 0, item: ITEM }, c: { at: 0, item: ITEM } };
+  applySavePending(server, pending);
+  assert.deepEqual(Object.keys(server).sort(), ['a', 'c']);
+
+  recordSave(pending, 'a', false, ITEM, 3); // edited after [a@1] was sent
+  clearConfirmedSaves(pending, [['a', 1], ['b', 2]]);
+  assert.deepEqual(pending, { a: { saved: false, at: 3 } });
+});
+
+test('signing out also forgets saved posts', () => {
+  const store = keyed();
+  saveSaved(store, { a: { at: 1, item: ITEM } });
+  clearLocalState(store);
+  assert.deepEqual(loadSaved(store), {});
 });

@@ -3,64 +3,131 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { SITE_DESCRIPTION } from '../consts';
 import sources from '../data/sources.json';
 
-// Logos come from the build, so they show even before the Worker's stored feed includes them.
-const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.name, { logo: s.logo, color: s.logoColor }]));
+// Logos and categories come from the build, so they show even before the Worker's stored feed includes them.
+const sourceMeta = Object.fromEntries(
+  sources.map((s) => [s.name, { logo: s.logo, color: s.logoColor, category: s.category }]),
+);
+
+const iconBtn =
+  'inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800';
+const segBtn =
+  'h-9 rounded-md px-3 text-sm font-medium text-zinc-600 aria-pressed:bg-white aria-pressed:text-zinc-900 aria-pressed:shadow-sm dark:text-zinc-400 dark:aria-pressed:bg-zinc-950 dark:aria-pressed:text-zinc-100';
+const tabBtn =
+  'min-h-12 border-b-2 border-transparent text-base font-medium text-zinc-600 aria-selected:border-zinc-900 aria-selected:font-semibold aria-selected:text-zinc-900 dark:text-zinc-400 dark:aria-selected:border-zinc-100 dark:aria-selected:text-zinc-100';
 ---
 
 <BaseLayout description={SITE_DESCRIPTION}>
-  <header class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-    <div id="source-filter" class="flex flex-wrap gap-2" role="group" aria-label="Filter by source"></div>
-    <div class="flex items-center gap-2 text-sm">
-      <button id="sort" type="button" class="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg border border-zinc-300 px-2 text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 aria-pressed:bg-zinc-900 aria-pressed:text-white dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:aria-pressed:bg-zinc-100 dark:aria-pressed:text-zinc-900"></button>
-      <button id="hide-read" type="button" aria-pressed="false" class="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg border border-zinc-300 px-2 text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 aria-pressed:bg-zinc-900 aria-pressed:text-white dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:aria-pressed:bg-zinc-100 dark:aria-pressed:text-zinc-900">
-        <span id="hide-read-icon" class="inline-flex"></span>
-        <span id="hide-read-count" class="text-sm tabular-nums"></span>
-      </button>
-      <button id="mark-all" type="button" class="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg border border-zinc-300 px-2 text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 aria-pressed:bg-zinc-900 aria-pressed:text-white dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:aria-pressed:bg-zinc-100 dark:aria-pressed:text-zinc-900"></button>
-      <a href="/reads.xml" class="text-zinc-500 dark:text-zinc-400">RSS</a>
+  <div role="tablist" aria-label="View" class="-mt-4 flex gap-6 border-b border-zinc-200 dark:border-zinc-800">
+    <button id="tab-feed" type="button" role="tab" aria-selected="true" class={tabBtn}>Feed</button>
+    <button id="tab-saved" type="button" role="tab" aria-selected="false" class={tabBtn}>
+      Saved <span id="saved-count" class="ml-1 text-sm font-normal tabular-nums"></span>
+    </button>
+  </div>
+
+  <div id="category-bar" class="flex items-center border-b border-zinc-200 dark:border-zinc-800">
+    <div id="category-chips" class="flex min-w-0 flex-1 gap-2 overflow-x-auto py-2 pr-2 [scrollbar-width:none]" role="group" aria-label="Filter by category"></div>
+    <button id="filter-btn" type="button" aria-haspopup="dialog" class={`relative shrink-0 border-l border-zinc-200 dark:border-zinc-800 ${iconBtn} h-12 w-12 rounded-none`}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+      <span id="filter-badge" hidden class="absolute right-1 top-1 min-w-[18px] rounded-full bg-blue-600 px-1 text-center text-[11px] font-semibold leading-[18px] text-white"></span>
+    </button>
+  </div>
+
+  <div class="flex items-center gap-1 py-2">
+    <div id="unread-seg" role="group" aria-label="Show" class="inline-flex rounded-lg bg-zinc-100 p-0.5 dark:bg-zinc-800">
+      <button id="show-all" type="button" aria-pressed="true" class={segBtn}>All</button>
+      <button id="show-unread" type="button" aria-pressed="false" class={segBtn}>Unread <span id="unread-count" class="tabular-nums"></span></button>
     </div>
-  </header>
+    <span class="flex-1"></span>
+    <button id="sort" type="button" class={`${iconBtn} px-2 text-sm font-medium`}></button>
+    <div class="relative">
+      <button id="more" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu" aria-label="More actions" class={iconBtn}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+      </button>
+      <div id="more-menu" hidden class="absolute right-0 top-full z-20 mt-1 w-56 rounded-lg border border-zinc-200 bg-white p-1 text-sm shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
+        <button id="mark-all" type="button" class="flex min-h-11 w-full items-center gap-2 rounded px-2 text-left text-zinc-900 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-100 dark:hover:bg-zinc-800"></button>
+        <a href="/reads.xml" class="flex min-h-11 items-center gap-2 rounded px-2 text-zinc-900 no-underline hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
+          RSS feed
+        </a>
+      </div>
+    </div>
+  </div>
 
-  <p id="reads-status" class="mt-8 text-zinc-600 dark:text-zinc-400" role="status">Loading posts…</p>
-  <ul id="reads-list" class="mt-6 divide-y divide-zinc-200 dark:divide-zinc-800"></ul>
-  <nav id="pager" class="mt-6 flex items-center justify-between text-sm" aria-label="Pagination" hidden>
-    <button id="prev" class="rounded border border-zinc-300 px-3 py-1 disabled:opacity-40 dark:border-zinc-700">Previous</button>
-    <span id="page-info" class="text-zinc-500 dark:text-zinc-400"></span>
-    <button id="next" class="rounded border border-zinc-300 px-3 py-1 disabled:opacity-40 dark:border-zinc-700">Next</button>
-  </nav>
+  <p id="reads-status" class="mt-6 text-zinc-600 dark:text-zinc-400" role="status">Loading posts…</p>
+  <ul id="reads-list" class="divide-y divide-zinc-200 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
+  <div id="more-posts" hidden class="mt-5">
+    <button id="load-more" type="button" class="min-h-12 w-full rounded-xl border border-zinc-300 bg-white text-[15px] font-semibold text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"></button>
+    <p id="shown-info" class="mt-3 text-center text-sm text-zinc-600 dark:text-zinc-400"></p>
+  </div>
 
-  <section aria-labelledby="sources-heading" class="mt-12 border-t border-zinc-200 pt-6 dark:border-zinc-800">
-    <h2 id="sources-heading" class="text-lg font-semibold tracking-tight">Sources</h2>
-    <ul id="sources-list" class="mt-3 space-y-2 text-sm"></ul>
-  </section>
-  <script type="application/json" id="logo-map" set:html={JSON.stringify(logoMap)} />
+  <details class="mt-10 border-t border-zinc-200 pt-2 dark:border-zinc-800">
+    <summary id="sources-summary" class="flex min-h-11 cursor-pointer items-center text-sm text-zinc-600 dark:text-zinc-400">Sources</summary>
+    <ul id="sources-list" class="mt-2 space-y-2 text-sm"></ul>
+  </details>
+
+  <dialog id="filter-sheet" aria-labelledby="sheet-title" class="m-0 mt-auto w-full max-w-full rounded-t-2xl bg-white p-0 text-zinc-900 backdrop:bg-black/50 sm:m-auto sm:max-w-md sm:rounded-2xl dark:bg-zinc-900 dark:text-zinc-100">
+    <div class="flex items-center justify-between pl-5 pr-2 pt-3">
+      <h2 id="sheet-title" class="text-xl font-semibold tracking-tight">Filter</h2>
+      <div class="flex items-center">
+        <button id="sheet-reset" type="button" class="min-h-11 px-3 text-[15px] font-semibold text-blue-700 dark:text-blue-400">Reset</button>
+        <button id="sheet-close" type="button" aria-label="Close" class={iconBtn}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="max-h-[60vh] overflow-y-auto px-5 pb-2">
+      <h3 class="mb-2 mt-2 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Category</h3>
+      <div id="sheet-cats" class="flex flex-wrap gap-2"></div>
+      <h3 id="sheet-sources-title" class="mb-1 mt-6 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Sources</h3>
+      <ul id="sheet-sources" class="divide-y divide-zinc-100 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
+    </div>
+    <div class="border-t border-zinc-200 px-5 pb-6 pt-3 dark:border-zinc-800">
+      <button id="sheet-done" type="button" class="h-12 w-full rounded-xl bg-zinc-900 text-base font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"></button>
+    </div>
+  </dialog>
+  <script type="application/json" id="source-meta" set:html={JSON.stringify(sourceMeta)} />
 </BaseLayout>
 
 <script>
   import {
-    PENDING_KEY, STORAGE_KEY, applyPending, getSyncedUser, isRead, loadPending, loadRead, markAllRead, markAllUnread, markRead,
-    markUnread, recordChange, saveRead, savePending, setSyncedUser,
+    PENDING_KEY, SAVED_KEY, SAVED_PENDING_KEY, STORAGE_KEY, applyPending, applySavePending, getSyncedUser, isRead, loadPending,
+    loadRead, loadSavePending, loadSaved, markAllRead, markAllUnread, markRead, markUnread, recordChange, recordSave, saveRead,
+    savePending, saveSaved, saveSavePending, setSaved, setSyncedUser, unsetSaved, type SavedItem,
   } from '../lib/read-state.ts';
   import { getMe } from '../lib/account.ts';
-  import { fetchServerRead, pushPending } from '../lib/sync.ts';
+  import { fetchServerState, pushPending } from '../lib/sync.ts';
 
   interface Item { source: string; title: string; link: string; date: string; summary: string }
   interface SourceInfo { source: string; logo?: string; ok: boolean; error?: string; count: number; fetched?: number }
   interface Reads { items: Item[]; sources: SourceInfo[] }
 
-  const status = document.getElementById('reads-status')!;
-  const list = document.getElementById('reads-list')!;
-  const sourceList = document.getElementById('sources-list')!;
-  const filterEl = document.getElementById('source-filter')!;
-  const sortEl = document.getElementById('sort') as HTMLButtonElement;
-  const pager = document.getElementById('pager')!;
-  const prevBtn = document.getElementById('prev') as HTMLButtonElement;
-  const nextBtn = document.getElementById('next') as HTMLButtonElement;
-  const pageInfo = document.getElementById('page-info')!;
-  const hideReadEl = document.getElementById('hide-read') as HTMLButtonElement;
-  const hideReadIcon = document.getElementById('hide-read-icon')!;
-  const hideReadCount = document.getElementById('hide-read-count')!;
-  const markAllBtn = document.getElementById('mark-all') as HTMLButtonElement;
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const status = $('reads-status');
+  const list = $('reads-list');
+  const sourceList = $('sources-list');
+  const sourcesSummary = $('sources-summary');
+  const categoryBar = $('category-bar');
+  const categoryChips = $('category-chips');
+  const filterBtn = $('filter-btn');
+  const filterBadge = $('filter-badge');
+  const tabFeed = $('tab-feed');
+  const tabSaved = $('tab-saved');
+  const savedCountEl = $('saved-count');
+  const showAllBtn = $('show-all');
+  const showUnreadBtn = $('show-unread');
+  const unreadCountEl = $('unread-count');
+  const sortEl = $('sort');
+  const moreBtn = $('more');
+  const moreMenu = $('more-menu');
+  const markAllBtn = $<HTMLButtonElement>('mark-all');
+  const morePosts = $('more-posts');
+  const loadMoreBtn = $('load-more');
+  const shownInfo = $('shown-info');
+  const sheet = $<HTMLDialogElement>('filter-sheet');
+  const sheetCats = $('sheet-cats');
+  const sheetSources = $('sheet-sources');
+  const sheetSourcesTitle = $('sheet-sources-title');
+  const sheetDone = $('sheet-done');
 
   // localStorage can be missing or blocked (private windows); the page then just forgets on close.
   const store = (() => {
@@ -71,23 +138,28 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     }
   })();
   let read = loadRead(store);
+  let saved = loadSaved(store);
   const persist = () => saveRead(store, read);
+  const persistSaved = () => saveSaved(store, saved);
 
   // Signed in: every change is also queued for the server. localStorage stays the instant copy, and
-  // the queue survives a closed tab or a failed request.
+  // the queues survive a closed tab or a failed request.
   let signedIn = false;
   const pending = loadPending(store);
+  const savePendingMap = loadSavePending(store);
   let flushTimer: ReturnType<typeof setTimeout> | undefined;
   let flushing = false;
+  const hasPending = () => Object.keys(pending).length > 0 || Object.keys(savePendingMap).length > 0;
 
   async function flush() {
-    if (!signedIn || flushing || !Object.keys(pending).length) return;
+    if (!signedIn || flushing || !hasPending()) return;
     flushing = true;
-    const ok = await pushPending(pending);
+    const ok = await pushPending(pending, fetch, savePendingMap);
     flushing = false;
     savePending(store, pending);
+    saveSavePending(store, savePendingMap);
     if (!ok) return;
-    if (Object.keys(pending).length) scheduleFlush();
+    if (hasPending()) scheduleFlush();
   }
   function scheduleFlush() {
     clearTimeout(flushTimer);
@@ -96,6 +168,7 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   // Changes made before we know whether the visitor is signed in are held here, then queued if they are.
   let syncKnown = false;
   const early: { link: string; done: boolean; at: number }[] = [];
+  const earlySaves: { link: string; on: boolean; item?: SavedItem; at: number }[] = [];
   function track(links: string[], done: boolean) {
     const at = Date.now();
     if (!syncKnown) {
@@ -107,42 +180,63 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     savePending(store, pending);
     scheduleFlush();
   }
+  function trackSave(link: string, on: boolean, item?: SavedItem) {
+    const at = Date.now();
+    if (!syncKnown) {
+      earlySaves.push({ link, on, item, at });
+      return;
+    }
+    if (!signedIn) return;
+    recordSave(savePendingMap, link, on, item, at);
+    saveSavePending(store, savePendingMap);
+    scheduleFlush();
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flush();
   });
   window.addEventListener('online', flush);
 
-  // After the page is drawn: on the first sign-in in this browser, send what was read while signed out,
-  // then take the server's copy (with anything still unsent on top).
+  // After the page is drawn: on the first sign-in in this browser, send what was read and saved while signed
+  // out, then take the server's copy (with anything still unsent on top).
   async function startSync() {
     const { user } = await getMe();
     syncKnown = true;
     if (!user) return;
     signedIn = true;
     for (const e of early) recordChange(pending, e.link, e.done, e.at);
+    for (const e of earlySaves) recordSave(savePendingMap, e.link, e.on, e.item, e.at);
     if (getSyncedUser(store) !== user.id) {
       const at = Date.now();
       for (const [link, readAt] of Object.entries(read)) recordChange(pending, link, true, readAt || at);
+      for (const [link, s] of Object.entries(saved)) recordSave(savePendingMap, link, true, s.item, s.at);
       setSyncedUser(store, user.id);
     }
     await flush();
-    const server = await fetchServerRead();
+    const server = await fetchServerState();
     if (!server) return;
-    read = server;
+    read = server.read;
+    saved = server.saved;
     applyPending(read, pending);
+    applySavePending(saved, savePendingMap);
     persist();
+    persistSaved();
     render();
   }
 
-  const PAGE_SIZE = 10;
+  const PAGE_SIZE = 20;
   let allItems: Item[] = [];
+  let sourceInfos: SourceInfo[] = [];
+  const byLink = new Map<string, Item>();
+  let view: 'feed' | 'saved' = 'feed';
+  let category = '';
   let selected = new Set<string>();
-  let page = 1;
+  let visible = PAGE_SIZE;
   let sortDir: 'asc' | 'desc' = 'desc';
   let hideRead = false;
-  const logos = new Map<string, { logo?: string; color?: string }>(
-    Object.entries(JSON.parse(document.getElementById('logo-map')!.textContent ?? '{}')),
+  const meta = new Map<string, { logo?: string; color?: string; category?: string }>(
+    Object.entries(JSON.parse($('source-meta').textContent ?? '{}')),
   );
+  let categories: string[] = [];
 
   const el = (tag: string, className = '', text = '') => {
     const node = document.createElement(tag);
@@ -155,12 +249,12 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
   // The SVG is a mask: brand-colored when a color is set, otherwise the text color (readable in both themes).
-  function logoEl(source: string) {
-    const { logo: url, color } = logos.get(source) ?? {};
+  function logoEl(source: string, size = 'h-5 w-5') {
+    const { logo: url, color } = meta.get(source) ?? {};
     if (!url) {
-      return el('span', 'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-[10px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300', source[0].toUpperCase());
+      return el('span', `inline-flex ${size} shrink-0 items-center justify-center rounded-full bg-zinc-200 text-[10px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300`, source[0].toUpperCase());
     }
-    const icon = el('span', 'inline-block h-5 w-5 shrink-0 bg-current');
+    const icon = el('span', `inline-block ${size} shrink-0 bg-current`);
     if (color) icon.style.backgroundColor = color;
     icon.style.maskImage = `url(${url})`;
     icon.style.maskSize = 'contain';
@@ -174,71 +268,115 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   const ICONS: Record<string, string> = {
     arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
     arrowUp: '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>',
-    eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10.5 10.5 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1"/><path d="M6.6 6.6A16.5 16.5 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 4.4-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
     checkCheck: '<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>',
     undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
     circleCheck: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/>',
     circleCheckFilled: '<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="m8 12.5 3 3 5-6" class="stroke-white dark:stroke-zinc-900"/>',
+    bookmark: '<path d="M6 4h12v17l-6-4-6 4z"/>',
+    bookmarkFilled: '<path d="M6 4h12v17l-6-4-6 4z" fill="currentColor"/>',
   };
   const iconSvg = (name: string, size = 20) =>
     `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
-  function setIconButton(btn: HTMLElement, icon: string, label: string) {
-    btn.innerHTML = iconSvg(icon);
-    btn.setAttribute('aria-label', label);
-    btn.title = label;
-  }
 
-  hideReadIcon.innerHTML = iconSvg('eyeOff');
+  const BLUE = ['text-blue-700', 'dark:text-blue-400'];
+  const GREY = ['text-zinc-600', 'dark:text-zinc-400'];
+  const setTint = (node: Element, on: boolean) => {
+    node.classList.remove(...(on ? GREY : BLUE));
+    node.classList.add(...(on ? BLUE : GREY));
+  };
 
-  function applyRead(li: HTMLElement, link: string) {
+  function applyRowState(li: HTMLElement) {
+    const link = li.dataset.link!;
     const done = isRead(read, link);
-    li.querySelector('article')!.classList.toggle('opacity-60', done);
+    const title = li.querySelector('h3 a')!;
+    title.classList.toggle('text-zinc-900', !done);
+    title.classList.toggle('dark:text-zinc-100', !done);
+    title.classList.toggle('font-semibold', !done);
+    title.classList.toggle('text-zinc-500', done);
+    title.classList.toggle('dark:text-zinc-400', done);
+    li.querySelector('[data-summary]')?.classList.toggle('opacity-90', done);
     const toggle = li.querySelector('[data-toggle]') as HTMLButtonElement;
-    toggle.innerHTML = iconSvg(done ? 'circleCheckFilled' : 'circleCheck', 28);
+    toggle.innerHTML = iconSvg(done ? 'circleCheckFilled' : 'circleCheck', 24);
     toggle.setAttribute('aria-label', done ? 'Mark as unread' : 'Mark as read');
     toggle.title = done ? 'Mark as unread' : 'Mark as read';
     toggle.setAttribute('aria-pressed', String(done));
+    setTint(toggle, done);
+    const isSaved = link in saved;
+    const save = li.querySelector('[data-save]') as HTMLButtonElement;
+    save.innerHTML = iconSvg(isSaved ? 'bookmarkFilled' : 'bookmark', 24);
+    save.setAttribute('aria-label', isSaved ? 'Remove from saved' : 'Save for later');
+    save.title = isSaved ? 'Remove from saved' : 'Save for later';
+    save.setAttribute('aria-pressed', String(isSaved));
+    setTint(save, isSaved);
   }
 
-  // The unread count and the single Mark all button: it reads "Mark all read" while any post in the
-  // current source filter is unread, and "Mark all unread" once none is.
+  const matches = (i: { source: string }) =>
+    (!category || meta.get(i.source)?.category === category) && (!selected.size || selected.has(i.source));
+
+  // What the current tab lists, before the unread toggle: the feed under its filters, or saved posts.
+  function baseItems(): Item[] {
+    if (view === 'saved') {
+      return Object.entries(saved).map(([link, s]) => {
+        const live = byLink.get(link);
+        return live ?? { source: s.item.source, title: s.item.title, date: s.item.date, link, summary: '' };
+      });
+    }
+    return allItems.filter(matches);
+  }
+
+  // Unread count and the Mark all action, for the current tab and filters.
   function updateCounts() {
-    const inFilter = allItems.filter((i) => !selected.size || selected.has(i.source));
-    const unread = inFilter.filter((i) => !isRead(read, i.link)).length;
-    hideReadCount.textContent = String(unread);
-    const hideLabel = `${hideRead ? 'Show' : 'Hide'} read posts (${unread} unread)`;
-    hideReadEl.setAttribute('aria-label', hideLabel);
-    hideReadEl.title = hideLabel;
-    hideReadEl.setAttribute('aria-pressed', String(hideRead));
-    if (unread > 0 || !inFilter.length) setIconButton(markAllBtn, 'checkCheck', 'Mark all as read');
-    else setIconButton(markAllBtn, 'undo', 'Mark all as unread');
-    markAllBtn.disabled = !inFilter.length;
-    setIconButton(sortEl, sortDir === 'asc' ? 'arrowUp' : 'arrowDown', sortDir === 'asc' ? 'Sorted oldest first (tap for newest first)' : 'Sorted newest first (tap for oldest first)');
+    const inView = baseItems();
+    const unread = inView.filter((i) => !isRead(read, i.link)).length;
+    unreadCountEl.textContent = String(unread);
+    showAllBtn.setAttribute('aria-pressed', String(!hideRead));
+    showUnreadBtn.setAttribute('aria-pressed', String(hideRead));
+    savedCountEl.textContent = Object.keys(saved).length ? String(Object.keys(saved).length) : '';
+    const markAll = unread > 0 || !inView.length;
+    markAllBtn.innerHTML = `${iconSvg(markAll ? 'checkCheck' : 'undo')}${markAll ? 'Mark all as read' : 'Mark all as unread'}`;
+    markAllBtn.disabled = !inView.length;
+    const newest = sortDir === 'desc';
+    const label = view === 'saved' ? (newest ? 'Recently saved' : 'Oldest saved') : newest ? 'Newest' : 'Oldest';
+    sortEl.innerHTML = `${iconSvg(newest ? 'arrowDown' : 'arrowUp', 18)}${label}`;
+    sortEl.setAttribute('aria-label', `Sorted ${label.toLowerCase()} first (tap to reverse)`);
+    filterBadge.hidden = !selected.size;
+    filterBadge.textContent = String(selected.size);
+    filterBtn.setAttribute('aria-label', selected.size ? `Filters: ${selected.size} sources selected` : 'Filters');
   }
 
   function renderItem(item: Item) {
-    const li = el('li', 'py-6');
+    const li = el('li', 'py-4');
     li.dataset.link = item.link;
-    const article = el('article', 'space-y-2');
-    const meta = el('p', 'flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400');
-    meta.append(logoEl(item.source), `${item.source} · ${dateLabel(item.date)}`);
-    const toggle = el('button', '-my-3 -mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center text-zinc-500 dark:text-zinc-400');
-    toggle.dataset.toggle = '';
-    toggle.setAttribute('type', 'button');
+    const article = el('article', 'space-y-1');
+    const meta1 = el('p', 'flex min-w-0 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400');
+    const when = view === 'saved' && saved[item.link] ? `Saved ${dateLabel(new Date(saved[item.link].at).toISOString())}` : dateLabel(item.date);
+    const name = el('span', 'font-semibold text-zinc-900 dark:text-zinc-100', item.source);
+    meta1.append(logoEl(item.source), name, el('span', '', when));
+    const buttons = el('div', '-my-1 -mr-2.5 flex shrink-0');
+    for (const attr of ['save', 'toggle']) {
+      const b = el('button', 'inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800');
+      b.setAttribute('type', 'button');
+      b.setAttribute(`data-${attr}`, '');
+      buttons.append(b);
+    }
     const metaRow = el('div', 'flex items-center justify-between gap-2');
-    metaRow.append(meta, toggle);
-    const heading = el('h3', 'text-lg font-semibold tracking-tight');
+    metaRow.append(meta1, buttons);
+    const heading = el('h3', 'text-lg leading-snug tracking-tight [overflow-wrap:anywhere]');
     const link = document.createElement('a');
-    link.className = 'text-zinc-900 no-underline hover:underline dark:text-zinc-100';
+    link.className = 'no-underline hover:underline';
     link.textContent = item.title;
     link.href = item.link;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     heading.append(link);
     article.append(metaRow, heading);
-    if (item.summary) article.append(el('p', 'text-zinc-600 dark:text-zinc-400', item.summary));
+    if (item.summary && view === 'feed') {
+      const p = el('p', 'line-clamp-2 text-[15px] text-zinc-600 dark:text-zinc-400', item.summary);
+      p.dataset.summary = '';
+      article.append(p);
+    }
     li.append(article);
-    applyRead(li, item.link);
+    applyRowState(li);
     return li;
   }
 
@@ -249,97 +387,187 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     li.append(name);
     li.append(
       s.ok
-        ? el('span', 'text-zinc-500 dark:text-zinc-400', s.fetched !== undefined ? `${s.count} posts (feed lists ${s.fetched})` : `${s.count} posts`)
-        : el('span', 'text-amber-700 dark:text-amber-400', `Unavailable: ${s.error ?? 'unknown error'}`),
+        ? el('span', 'text-zinc-600 dark:text-zinc-400', s.fetched !== undefined ? `${s.count} posts (feed lists ${s.fetched})` : `${s.count} posts`)
+        : el('span', 'text-amber-800 dark:text-amber-400', `Unavailable: ${s.error ?? 'unknown error'}`),
     );
     return li;
   }
 
   function syncUrl() {
     const params = new URLSearchParams();
+    if (view === 'saved') params.set('view', 'saved');
+    if (category) params.set('category', category);
     if (selected.size) params.set('source', [...selected].join(','));
     if (sortDir === 'asc') params.set('sort', 'asc');
     if (hideRead) params.set('unread', '1');
-    if (page > 1) params.set('page', String(page));
     const qs = params.toString();
     history.replaceState(null, '', qs ? `?${qs}` : location.pathname);
   }
 
+  const sourcesInCategory = () => sourceInfos.filter((s) => !category || meta.get(s.source)?.category === category);
+
   function render() {
-    const bySource = allItems.filter((i) => !selected.size || selected.has(i.source));
     updateCounts();
-    const filtered = hideRead ? bySource.filter((i) => !isRead(read, i.link)) : [...bySource];
+    const base = baseItems();
+    const filtered = hideRead ? base.filter((i) => !isRead(read, i.link)) : [...base];
     const dir = sortDir === 'asc' ? 1 : -1;
-    filtered.sort((a, b) => dir * (Date.parse(a.date) - Date.parse(b.date)));
-    const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-    page = Math.min(Math.max(1, page), pages);
+    const key = (i: Item) => (view === 'saved' && saved[i.link] ? saved[i.link].at : Date.parse(i.date));
+    filtered.sort((a, b) => dir * (key(a) - key(b)));
 
     status.textContent = filtered.length
       ? ''
-      : hideRead && bySource.length
-        ? "You're all caught up."
-        : allItems.length
-          ? 'No posts match.'
-          : 'No posts are available right now.';
-    list.replaceChildren(...filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(renderItem));
-    pager.hidden = pages <= 1;
-    pageInfo.textContent = `Page ${page} of ${pages}`;
-    prevBtn.disabled = page <= 1;
-    nextBtn.disabled = page >= pages;
-    for (const btn of filterEl.querySelectorAll('button')) {
-      btn.setAttribute('aria-pressed', String(btn.dataset.source ? selected.has(btn.dataset.source) : !selected.size));
-    }
+      : view === 'saved' && !Object.keys(saved).length
+        ? 'Nothing saved yet. Tap the bookmark on a post to keep it here.'
+        : hideRead && base.length
+          ? "You're all caught up."
+          : allItems.length
+            ? 'No posts match.'
+            : 'No posts are available right now.';
+    list.replaceChildren(...filtered.slice(0, visible).map(renderItem));
+    const remaining = filtered.length - visible;
+    morePosts.hidden = remaining <= 0;
+    loadMoreBtn.textContent = `Load ${Math.min(PAGE_SIZE, Math.max(remaining, 0))} more`;
+    shownInfo.textContent = `Showing ${Math.min(visible, filtered.length)} of ${filtered.length}`;
+
+    const isFeed = view === 'feed';
+    tabFeed.setAttribute('aria-selected', String(isFeed));
+    tabSaved.setAttribute('aria-selected', String(!isFeed));
+    categoryBar.hidden = !isFeed;
+    for (const btn of categoryChips.querySelectorAll('button')) btn.setAttribute('aria-pressed', String((btn.dataset.category ?? '') === category));
+    buildSheet(filtered.length);
     syncUrl();
   }
 
   const chipClass =
-    'rounded-full border border-zinc-300 px-3 py-1 text-sm aria-pressed:bg-zinc-900 aria-pressed:text-white dark:border-zinc-700 dark:aria-pressed:bg-zinc-100 dark:aria-pressed:text-zinc-900';
+    'h-10 shrink-0 whitespace-nowrap rounded-full border border-zinc-300 px-4 text-sm font-medium text-zinc-900 aria-pressed:border-zinc-900 aria-pressed:bg-zinc-900 aria-pressed:text-white dark:border-zinc-700 dark:text-zinc-100 dark:aria-pressed:border-zinc-100 dark:aria-pressed:bg-zinc-100 dark:aria-pressed:text-zinc-900';
 
-  function buildFilter(sources: SourceInfo[]) {
-    const chip = (label: string, source?: string) => {
-      const btn = el('button', `${chipClass} inline-flex items-center gap-2`);
-      if (source) {
-        btn.dataset.source = source;
-        btn.append(logoEl(source));
-      }
-      btn.append(label);
-      btn.addEventListener('click', () => {
-        if (!source) selected.clear();
-        else if (!selected.delete(source)) selected.add(source);
-        page = 1;
-        render();
-      });
-      return btn;
-    };
-    filterEl.replaceChildren(
-      chip('All'),
-      ...sources.filter((s) => s.count > 0).map((s) => chip(s.source, s.source)),
-    );
+  function setCategory(next: string) {
+    category = next;
+    selected.clear();
+    visible = PAGE_SIZE;
+    render();
   }
 
-  sortEl.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; page = 1; render(); });
-  hideReadEl.addEventListener('click', () => { hideRead = !hideRead; page = 1; render(); });
-  // Acts on every post matching the current source filter, across all pages.
+  function categoryChip(label: string, value: string, extra = '') {
+    const btn = el('button', `${chipClass} ${extra}`, label);
+    btn.setAttribute('type', 'button');
+    btn.dataset.category = value;
+    btn.addEventListener('click', () => setCategory(value));
+    return btn;
+  }
+
+  function buildCategories() {
+    const withPosts = new Set(sourceInfos.filter((s) => s.count > 0).map((s) => meta.get(s.source)?.category));
+    categories = [...new Set([...meta.values()].map((m) => m.category))].filter((c): c is string => !!c && withPosts.has(c));
+    categoryChips.replaceChildren(categoryChip('All', ''), ...categories.map((c) => categoryChip(c, c)));
+  }
+
+  // The filter sheet: categories, then the sources in the chosen category (untick one to leave it out).
+  function buildSheet(count: number) {
+    sheetCats.replaceChildren(...[''].concat(categories).map((c) => {
+      const btn = categoryChip(c || 'All', c, 'min-h-11');
+      btn.setAttribute('aria-pressed', String(c === category));
+      return btn;
+    }));
+    sheetSourcesTitle.textContent = category ? `Sources in ${category}` : 'Sources';
+    const inCat = sourcesInCategory();
+    sheetSources.replaceChildren(...inCat.map((s) => {
+      const li = el('li');
+      const label = el('label', 'flex min-h-[52px] items-center gap-3');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.className = 'h-[22px] w-[22px] shrink-0 accent-zinc-900 dark:accent-zinc-100';
+      box.checked = s.count > 0 && (!selected.size || selected.has(s.source));
+      box.disabled = s.count === 0;
+      box.addEventListener('change', () => {
+        const names = inCat.filter((x) => x.count > 0).map((x) => x.source);
+        if (!selected.size) for (const n of names) selected.add(n);
+        if (box.checked) selected.add(s.source);
+        else selected.delete(s.source);
+        if (!selected.size) selected = new Set([s.source]); // at least one source stays on
+        if (selected.size === names.length) selected.clear(); // all on means no source filter
+        visible = PAGE_SIZE;
+        render();
+      });
+      const name = el('span', 'min-w-0 flex-1 truncate', s.source);
+      const note = s.count === 0 && !s.ok
+        ? el('span', 'shrink-0 text-sm text-amber-800 dark:text-amber-400', `Unavailable: ${s.error ?? 'unknown error'}`)
+        : el('span', 'shrink-0 text-sm text-zinc-600 dark:text-zinc-400', `${s.count} posts`);
+      label.append(box, logoEl(s.source, 'h-6 w-6'), name, note);
+      li.append(label);
+      return li;
+    }));
+    sheetDone.textContent = `Show ${count} post${count === 1 ? '' : 's'}`;
+  }
+
+  tabFeed.addEventListener('click', () => { view = 'feed'; visible = PAGE_SIZE; render(); });
+  tabSaved.addEventListener('click', () => { view = 'saved'; visible = PAGE_SIZE; render(); });
+  showAllBtn.addEventListener('click', () => { hideRead = false; visible = PAGE_SIZE; render(); });
+  showUnreadBtn.addEventListener('click', () => { hideRead = true; visible = PAGE_SIZE; render(); });
+  sortEl.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; visible = PAGE_SIZE; render(); });
+  loadMoreBtn.addEventListener('click', () => { visible += PAGE_SIZE; render(); });
+
+  const setMenu = (open: boolean) => {
+    moreMenu.hidden = !open;
+    moreBtn.setAttribute('aria-expanded', String(open));
+  };
+  moreBtn.addEventListener('click', () => setMenu(moreMenu.hidden));
+  document.addEventListener('click', (e) => {
+    if (!moreBtn.parentElement!.contains(e.target as Node)) setMenu(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') setMenu(false);
+  });
+
+  filterBtn.addEventListener('click', () => sheet.showModal());
+  $('sheet-close').addEventListener('click', () => sheet.close());
+  sheetDone.addEventListener('click', () => sheet.close());
+  $('sheet-reset').addEventListener('click', () => setCategory(''));
+  sheet.addEventListener('click', (e) => {
+    if (e.target === sheet) sheet.close();
+  });
+
+  // Acts on every post in the current tab and filters, across all pages.
   markAllBtn.addEventListener('click', () => {
-    const inFilter = allItems.filter((i) => !selected.size || selected.has(i.source));
-    const links = inFilter.map((i) => i.link);
-    const markingRead = inFilter.some((i) => !isRead(read, i.link));
+    const inView = baseItems();
+    const links = inView.map((i) => i.link);
+    const markingRead = inView.some((i) => !isRead(read, i.link));
     if (markingRead) markAllRead(read, links);
     else markAllUnread(read, links);
     persist();
     track(links, markingRead);
+    setMenu(false);
     render();
   });
   // Opening a post (click, Enter or middle-click) marks it read; the row is updated in place so the
-  // list does not jump. The Mark read/unread button toggles it.
+  // list does not jump. The check button toggles it and the bookmark saves it for later.
   function setRead(li: HTMLElement, done: boolean) {
     const link = li.dataset.link!;
     if (done) markRead(read, link);
     else markUnread(read, link);
     persist();
     track([link], done);
-    applyRead(li, link);
+    applyRowState(li);
     updateCounts();
+  }
+  function toggleSaved(li: HTMLElement) {
+    const link = li.dataset.link!;
+    if (link in saved) {
+      unsetSaved(saved, link);
+      trackSave(link, false);
+    } else {
+      const it = byLink.get(link);
+      const item = it ? { source: it.source, title: it.title, date: it.date } : undefined;
+      if (!item) return;
+      setSaved(saved, link, item);
+      trackSave(link, true, item);
+    }
+    persistSaved();
+    if (view === 'saved') render();
+    else {
+      applyRowState(li);
+      updateCounts();
+    }
   }
   const onOpen = (e: MouseEvent) => {
     const target = e.target as HTMLElement;
@@ -347,6 +575,8 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     if (!li) return;
     if (target.closest('[data-toggle]')) {
       if (e.type === 'click') setRead(li, !isRead(read, li.dataset.link!));
+    } else if (target.closest('[data-save]')) {
+      if (e.type === 'click') toggleSaved(li);
     } else if (target.closest('a') && (e.type === 'click' || e.button === 1)) {
       setRead(li, true);
     }
@@ -360,13 +590,20 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
       Object.assign(pending, loadPending(store));
       return;
     }
+    if (e.key === SAVED_PENDING_KEY) {
+      for (const k of Object.keys(savePendingMap)) delete savePendingMap[k];
+      Object.assign(savePendingMap, loadSavePending(store));
+      return;
+    }
+    if (e.key === SAVED_KEY) {
+      saved = loadSaved(store);
+      render();
+      return;
+    }
     if (e.key !== STORAGE_KEY) return;
     read = loadRead(store);
     render();
   });
-  const goTo = (n: number) => { page = n; render(); list.scrollIntoView({ block: 'start' }); };
-  prevBtn.addEventListener('click', () => goTo(page - 1));
-  nextBtn.addEventListener('click', () => goTo(page + 1));
 
   async function load() {
     try {
@@ -374,16 +611,24 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: Reads = await res.json();
       allItems = data.items;
-      for (const s of data.sources) if (s.logo && !logos.has(s.source)) logos.set(s.source, { logo: s.logo });
-      buildFilter(data.sources);
+      sourceInfos = data.sources;
+      for (const i of allItems) byLink.set(i.link, i);
+      for (const s of data.sources) {
+        const m = meta.get(s.source) ?? {};
+        if (s.logo && !m.logo) meta.set(s.source, { ...m, logo: s.logo });
+      }
+      buildCategories();
+      const bad = data.sources.filter((s) => !s.ok).length;
+      sourcesSummary.textContent = `${data.sources.length - bad} sources ok${bad ? ` · ${bad} unavailable` : ''}`;
       sourceList.replaceChildren(...data.sources.map(renderSource));
 
       const params = new URLSearchParams(location.search);
       const known = new Set(data.items.map((i) => i.source));
+      view = params.get('view') === 'saved' ? 'saved' : 'feed';
+      category = categories.includes(params.get('category') ?? '') ? params.get('category')! : '';
       selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n)));
       sortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
       hideRead = params.get('unread') === '1';
-      page = Number.parseInt(params.get('page') ?? '1', 10) || 1;
       render();
     } catch {
       status.textContent = 'Posts could not be loaded. Try again later.';

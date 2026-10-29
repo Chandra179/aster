@@ -122,9 +122,98 @@ export function setSyncedUser(storage: StorageLike | null, userId: string): void
   }
 }
 
-// On sign-out: forget this account's read posts so the next person on this browser starts clean.
+// Saved posts ("read later"): { [post link]: { at, item } }. The item is a small snapshot so a saved post
+// still shows after it falls out of the feed. Unlike read state, saved posts never expire.
+export const SAVED_KEY = 'reads:saved:v1';
+export const SAVED_PENDING_KEY = 'reads:saved-pending:v1';
+
+export interface SavedItem {
+  source: string;
+  title: string;
+  date: string;
+}
+export type SavedMap = Record<string, { at: number; item: SavedItem }>;
+export interface SavePending {
+  saved: boolean;
+  at: number;
+  item?: SavedItem;
+}
+export type SavePendingMap = Record<string, SavePending>;
+
+const isItem = (v: unknown): v is SavedItem => {
+  const o = (v ?? {}) as Partial<SavedItem>;
+  return typeof o.source === 'string' && typeof o.title === 'string' && typeof o.date === 'string';
+};
+
+function readJson(storage: StorageLike | null, key: string): [string, unknown][] {
+  try {
+    const raw = storage?.getItem(key);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? Object.entries(parsed) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeJson(storage: StorageLike | null, key: string, value: unknown): void {
+  try {
+    storage?.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage blocked or full: the change lasts until the page closes.
+  }
+}
+
+export function loadSaved(storage: StorageLike | null): SavedMap {
+  const map: SavedMap = {};
+  for (const [link, v] of readJson(storage, SAVED_KEY)) {
+    const { at, item } = (v ?? {}) as Partial<SavedMap[string]>;
+    if (typeof at === 'number' && isItem(item)) map[link] = { at, item };
+  }
+  return map;
+}
+
+export const saveSaved = (storage: StorageLike | null, map: SavedMap): void => writeJson(storage, SAVED_KEY, map);
+
+export function loadSavePending(storage: StorageLike | null): SavePendingMap {
+  const map: SavePendingMap = {};
+  for (const [link, v] of readJson(storage, SAVED_PENDING_KEY)) {
+    const { saved, at, item } = (v ?? {}) as Partial<SavePending>;
+    if (typeof saved !== 'boolean' || typeof at !== 'number') continue;
+    if (saved && !isItem(item)) continue;
+    map[link] = saved ? { saved, at, item } : { saved, at };
+  }
+  return map;
+}
+
+export const saveSavePending = (storage: StorageLike | null, map: SavePendingMap): void =>
+  writeJson(storage, SAVED_PENDING_KEY, map);
+
+export function setSaved(map: SavedMap, link: string, item: SavedItem, now: number = Date.now()): void {
+  if (!(link in map)) map[link] = { at: now, item };
+}
+
+export function unsetSaved(map: SavedMap, link: string): void {
+  delete map[link];
+}
+
+export function recordSave(pending: SavePendingMap, link: string, saved: boolean, item: SavedItem | undefined, at: number = Date.now()): void {
+  pending[link] = saved && item ? { saved, at, item } : { saved: false, at };
+}
+
+export function applySavePending(map: SavedMap, pending: SavePendingMap): void {
+  for (const [link, c] of Object.entries(pending)) {
+    if (c.saved && c.item) map[link] = { at: c.at, item: c.item };
+    else delete map[link];
+  }
+}
+
+export function clearConfirmedSaves(pending: SavePendingMap, confirmed: [string, number][]): void {
+  for (const [link, at] of confirmed) if (pending[link]?.at === at) delete pending[link];
+}
+
+// On sign-out: forget this account's read and saved posts so the next person on this browser starts clean.
 export function clearLocalState(storage: StorageLike | null): void {
-  for (const key of [STORAGE_KEY, PENDING_KEY]) {
+  for (const key of [STORAGE_KEY, PENDING_KEY, SAVED_KEY, SAVED_PENDING_KEY]) {
     try {
       storage?.setItem(key, '{}');
     } catch {

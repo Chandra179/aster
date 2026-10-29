@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { handleCallback, handleLogin, handleLogout, handleMe, pkceChallenge, verifyIdTokenClaims, type AuthEnv } from './auth.ts';
-import { handleGetState, handlePostState, parseChanges } from './state.ts';
+import { handleGetState, handlePostState, parseChanges, parseSaves } from './state.ts';
 import { parseCookies, serializeCookie } from './http.ts';
 
 // The SQL runs against real SQLite (node:sqlite) loaded with the real migration. Skipped on a Node without it.
@@ -11,7 +11,9 @@ const skip = !sqlite && 'node:sqlite is not available';
 
 function fakeD1() {
   const db = new sqlite!.DatabaseSync(':memory:');
-  db.exec(readFileSync(new URL('../../migrations/0001_init.sql', import.meta.url), 'utf8'));
+  for (const file of ['0001_init.sql', '0002_saved.sql']) {
+    db.exec(readFileSync(new URL(`../../migrations/${file}`, import.meta.url), 'utf8'));
+  }
   const stmt = (sql: string, params: unknown[] = []) => ({
     bind: (...p: unknown[]) => stmt(sql, p),
     first: async () => db.prepare(sql).get(...(params as never[])) ?? null,
@@ -244,6 +246,48 @@ test('state: the newest write wins, unread removes, and old rows expire', { skip
   await send([{ link: 'NEW', read: true, at: NOW }]);
   assert.deepEqual(Object.keys(await readNow()), ['NEW']);
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM article_state WHERE article_link = 'OLD'").get() as { n: number }).n, 0);
+});
+
+test('parseSaves validates the list and requires an item snapshot for a save', () => {
+  const item = { source: 'Netflix', title: 'T', date: '2026-10-28T00:00:00Z' };
+  assert.deepEqual(parseSaves({ changes: [] }, NOW), []);
+  assert.deepEqual(parseSaves({ saves: [{ link: 'L', saved: true, at: NOW + 5, item }] }, NOW), [{ link: 'L', saved: true, at: NOW, item }]);
+  assert.deepEqual(parseSaves({ saves: [{ link: 'L', saved: false, at: 1 }] }, NOW), [{ link: 'L', saved: false, at: 1 }]);
+  assert.throws(() => parseSaves({ saves: 'x' }, NOW), /list/);
+  assert.throws(() => parseSaves({ saves: [{ link: 'L', saved: true, at: 1 }] }, NOW), /item/);
+  assert.throws(() => parseSaves({ saves: [{ link: 'L', saved: 'yes', at: 1, item }] }, NOW), /saved/);
+});
+
+test('state: saved posts sync, newest save wins, survive pruning and are independent of read', { skip }, async () => {
+  const { d1, db } = fakeD1();
+  const env = envWith(d1);
+  const { cookie } = await signIn(env);
+  const item = { source: 'Netflix', title: 'T', date: '2026-10-28T00:00:00Z' };
+  const send = (body: unknown, now = NOW) => handlePostState(post('/api/state', body, cookie), env, now);
+  const state = async (now = NOW) =>
+    (await (await handleGetState(get('/api/state', cookie), env, now)).json()) as { read: Record<string, number>; saved: Record<string, { at: number; item: unknown }> };
+
+  await send({ changes: [], saves: [{ link: 'L', saved: true, at: NOW - 1000, item }] });
+  assert.deepEqual((await state()).saved, { L: { at: NOW - 1000, item } });
+  await send({ changes: [], saves: [{ link: 'L', saved: false, at: NOW - 3000 }] }); // older unsave ignored
+  assert.deepEqual(Object.keys((await state()).saved), ['L']);
+
+  // A read change on the same post neither removes the save nor is blocked by it.
+  await send({ changes: [{ link: 'L', read: true, at: NOW - 2000 }] });
+  const both = await state();
+  assert.deepEqual(both.read, { L: NOW - 2000 });
+  assert.deepEqual(Object.keys(both.saved), ['L']);
+
+  await send({ changes: [], saves: [{ link: 'L', saved: false, at: NOW - 500 }] });
+  assert.deepEqual((await state()).saved, {});
+  assert.deepEqual((await state()).read, { L: NOW - 2000 });
+
+  // A save older than a year is still kept when the same user writes later.
+  const old = NOW - 400 * 24 * 3600 * 1000;
+  await send({ changes: [], saves: [{ link: 'KEEP', saved: true, at: old, item }] }, old + 1);
+  await send({ changes: [{ link: 'X', read: true, at: NOW }] });
+  assert.deepEqual(Object.keys((await state()).saved), ['KEEP']);
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM article_state WHERE article_link = 'KEEP'").get() as { n: number }).n, 1);
 });
 
 test('state: rejects bad bodies, wrong content type and cross-origin posts', { skip }, async () => {

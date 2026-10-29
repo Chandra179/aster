@@ -9,6 +9,8 @@ export interface Source {
   logo?: string;
   // Brand color; omit for black/near-black logos, which then follow the text color.
   logoColor?: string;
+  // Topic used by the category filter, e.g. "AI and ML".
+  category?: string;
 }
 
 export interface FeedItem {

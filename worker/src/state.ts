@@ -12,6 +12,19 @@ export interface Change {
   at: number;
 }
 
+export interface SavedItem {
+  source: string;
+  title: string;
+  date: string;
+}
+
+export interface SaveChange {
+  link: string;
+  saved: boolean;
+  at: number;
+  item?: SavedItem;
+}
+
 export class BadRequest extends Error {}
 
 // Validates a POST body: { changes: [{ link, read, at }] }. `at` is clamped to now so a wrong
@@ -29,14 +42,58 @@ export function parseChanges(body: unknown, now: number): Change[] {
   });
 }
 
+// Validates the optional `saves` list: [{ link, saved, at, item }]. A save needs the item snapshot.
+export function parseSaves(body: unknown, now: number): SaveChange[] {
+  const list = (body as { saves?: unknown } | null)?.saves;
+  if (list === undefined) return [];
+  if (!Array.isArray(list)) throw new BadRequest('saves must be a list');
+  if (list.length > MAX_CHANGES) throw new BadRequest(`at most ${MAX_CHANGES} saves per request`);
+  return list.map((c) => {
+    const { link, saved, at, item } = (c ?? {}) as Partial<SaveChange>;
+    if (typeof link !== 'string' || !link || link.length > MAX_LINK_LENGTH) throw new BadRequest('bad link');
+    if (typeof saved !== 'boolean') throw new BadRequest('saved must be true or false');
+    if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) throw new BadRequest('bad time');
+    const change: SaveChange = { link, saved, at: Math.min(Math.floor(at), now) };
+    if (saved) {
+      const { source, title, date } = (item ?? {}) as Partial<SavedItem>;
+      if (typeof source !== 'string' || typeof title !== 'string' || typeof date !== 'string') throw new BadRequest('bad item');
+      change.item = { source: source.slice(0, 100), title: title.slice(0, 500), date: date.slice(0, 40) };
+    }
+    return change;
+  });
+}
+
+function parseItem(raw: string | null): SavedItem | null {
+  try {
+    const v = raw ? (JSON.parse(raw) as Partial<SavedItem>) : null;
+    return v && typeof v.source === 'string' && typeof v.title === 'string' && typeof v.date === 'string'
+      ? { source: v.source, title: v.title, date: v.date }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function handleGetState(request: Request, env: AuthEnv, now: number = Date.now()): Promise<Response> {
   const user = await getSessionUser(request, env, now);
   if (!user) return json({ error: 'Sign in first' }, 401);
-  const { results } = await env
-    .DB!.prepare('SELECT article_link, read_at FROM article_state WHERE user_id = ? AND read_at IS NOT NULL AND updated_at > ?')
-    .bind(user.id, now - KEEP_MS)
-    .all<{ article_link: string; read_at: number }>();
-  return json({ read: Object.fromEntries(results.map((r) => [r.article_link, r.read_at])) });
+  const db = env.DB!;
+  const [reads, saves] = await Promise.all([
+    db
+      .prepare('SELECT article_link, read_at FROM article_state WHERE user_id = ? AND read_at IS NOT NULL AND updated_at > ?')
+      .bind(user.id, now - KEEP_MS)
+      .all<{ article_link: string; read_at: number }>(),
+    db
+      .prepare('SELECT article_link, archived_at, archived_item FROM article_state WHERE user_id = ? AND archived_at IS NOT NULL')
+      .bind(user.id)
+      .all<{ article_link: string; archived_at: number; archived_item: string | null }>(),
+  ]);
+  const saved: Record<string, { at: number; item: SavedItem }> = {};
+  for (const r of saves.results) {
+    const item = parseItem(r.archived_item);
+    if (item) saved[r.article_link] = { at: r.archived_at, item };
+  }
+  return json({ read: Object.fromEntries(reads.results.map((r) => [r.article_link, r.read_at])), saved });
 }
 
 export async function handlePostState(request: Request, env: AuthEnv, now: number = Date.now()): Promise<Response> {
@@ -55,6 +112,7 @@ export async function handlePostState(request: Request, env: AuthEnv, now: numbe
       throw new BadRequest('body must be JSON');
     }
     const changes = parseChanges(body, now);
+    const saves = parseSaves(body, now);
     const db = env.DB!;
     // The newest write per post wins, whichever device sent it.
     const upsert = db.prepare(
@@ -62,11 +120,24 @@ export async function handlePostState(request: Request, env: AuthEnv, now: numbe
        ON CONFLICT (user_id, article_link) DO UPDATE SET read_at = excluded.read_at, updated_at = excluded.updated_at
        WHERE excluded.updated_at > article_state.updated_at`,
     );
+    // Saves are timestamped separately (archived_updated_at), so a save never blocks or loses to a read
+    // change on the same post. A fresh save-only row starts with updated_at 0 so any read write wins there.
+    const upsertSave = db.prepare(
+      `INSERT INTO article_state (user_id, article_link, read_at, archived_at, updated_at, archived_updated_at, archived_item)
+       VALUES (?, ?, NULL, ?, 0, ?, ?)
+       ON CONFLICT (user_id, article_link) DO UPDATE SET archived_at = excluded.archived_at,
+         archived_item = excluded.archived_item, archived_updated_at = excluded.archived_updated_at
+       WHERE excluded.archived_updated_at > article_state.archived_updated_at`,
+    );
     await db.batch([
-      db.prepare('DELETE FROM article_state WHERE user_id = ? AND updated_at < ?').bind(user.id, now - KEEP_MS),
+      // Saved posts are kept; only old read state (and rows left empty by an unsave) is pruned.
+      db.prepare('DELETE FROM article_state WHERE user_id = ? AND archived_at IS NULL AND updated_at < ?').bind(user.id, now - KEEP_MS),
       ...changes.map((c) => upsert.bind(user.id, c.link, c.read ? c.at : null, c.at)),
+      ...saves.map((c) =>
+        upsertSave.bind(user.id, c.link, c.saved ? c.at : null, c.at, c.saved ? JSON.stringify(c.item) : null),
+      ),
     ]);
-    return json({ ok: true, saved: changes.length });
+    return json({ ok: true, saved: changes.length + saves.length });
   } catch (err) {
     if (err instanceof BadRequest) return json({ error: err.message }, 400);
     throw err;
