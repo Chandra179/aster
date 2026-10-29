@@ -1,4 +1,5 @@
 import { getSessionUser, type AuthEnv } from './auth.ts';
+import { checkFeedUrl } from '../../src/lib/feed-url.ts';
 import { FeedError, parseFeedWithTitle } from '../../src/lib/feeds.ts';
 import { json, sameOrigin, sha256Hex } from './http.ts';
 import { BadRequest } from './state.ts';
@@ -8,7 +9,6 @@ import type { StoredItem } from './ingest.ts';
 // fetched posts are shared by everyone who follows the same URL, so each feed is fetched once.
 
 export const MAX_FEEDS = 20;
-const MAX_URL_LENGTH = 2048;
 const MAX_LABEL_LENGTH = 60;
 const MAX_BODY_BYTES = 8 * 1024;
 export const MAX_FEED_BYTES = 1024 * 1024;
@@ -37,33 +37,11 @@ export interface UserFeed {
 type Fetcher = typeof fetch;
 export type UserFeedFetcher = (url: string) => Promise<UserFeed>;
 
-const BLOCKED_SUFFIXES = ['.local', '.localhost', '.internal', '.lan', '.home', '.home.arpa', '.corp', '.intranet'];
-
 // Only plain public https addresses: no credentials, custom ports, IP addresses or internal-looking names.
 export function normalizeFeedUrl(raw: unknown): string {
-  if (typeof raw !== 'string' || !raw.trim() || raw.length > MAX_URL_LENGTH) throw new BadRequest('Enter a feed address');
-  let url: URL;
-  try {
-    url = new URL(raw.trim());
-  } catch {
-    throw new BadRequest('That is not a web address');
-  }
-  if (url.protocol !== 'https:') throw new BadRequest('Feed addresses must start with https://');
-  if (url.username || url.password) throw new BadRequest('Addresses with a username or password are not allowed');
-  if (url.port) throw new BadRequest('Custom ports are not allowed');
-  const host = url.hostname;
-  const labels = host.split('.');
-  if (
-    host.startsWith('[') ||
-    labels.length < 2 ||
-    /^\d+$/.test(labels[labels.length - 1]) ||
-    host === 'localhost' ||
-    BLOCKED_SUFFIXES.some((s) => host.endsWith(s))
-  ) {
-    throw new BadRequest('That address is not allowed');
-  }
-  url.hash = '';
-  return url.href;
+  const check = checkFeedUrl(raw);
+  if (!check.ok) throw new BadRequest(check.error);
+  return check.url;
 }
 
 async function readCapped(res: Response): Promise<string> {
