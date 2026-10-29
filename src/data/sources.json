@@ -18,5 +18,16 @@
   { "name": "Lyft", "siteUrl": "https://eng.lyft.com/", "feedUrl": "https://eng.lyft.com/feed", "logo": "/logos/lyft.svg", "logoColor": "#FF00BF", "category": "Infrastructure" },
   { "name": "Instacart", "siteUrl": "https://tech.instacart.com/", "feedUrl": "https://tech.instacart.com/feed", "logo": "/logos/instacart.svg", "logoColor": "#43B02A", "category": "Data" },
   { "name": "Mozilla Hacks", "siteUrl": "https://hacks.mozilla.org/", "feedUrl": "https://hacks.mozilla.org/feed/", "logo": "/logos/firefox.svg", "logoColor": "#FF7139", "category": "Web and Mobile" },
-  { "name": "Shopify", "siteUrl": "https://shopify.engineering/", "feedUrl": "https://shopify.engineering/blog.atom", "logo": "/logos/shopify.svg", "logoColor": "#7AB55C", "category": "Web and Mobile" }
+  { "name": "Shopify", "siteUrl": "https://shopify.engineering/", "feedUrl": "https://shopify.engineering/blog.atom", "logo": "/logos/shopify.svg", "logoColor": "#7AB55C", "category": "Web and Mobile" },
+  { "name": "AWS Architecture", "siteUrl": "https://aws.amazon.com/blogs/architecture/", "feedUrl": "https://aws.amazon.com/blogs/architecture/feed", "logo": "/logos/aws.svg", "logoColor": "#FF9900", "category": "Infrastructure" },
+  { "name": "AWS Machine Learning", "siteUrl": "https://aws.amazon.com/blogs/machine-learning/", "feedUrl": "https://aws.amazon.com/blogs/machine-learning/feed", "logo": "/logos/aws.svg", "logoColor": "#FF9900", "category": "AI and ML" },
+  { "name": "NVIDIA", "siteUrl": "https://blogs.nvidia.com/", "feedUrl": "https://blogs.nvidia.com/feed", "logo": "/logos/nvidia.svg", "logoColor": "#76B900", "category": "AI and ML" },
+  { "name": "NVIDIA Developer", "siteUrl": "https://developer.nvidia.com/blog/", "feedUrl": "https://developer.nvidia.com/blog/feed", "logo": "/logos/nvidia.svg", "logoColor": "#76B900", "category": "AI and ML" },
+  { "name": "Slack", "siteUrl": "https://slack.engineering/", "feedUrl": "https://slack.engineering/feed", "logo": "/logos/slack.svg", "logoColor": "#E01E5A", "category": "Infrastructure" },
+  { "name": "Salesforce", "siteUrl": "https://engineering.salesforce.com/", "feedUrl": "https://engineering.salesforce.com/feed", "logo": "/logos/salesforce.svg", "logoColor": "#00A1E0", "category": "Infrastructure" },
+  { "name": "Datadog", "siteUrl": "https://www.datadoghq.com/blog/engineering/", "feedUrl": "https://www.datadoghq.com/blog/engineering/index.xml", "logo": "/logos/datadog.svg", "logoColor": "#632CA6", "category": "Infrastructure" },
+  { "name": "SoundCloud", "siteUrl": "https://developers.soundcloud.com/blog/", "feedUrl": "https://developers.soundcloud.com/blog/blog.rss", "logo": "/logos/soundcloud.svg", "logoColor": "#FF5500", "category": "Web and Mobile" },
+  { "name": "Walmart Global Tech", "siteUrl": "https://medium.com/walmartglobaltech", "feedUrl": "https://medium.com/feed/walmartglobaltech", "category": "Data" },
+  { "name": "Google AI", "siteUrl": "https://blog.google/innovation-and-ai/technology/ai/", "feedUrl": "https://blog.google/innovation-and-ai/technology/ai/rss/", "logo": "/logos/google.svg", "logoColor": "#4285F4", "category": "AI and ML" },
+  { "name": "Google Cloud", "siteUrl": "https://cloud.google.com/blog", "feedUrl": "https://cloudblog.withgoogle.com/rss", "logo": "/logos/google.svg", "logoColor": "#4285F4", "category": "Infrastructure" }
 ]
