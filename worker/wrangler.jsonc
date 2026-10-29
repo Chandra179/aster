@@ -3,7 +3,7 @@
   "name": "engineering-blog",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
-  // Every 5 minutes. Each run fetches the one most overdue source (cached 6 hours, failed ones retried after 15 minutes), so the first fill of all 34 sources takes about 170 minutes. Free accounts allow 5 Cron Triggers.
+  // Every 5 minutes. Each run fetches the one most overdue source (cached 6 hours, failed ones retried after an hour), so the first fill of all 34 sources takes about 170 minutes. Free accounts allow 5 Cron Triggers.
   // The second cron refreshes one feed that signed-in users added themselves (it does nothing until D1 is set up).
   "triggers": { "crons": ["*/5 * * * *", "2-59/5 * * * *"] },
   // Create with: npx wrangler kv namespace create FEEDS, then paste the id here.

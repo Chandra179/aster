@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runIngest, renderRss, MAX_TOTAL_ITEMS, RSS_ITEMS, CACHE_VERSION, CACHE_TTL_MS, KEY, ATTEMPT_KEY, CRASH_ERROR, type Env, type StoredState } from './ingest.ts';
+import { runIngest, renderRss, CACHE_VERSION, CACHE_TTL_MS, RETRY_AFTER_MS, KEY, ATTEMPT_KEY, READS_KEY, HEAD_KEY, CRASH_ERROR, type Env, type IngestResult } from './ingest.ts';
+import { parseAggregate, serializeAggregate, MAX_ITEMS_PER_SOURCE, LIST_ITEMS, HEAD_PER_SOURCE } from './store.ts';
 import { FeedError, type FeedItem, type Source } from '../../src/lib/feeds.ts';
 
 const sources: Source[] = [
@@ -10,18 +11,20 @@ const sources: Source[] = [
   { name: 'NoFeed', siteUrl: 'https://n.example', feedUrl: null },
 ];
 
-function fakeKv(initial?: StoredState) {
-  const store = new Map<string, string>();
-  if (initial) store.set(KEY, JSON.stringify(initial));
+function fakeKv(initial: Record<string, string> = {}) {
+  const store = new Map<string, string>(Object.entries(initial));
   let writes = 0;
   const kv = {
-    get: async (key: string) => (store.has(key) ? JSON.parse(store.get(key)!) : null),
+    get: async (key: string, type?: string) => {
+      if (!store.has(key)) return null;
+      return type === 'text' || type === undefined ? store.get(key)! : JSON.parse(store.get(key)!);
+    },
     put: async (key: string, value: string) => {
       writes += 1;
       store.set(key, value);
     },
   };
-  return { kv, writes: () => writes };
+  return { kv, store, writes: () => writes };
 }
 
 function envWith(kv: unknown): Env {
@@ -39,7 +42,7 @@ const item = (source: string, title: string, date: string): FeedItem => ({
 const T0 = new Date('2026-10-28T12:00:00Z');
 const after = (ms: number) => new Date(T0.getTime() + ms);
 const MIN = 60_000;
-const HOUR = 60 * MIN;
+const find = (state: IngestResult, name: string) => state.sources.find((s) => s.source === name);
 
 test('each run fetches one source, with one write per KV key', async () => {
   const { kv, writes } = fakeKv();
@@ -52,8 +55,8 @@ test('each run fetches one source, with one write per KV key', async () => {
   const state = await runIngest(envWith(kv), sources, fetcher, T0);
 
   assert.deepEqual(called, ['A']);
-  assert.equal(writes(), 4, 'four KV writes per run: the attempt note, the state, and the ready-made /reads.json and /reads-head.json');
-  assert.equal(state.reads.items.length, 1);
+  assert.equal(writes(), 4, 'four KV writes per run: the attempt note, the two lists the page loads, and the state');
+  assert.equal(state.posts().length, 1);
 });
 
 test('runs work through every source once, then stop while the cache is fresh', async () => {
@@ -91,17 +94,17 @@ test("a failed fetch keeps that source's last good items and records the error",
     throw new Error('HTTP 503');
   }, after(MIN));
 
-  const b = state.reads.sources.find((s) => s.source === 'B');
+  const b = find(state, 'B');
   assert.equal(b?.ok, false);
   assert.equal(b?.error, 'HTTP 503');
 
-  const a = state.reads.sources.find((s) => s.source === 'A');
+  const a = find(state, 'A');
   assert.equal(a?.ok, true, 'A was not fetched this run, so its last result stands');
   assert.equal(a?.count, 1);
-  assert.ok(state.reads.items.some((i) => i.title === 'old'));
+  assert.ok(state.posts().some((i) => i.title === 'old'));
 });
 
-test('a failing source keeps its old items and is retried after 15 minutes, not before', async () => {
+test('a failing source keeps its old items and is retried after an hour, not before', async () => {
   const { kv } = fakeKv();
   const ok = async (s: Source) => [item(s.name, 'old', '2026-10-01T00:00:00Z')];
   for (let run = 0; run < 3; run++) await runIngest(envWith(kv), sources, ok, after(run * MIN));
@@ -113,22 +116,22 @@ test('a failing source keeps its old items and is retried after 15 minutes, not 
   };
   // A expires first, at the cache time, and fails.
   const state = await runIngest(envWith(kv), sources, failing, after(CACHE_TTL_MS));
-  const a = state.reads.sources.find((s) => s.source === 'A');
+  const a = find(state, 'A');
   assert.equal(a?.ok, false);
   assert.equal(a?.error, 'HTTP 503');
   assert.equal(a?.count, 1, 'previous items are kept');
-  assert.ok(state.reads.items.some((i) => i.title === 'old'));
+  assert.ok(state.posts().some((i) => i.title === 'old'));
 
-  // B expires one minute later, so it is next. Then nothing is due until A's 15 minute retry.
+  // B expires one minute later, so it is next. Then nothing is due until A's retry.
   await runIngest(envWith(kv), sources, failing, after(CACHE_TTL_MS + 2 * MIN));
   await runIngest(envWith(kv), sources, failing, after(CACHE_TTL_MS + 3 * MIN));
-  await runIngest(envWith(kv), sources, failing, after(CACHE_TTL_MS + 5 * MIN));
-  assert.deepEqual(calls, ['A', 'B', 'C'], 'A is not retried inside 15 minutes');
-  await runIngest(envWith(kv), sources, failing, after(CACHE_TTL_MS + 16 * MIN));
+  await runIngest(envWith(kv), sources, failing, after(CACHE_TTL_MS + 15 * MIN));
+  assert.deepEqual(calls, ['A', 'B', 'C'], 'A is not retried inside the retry time');
+  await runIngest(envWith(kv), sources, failing, after(CACHE_TTL_MS + RETRY_AFTER_MS + MIN));
   assert.equal(calls[3], 'A');
 });
 
-test('a permanent failure (404) is not retried after 15 minutes, only after the cache time', async () => {
+test('a permanent failure (404) is not retried after the retry time, only after the cache time', async () => {
   const { kv } = fakeKv();
   const calls: string[] = [];
   const gone = async (s: Source) => {
@@ -136,14 +139,14 @@ test('a permanent failure (404) is not retried after 15 minutes, only after the 
     throw new FeedError('HTTP 404', false);
   };
   await runIngest(envWith(kv), [sources[0]], gone, T0);
-  await runIngest(envWith(kv), [sources[0]], gone, after(20 * MIN));
+  await runIngest(envWith(kv), [sources[0]], gone, after(RETRY_AFTER_MS + 20 * MIN));
   assert.equal(calls.length, 1);
   await runIngest(envWith(kv), [sources[0]], gone, after(CACHE_TTL_MS));
   assert.equal(calls.length, 2);
 });
 
 test('a source cached under an older code version is fetched again, and records how many posts the feed listed', async () => {
-  const { kv } = fakeKv();
+  const { kv, store } = fakeKv();
   const calls: string[] = [];
   const fetcher = async (s: Source) => {
     calls.push(s.name);
@@ -151,13 +154,13 @@ test('a source cached under an older code version is fetched again, and records 
   };
   const one = [sources[0]];
   const first = await runIngest(envWith(kv), one, fetcher, T0);
-  assert.equal(first.sources.A.fetched, 2);
-  assert.equal(first.reads.sources[0].fetched, 2);
+  assert.equal(first.sources[0].fetched, 2);
   await runIngest(envWith(kv), one, fetcher, after(MIN));
   assert.equal(calls.length, 1, 'same version, still cached');
-  const old = { ...first, sources: { A: { ...first.sources.A, version: CACHE_VERSION - 1 } } };
-  const { kv: kv2 } = fakeKv(old);
-  await runIngest(envWith(kv2), one, fetcher, after(2 * MIN));
+  const stored = parseAggregate(store.get(KEY)!)!;
+  stored.lines.get('A')!.meta.version = CACHE_VERSION - 1;
+  store.set(KEY, serializeAggregate(stored.header, [...stored.lines.values()]));
+  await runIngest(envWith(kv), one, fetcher, after(2 * MIN));
   assert.equal(calls.length, 2, 'older version is re-fetched at once');
 });
 
@@ -177,16 +180,16 @@ test('a changed feed URL is fetched at once even though the old one was cached',
 test('sources without a feed URL are reported, not fetched', async () => {
   const { kv } = fakeKv();
   const state = await runIngest(envWith(kv), sources, async () => []);
-  const none = state.reads.sources.find((s) => s.source === 'NoFeed');
+  const none = find(state, 'NoFeed');
   assert.equal(none?.ok, false);
   assert.equal(none?.error, 'No feed URL configured');
 });
 
-test('merged items are sorted newest first across sources', async () => {
+test('merged posts are sorted newest first across sources', async () => {
   const { kv } = fakeKv();
   await runIngest(envWith(kv), sources, async () => [item('A', 'a-old', '2026-10-01T00:00:00Z')], T0);
   const state = await runIngest(envWith(kv), sources, async () => [item('B', 'b-new', '2026-10-25T00:00:00Z')], after(MIN));
-  assert.deepEqual(state.reads.items.map((i) => i.title), ['b-new', 'a-old']);
+  assert.deepEqual(state.posts().map((i) => i.title), ['b-new', 'a-old']);
 });
 
 test('posts a feed no longer lists stay in the archive, and a repeated post is not duplicated', async () => {
@@ -194,22 +197,25 @@ test('posts a feed no longer lists stay in the archive, and a repeated post is n
   const one = [sources[0]];
   await runIngest(envWith(kv), one, async (s) => [item(s.name, 'p1', '2026-10-01T00:00:00Z'), item(s.name, 'p2', '2026-10-02T00:00:00Z')], T0);
   const state = await runIngest(envWith(kv), one, async (s) => [item(s.name, 'p2', '2026-10-02T00:00:00Z'), item(s.name, 'p3', '2026-10-03T00:00:00Z')], after(CACHE_TTL_MS));
-  assert.deepEqual(state.reads.items.map((i) => i.title), ['p3', 'p2', 'p1']);
+  assert.deepEqual(state.posts().map((i) => i.title), ['p3', 'p2', 'p1']);
 });
 
-test('the archive is capped at 100 per source and 1000 overall, newest kept, and RSS lists 50', async () => {
+test('the archive is capped per source, and the lists the page loads hold the newest few of each source', async () => {
   const many = (s: string, n: number) =>
     Array.from({ length: n }, (_, k) => item(s, `p${k}`, new Date(Date.UTC(2026, 0, 1) + k * 3600_000).toISOString()));
   const names = Array.from({ length: 12 }, (_, k) => `S${k}`);
   const list: Source[] = names.map((n) => ({ name: n, siteUrl: `https://${n}.example`, feedUrl: `https://${n}.example/feed` }));
-  const { kv } = fakeKv();
-  let state!: StoredState;
+  const { kv, store } = fakeKv();
+  let state!: IngestResult;
   for (let k = 0; k < 12; k++) state = await runIngest(envWith(kv), list, async (s) => many(s.name, 150), after(k * MIN));
-  assert.equal(state.reads.sources[0].count <= 100, true);
-  assert.equal(state.reads.items.length, MAX_TOTAL_ITEMS);
-  const stored = Object.values(state.sources).reduce((n, s) => n + s.items.length, 0);
-  assert.equal(stored, MAX_TOTAL_ITEMS, 'per-source archive is trimmed to the same set');
-  assert.equal((state.rss.match(/<item>/g) ?? []).length, RSS_ITEMS);
+  assert.equal(state.sources[0].count, MAX_ITEMS_PER_SOURCE);
+  assert.equal(state.posts().length, 12 * MAX_ITEMS_PER_SOURCE, 'every source keeps its newest posts');
+  const full = JSON.parse(store.get(READS_KEY)!);
+  const head = JSON.parse(store.get(HEAD_KEY)!);
+  assert.equal(full.items.length, 12 * LIST_ITEMS);
+  assert.equal(head.items.length, 12 * HEAD_PER_SOURCE);
+  assert.equal(full.sources.length, 12);
+  assert.equal(full.items.find((i: { source: string }) => i.source === 'S0').title, 'p149', 'the newest post comes first within a source');
 });
 
 test('a source whose read never finished is recorded as failed and the next run moves on to another source', async () => {
@@ -223,7 +229,7 @@ test('a source whose read never finished is recorded as failed and the next run 
   // The next run starts reading B and dies (out of CPU time): the note is written, nothing else is.
   await kv.put(ATTEMPT_KEY, JSON.stringify({ sources: ['B'], at: after(MIN).toISOString() }));
   const state = await runIngest(envWith(kv), sources, fetcher, after(2 * MIN));
-  const b = state.reads.sources.find((s) => s.source === 'B');
+  const b = find(state, 'B');
   assert.equal(b?.ok, false);
   assert.equal(b?.error, CRASH_ERROR);
   assert.deepEqual(calls, ['A', 'C'], 'B is skipped; C is read instead');
@@ -235,8 +241,8 @@ test('a finished read leaves a note that does not mark the source as failed', as
   const { kv } = fakeKv();
   await runIngest(envWith(kv), sources, async (s) => [item(s.name, 'p', '2026-10-01T00:00:00Z')], T0);
   const state = await runIngest(envWith(kv), sources, async (s) => [item(s.name, 'p', '2026-10-01T00:00:00Z')], after(MIN));
-  assert.equal(state.reads.sources.find((s) => s.source === 'A')?.ok, true);
-  assert.equal(state.reads.sources.find((s) => s.source === 'B')?.ok, true);
+  assert.equal(find(state, 'A')?.ok, true);
+  assert.equal(find(state, 'B')?.ok, true);
 });
 
 test('renderRss escapes markup and includes the site link', () => {
@@ -251,18 +257,19 @@ test('renderRss escapes markup and includes the site link', () => {
   assert.ok(xml.includes('<link>https://site.example/</link>'));
 });
 
-test('the stored state holds each post once: the list and feed are built from it, not kept inside it', async () => {
-  const store = new Map<string, string>();
-  const kv = { get: async (k: string) => (store.has(k) ? JSON.parse(store.get(k)!) : null), put: async (k: string, v: string) => void store.set(k, v) };
+test('the stored state is text with one line per source, and the lists the page loads are joined from it', async () => {
+  const { kv, store } = fakeKv();
   await runIngest(envWith(kv), sources, async (s) => [item(s.name, 'post', '2026-10-20T00:00:00Z')], T0);
-  const saved = JSON.parse(store.get(KEY)!);
-  assert.deepEqual(Object.keys(saved).sort(), ['sources'], 'no copy of the list and no feed text in the stored state');
-  assert.equal(JSON.parse(store.get('reads-json')!).items.length, 1);
-  assert.equal(JSON.parse(store.get('reads-head')!).items.length, 1);
-  // A run that reads nothing still returns the list, built from the stored per-source state.
+  const text = store.get(KEY)!;
+  assert.ok(text.startsWith('v2 '));
+  assert.equal(text.split('\n').length, 1 + 1, 'a header and the one source read so far');
+  assert.equal(JSON.parse(store.get(READS_KEY)!).items.length, 1);
+  assert.equal(JSON.parse(store.get(HEAD_KEY)!).items.length, 1);
+  assert.equal(JSON.parse(store.get(READS_KEY)!).sources.length, 4, 'every source is listed, read or not');
+  // A run that reads nothing still reports the sources, built from the stored text.
   const idle = await runIngest(envWith(kv), [sources[0]], async () => [], after(MIN));
-  assert.equal(idle.reads.items.length, 1);
-  assert.equal(idle.reads.sources[0].count, 1);
+  assert.equal(idle.posts().length, 1);
+  assert.equal(idle.sources[0].count, 1);
 });
 
 test('two sources that each ran out of time in turn are both recorded once a run finishes', async () => {
@@ -277,8 +284,8 @@ test('two sources that each ran out of time in turn are both recorded once a run
   await kv.put(ATTEMPT_KEY, JSON.stringify({ sources: { B: after(MIN).toISOString() } }));
   await kv.put(ATTEMPT_KEY, JSON.stringify({ sources: { B: after(MIN).toISOString(), C: after(2 * MIN).toISOString() } }));
   const state = await runIngest(envWith(kv), sources, fetcher, after(3 * MIN));
-  assert.equal(state.reads.sources.find((s) => s.source === 'B')?.error, CRASH_ERROR);
-  assert.equal(state.reads.sources.find((s) => s.source === 'C')?.error, CRASH_ERROR);
+  assert.equal(find(state, 'B')?.error, CRASH_ERROR);
+  assert.equal(find(state, 'C')?.error, CRASH_ERROR);
   assert.deepEqual(calls, ['A'], 'neither is read again at once');
 });
 
@@ -288,12 +295,52 @@ test('a run that dies after skipping a source keeps that source in the note for 
   await runIngest(envWith(kv), sources, fetcher, T0);
   await kv.put(ATTEMPT_KEY, JSON.stringify({ sources: ['B'], at: after(MIN).toISOString() }));
   // This run marks B in memory, writes the note, then dies while reading C.
-  const dying = async (s: Source) => {
+  const dying = async () => {
     throw new Error('stand-in for running out of CPU time');
   };
   let note = '';
-  const spy = { get: kv.get, put: async (k: string, v: string) => { if (k === ATTEMPT_KEY) note = v; if (note === '' || k === ATTEMPT_KEY) await kv.put(k, v); else throw new Error('died'); } };
+  const spy = {
+    get: kv.get,
+    put: async (k: string, v: string) => {
+      if (k === ATTEMPT_KEY) {
+        note = v;
+        await kv.put(k, v);
+      } else throw new Error('died');
+    },
+  };
   await runIngest(envWith(spy), sources, dying, after(2 * MIN)).catch(() => null);
   const kept = JSON.parse(note).sources;
   assert.ok('B' in kept && 'C' in kept, 'B stays in the note beside C');
+});
+
+test('state in the old JSON format is not read; the old lists are served until every source has been read again', async () => {
+  const oldLists = JSON.stringify({ items: [{ source: 'A', title: 'old list', link: 'https://a.example/old', date: '2026-10-01T00:00:00.000Z', summary: 's' }], sources: [] });
+  const { kv, store } = fakeKv({ [KEY]: JSON.stringify({ sources: { A: { items: [] } }, rss: '', reads: {} }), [READS_KEY]: oldLists, [HEAD_KEY]: oldLists });
+  const fetcher = async (s: Source) => [item(s.name, 'fresh', '2026-10-20T00:00:00Z')];
+
+  await runIngest(envWith(kv), sources, fetcher, T0);
+  assert.ok(store.get(KEY)!.startsWith('v2 '), 'the state is converted at once');
+  assert.equal(store.get(READS_KEY), oldLists, 'the old list stays while only A has been read again');
+  await runIngest(envWith(kv), sources, fetcher, after(MIN));
+  assert.equal(store.get(READS_KEY), oldLists, 'and while C is still waiting');
+  await runIngest(envWith(kv), sources, fetcher, after(2 * MIN));
+  const now = JSON.parse(store.get(READS_KEY)!);
+  assert.deepEqual(now.items.map((i: { title: string }) => i.title).sort(), ['fresh', 'fresh', 'fresh'], 'replaced once every source with a feed has been read');
+  assert.equal(JSON.parse(store.get(HEAD_KEY)!).items.length, 3);
+});
+
+test('a repeated failure with the same message does not rewrite the lists the page loads', async () => {
+  const { kv, store, writes } = fakeKv();
+  const one = [sources[0]];
+  await runIngest(envWith(kv), one, async () => [item('A', 'p', '2026-10-01T00:00:00Z')], T0);
+  const failing = async () => {
+    throw new Error('HTTP 503');
+  };
+  await runIngest(envWith(kv), one, failing, after(CACHE_TTL_MS));
+  const published = store.get(READS_KEY);
+  const before = writes();
+  await runIngest(envWith(kv), one, failing, after(CACHE_TTL_MS + RETRY_AFTER_MS + MIN));
+  assert.equal(writes() - before, 2, 'only the attempt note and the state: the page shows the same thing');
+  assert.equal(store.get(READS_KEY), published);
+  assert.ok(JSON.parse(published!).sources[0].error, 'the first failure was published');
 });

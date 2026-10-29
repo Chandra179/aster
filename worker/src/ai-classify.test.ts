@@ -60,7 +60,7 @@ function fakeKv() {
   return {
     store,
     kv: {
-      get: async (k: string) => (store.has(k) ? JSON.parse(store.get(k)!) : null),
+      get: async (k: string, type?: string) => (store.has(k) ? (type === 'text' ? store.get(k)! : JSON.parse(store.get(k)!)) : null),
       put: async (k: string, v: string) => void store.set(k, v),
     } as unknown as KVNamespace,
   };
@@ -145,7 +145,7 @@ test('runIngest stores the AI answer, keeps it on later fetches, and works witho
   };
   const fetcher = async () => [feedItem('A', 'Uncertain', 'label', ['Infrastructure']), feedItem('A', 'Clear', 'rules', ['Languages'])];
   const first = await runIngest(env, sources, fetcher, NOW, ai);
-  const byTitle = (s: typeof first) => Object.fromEntries(s.reads.items.map((i) => [i.title, i]));
+  const byTitle = (s: typeof first) => Object.fromEntries(s.posts().map((i) => [i.title, i]));
   assert.deepEqual(byTitle(first).Uncertain.categories, ['Data']);
   assert.equal(byTitle(first).Uncertain.by, 'ai');
   assert.equal(byTitle(first).Clear.by, 'rules');

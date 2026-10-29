@@ -7,6 +7,7 @@ import { handleFeeds, refreshUserFeed, USER_FEEDS_CRON } from './userfeeds.ts';
 import { json } from './http.ts';
 import { aiOn, aiStatus, ensureTopics, makeClassifier } from './ai-classify.ts';
 import { HEAD_KEY, RSS_ITEMS, renderRss, runIngest, type Env, type Reads } from './ingest.ts';
+import { newestFirst } from './store.ts';
 
 const CACHE = 'public, max-age=300';
 
@@ -27,17 +28,19 @@ export default {
 
     if (pathname === '/reads.xml') {
       // The feed is the newest posts of the head copy, so nothing but that small list is read.
-      let reads = await env.FEEDS.get<Reads>(HEAD_KEY, 'json');
-      if (!reads) {
-        reads = (await readsFromAggregate(env, sources)) ?? (await runIngest(env, sources).catch(() => null))?.reads ?? null;
+      let text = await env.FEEDS.get(HEAD_KEY);
+      if (!text) {
+        text = await readsFromAggregate(env, sources, 'head');
+        if (!text && (await runIngest(env, sources).catch(() => null))) text = await env.FEEDS.get(HEAD_KEY);
       }
-      if (!reads) {
+      if (!text) {
         return new Response('Feed not ready yet. Try again in a few minutes.', {
           status: 503,
           headers: { 'retry-after': '300' },
         });
       }
-      return new Response(renderRss(reads.items.slice(0, RSS_ITEMS), env.SITE_URL, new Date()), {
+      const newest = (JSON.parse(text) as Reads).items.sort(newestFirst).slice(0, RSS_ITEMS);
+      return new Response(renderRss(newest, env.SITE_URL, new Date()), {
         headers: { 'content-type': 'application/rss+xml; charset=utf-8', 'cache-control': CACHE },
       });
     }
@@ -71,7 +74,7 @@ export default {
       (async () => {
         const state = await runIngest(env, sources, (s) => fetchWithRetry(s), new Date(), aiOn(env) ? makeClassifier(env) : undefined);
         // Builds the AI stage's topic centres from posts the rules were sure about, once enough exist.
-        await ensureTopics(env, state.reads.items).catch(() => null);
+        await ensureTopics(env, state.posts).catch(() => null);
       })(),
     );
   },

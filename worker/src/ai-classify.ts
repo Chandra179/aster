@@ -76,13 +76,14 @@ export async function loadTopics(env: AiEnv): Promise<Topics | null> {
 
 // Builds the topic centres when there are none (or they are old, or a failed attempt is an hour old). Cheap to call:
 // it returns without any AI call while the examples are too few.
-export async function ensureTopics(env: AiEnv, stored: ExampleItem[], now: Date = new Date()): Promise<Topics | null> {
+// `stored` may be a function so the posts are only gathered when the topics really have to be built.
+export async function ensureTopics(env: AiEnv, stored: ExampleItem[] | (() => ExampleItem[]), now: Date = new Date()): Promise<Topics | null> {
   if (!aiOn(env)) return null;
   const current = await loadTopics(env);
   const age = current ? now.getTime() - Date.parse(current.builtAt) : Infinity;
   if (current && current.model === modelOf(env) && age < (current.ready ? REBUILD_AFTER_MS : RETRY_FAILED_AFTER_MS)) return current;
 
-  const picked = pickExamples(stored);
+  const picked = pickExamples(typeof stored === 'function' ? stored() : stored);
   const topics = TOPICS.filter((t) => picked[t].length > 0);
   if (!topics.some((t) => picked[t].length >= MIN_EXAMPLES)) return current;
   try {

@@ -764,7 +764,12 @@ const tabBtn =
     for (const name of myNames) meta.set(name, { category: MY_CATEGORY });
     const mine = myItems.map((i) => ({ ...i, source: rename(i.source) }));
     const mineInfos = myInfos.map((s) => ({ ...s, source: rename(s.source) }));
-    allItems = [...curatedItems, ...mine];
+    // The Worker lists each source's newest posts together, not all posts by date, so order them here: search ties
+    // are broken by this order.
+    allItems = [...curatedItems, ...mine]
+      .map((i) => [Date.parse(i.date) || 0, i] as const)
+      .sort((a, b) => b[0] - a[0])
+      .map(([, i]) => i);
     fullIndex = null;
     sourceInfos = [...curatedInfos, ...mineInfos];
     byLink.clear();

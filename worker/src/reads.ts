@@ -1,5 +1,6 @@
 import type { Source } from '../../src/lib/feeds.ts';
-import { HEAD_KEY, KEY, READS_KEY, buildReads, headOf, type Reads, type StoredAggregate } from './ingest.ts';
+import { HEAD_KEY, KEY, READS_KEY } from './ingest.ts';
+import { parseAggregate, publishedTexts } from './store.ts';
 
 // Visitors share the same list, so it is kept at the edge for as long as the browser may keep it.
 export const READS_MAX_AGE = 300;
@@ -15,11 +16,13 @@ interface Edge {
   put(request: Request, response: Response): Promise<void>;
 }
 
-// The list built from the stored per-source state, for when the ready-made copy has not been written yet. Older
-// stored states carry the list themselves. Returns null when nothing is stored at all.
-export async function readsFromAggregate(env: { FEEDS: KVNamespace }, list: Source[]): Promise<Reads | null> {
-  const state = await env.FEEDS.get<StoredAggregate & { reads?: Reads }>(KEY, 'json');
-  return state ? (state.reads ?? buildReads(state.sources, list)) : null;
+// The list joined from the stored per-source text, for when the ready-made copy has not been written yet. Returns
+// null when nothing is stored in the current format.
+export async function readsFromAggregate(env: { FEEDS: KVNamespace }, list: Source[], kind: 'full' | 'head' = 'full'): Promise<string | null> {
+  const prev = parseAggregate(await env.FEEDS.get(KEY, 'text'));
+  if (!prev) return null;
+  const texts = publishedTexts(list, prev.lines);
+  return kind === 'head' ? texts.head : texts.full;
 }
 
 // /reads.json (all posts) or /reads-head.json (the newest few): the edge copy if there is one, else the ready-made
@@ -40,9 +43,8 @@ export async function serveReadsJson(
   const key = kind === 'head' ? HEAD_KEY : READS_KEY;
   let body: BodyInit | null = await env.FEEDS.get(key, 'stream');
   if (!body) {
-    const reads = await readsFromAggregate(env, list);
-    if (!reads) return null;
-    const text = JSON.stringify(kind === 'head' ? headOf(reads) : reads);
+    const text = await readsFromAggregate(env, list, kind);
+    if (text === null) return null;
     ctx.waitUntil(env.FEEDS.put(key, text));
     body = text;
   }
