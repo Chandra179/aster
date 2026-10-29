@@ -10,29 +10,23 @@ const sourceMeta = Object.fromEntries(
 
 const iconBtn =
   'inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800';
-const unreadBtn =
-  'group inline-flex min-h-11 items-center gap-2.5 text-sm text-zinc-700 dark:text-zinc-300';
 const menuItem =
   'flex min-h-11 w-full items-center gap-2 rounded px-2 text-left text-zinc-900 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-100 dark:hover:bg-zinc-800';
 const tabBtn =
-  'min-h-12 text-xl font-medium text-zinc-600 aria-selected:font-semibold aria-selected:text-zinc-900 dark:text-zinc-400 dark:aria-selected:text-zinc-100';
+  'min-h-12 text-base font-medium text-zinc-600 aria-selected:font-semibold aria-selected:text-zinc-900 dark:text-zinc-400 dark:aria-selected:text-zinc-100';
 ---
 
 <BaseLayout description={SITE_DESCRIPTION}>
   <div class="-mt-4 flex items-center justify-between gap-4">
-    <div role="tablist" aria-label="View" class="flex gap-6">
-      <button id="tab-feed" type="button" role="tab" aria-selected="true" class={tabBtn}>Feed</button>
+    <div role="tablist" aria-label="View" class="flex gap-5">
+      <button id="tab-all" type="button" role="tab" aria-selected="true" class={tabBtn}>All</button>
+      <button id="tab-read" type="button" role="tab" aria-selected="false" class={tabBtn}>Read</button>
+      <button id="tab-unread" type="button" role="tab" aria-selected="false" class={tabBtn}>Unread</button>
       <button id="tab-saved" type="button" role="tab" aria-selected="false" class={tabBtn}>
-        Saved <span id="saved-count" class="ml-1 text-sm font-normal tabular-nums"></span>
+        Saved <span id="saved-count" class="ml-0.5 text-xs font-normal tabular-nums"></span>
       </button>
     </div>
     <div class="flex items-center gap-4">
-      <button id="show-unread" type="button" role="switch" aria-checked="false" class={unreadBtn}>
-        <span>Unread<span class="hidden sm:inline"> only</span></span>
-        <span aria-hidden="true" class="relative block h-[22px] w-9 rounded-full bg-zinc-300 transition-colors group-aria-checked:bg-zinc-900 dark:bg-zinc-600 dark:group-aria-checked:bg-zinc-100">
-          <span class="absolute left-0.5 top-0.5 h-[18px] w-[18px] rounded-full bg-white transition-transform group-aria-checked:translate-x-3.5 dark:group-aria-checked:bg-zinc-900"></span>
-        </span>
-      </button>
       <div class="relative -mr-2.5">
         <button id="more" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu" aria-label="More actions" class={iconBtn}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
@@ -133,10 +127,12 @@ const tabBtn =
   const categoryChips = $('category-chips');
   const filterBtn = $('filter-btn');
   const filterBadge = $('filter-badge');
-  const tabFeed = $('tab-feed');
+  const tabAll = $('tab-all');
+  const tabRead = $('tab-read');
+  const tabUnread = $('tab-unread');
   const tabSaved = $('tab-saved');
+  const tabs = [['all', tabAll], ['read', tabRead], ['unread', tabUnread], ['saved', tabSaved]] as const;
   const savedCountEl = $('saved-count');
-  const showUnreadBtn = $('show-unread');
   const sortEl = $('sort');
   const moreBtn = $('more');
   const moreMenu = $('more-menu');
@@ -268,12 +264,11 @@ const tabBtn =
   let allItems: Item[] = [];
   let sourceInfos: SourceInfo[] = [];
   const byLink = new Map<string, Item>();
-  let view: 'feed' | 'saved' = 'feed';
+  let view: 'all' | 'read' | 'unread' | 'saved' = 'all';
   let chosen = new Set<string>();
   let selected = new Set<string>();
   let visible = PAGE_SIZE;
   let sortDir: 'asc' | 'desc' = 'desc';
-  let hideRead = false;
   const meta = new Map<string, { logo?: string; color?: string; category?: string }>(
     Object.entries(JSON.parse($('source-meta').textContent ?? '{}')),
   );
@@ -354,7 +349,7 @@ const tabBtn =
   const matches = (i: { source: string }) =>
     (!chosen.size || chosen.has(meta.get(i.source)?.category ?? '')) && (!selected.size || selected.has(i.source));
 
-  // What the current tab lists, before the unread toggle: the feed under its filters, or saved posts.
+  // What the current tab lists, before the read/unread split: the feed under its filters, or saved posts.
   function baseItems(): Item[] {
     if (view === 'saved') {
       return Object.entries(saved).filter(([link]) => isHttpUrl(link)).map(([link, s]) => {
@@ -369,7 +364,6 @@ const tabBtn =
   function updateCounts() {
     const inView = baseItems();
     const unread = inView.filter((i) => !isRead(read, i.link)).length;
-    showUnreadBtn.setAttribute('aria-checked', String(hideRead));
     savedCountEl.textContent = Object.keys(saved).length ? String(Object.keys(saved).length) : '';
     const markAll = unread > 0 || !inView.length;
     markAllBtn.innerHTML = `${iconSvg(markAll ? 'checkCheck' : 'undo')}${markAll ? 'Mark all as read' : 'Mark all as unread'}`;
@@ -408,7 +402,7 @@ const tabBtn =
     link.rel = 'noopener noreferrer';
     heading.append(link);
     article.append(metaRow, heading);
-    if (item.summary && view === 'feed') {
+    if (item.summary && view !== 'saved') {
       const p = el('p', 'line-clamp-2 text-[15px] text-zinc-600 dark:text-zinc-400', item.summary);
       p.dataset.summary = '';
       article.append(p);
@@ -433,11 +427,10 @@ const tabBtn =
 
   function syncUrl() {
     const params = new URLSearchParams();
-    if (view === 'saved') params.set('view', 'saved');
+    if (view !== 'all') params.set('view', view);
     for (const c of chosen) params.append('category', c);
     if (selected.size) params.set('source', [...selected].join(','));
     if (sortDir === 'asc') params.set('sort', 'asc');
-    if (hideRead) params.set('unread', '1');
     const qs = params.toString();
     history.replaceState(null, '', qs ? `?${qs}` : location.pathname);
   }
@@ -447,7 +440,7 @@ const tabBtn =
   function render() {
     updateCounts();
     const base = baseItems();
-    const filtered = hideRead ? base.filter((i) => !isRead(read, i.link)) : [...base];
+    const filtered = view === 'read' ? base.filter((i) => isRead(read, i.link)) : view === 'unread' ? base.filter((i) => !isRead(read, i.link)) : [...base];
     const dir = sortDir === 'asc' ? 1 : -1;
     const key = (i: Item) => (view === 'saved' && saved[i.link] ? saved[i.link].at : Date.parse(i.date));
     filtered.sort((a, b) => dir * (key(a) - key(b)));
@@ -456,21 +449,21 @@ const tabBtn =
       ? ''
       : view === 'saved' && !Object.keys(saved).length
         ? 'Nothing saved yet. Tap the bookmark on a post to keep it here.'
-        : hideRead && base.length
-          ? "You're all caught up."
-          : allItems.length
-            ? 'No posts match.'
-            : 'No posts are available right now.';
+        : view === 'read' && base.length
+          ? 'Nothing read yet.'
+          : view === 'unread' && base.length
+            ? "You're all caught up."
+            : allItems.length
+              ? 'No posts match.'
+              : 'No posts are available right now.';
     list.replaceChildren(...filtered.slice(0, visible).map(renderItem));
     const remaining = filtered.length - visible;
     morePosts.hidden = remaining <= 0;
     loadMoreBtn.textContent = `Load ${Math.min(PAGE_SIZE, Math.max(remaining, 0))} more`;
     shownInfo.textContent = `Showing ${Math.min(visible, filtered.length)} of ${filtered.length}`;
 
-    const isFeed = view === 'feed';
-    tabFeed.setAttribute('aria-selected', String(isFeed));
-    tabSaved.setAttribute('aria-selected', String(!isFeed));
-    categoryBar.hidden = !isFeed;
+    for (const [name, tab] of tabs) tab.setAttribute('aria-selected', String(view === name));
+    categoryBar.hidden = view === 'saved';
     syncChips(categoryChips);
     buildSheet(filtered.length);
     syncUrl();
@@ -557,9 +550,7 @@ const tabBtn =
     sheetDone.textContent = `Show ${count} post${count === 1 ? '' : 's'}`;
   }
 
-  tabFeed.addEventListener('click', () => { view = 'feed'; visible = PAGE_SIZE; render(); });
-  tabSaved.addEventListener('click', () => { view = 'saved'; visible = PAGE_SIZE; render(); });
-  showUnreadBtn.addEventListener('click', () => { hideRead = !hideRead; visible = PAGE_SIZE; render(); });
+  for (const [name, tab] of tabs) tab.addEventListener('click', () => { view = name; visible = PAGE_SIZE; render(); });
   sortEl.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; visible = PAGE_SIZE; setMenu(false); render(); });
   loadMoreBtn.addEventListener('click', () => { visible += PAGE_SIZE; render(); });
 
@@ -699,11 +690,11 @@ const tabBtn =
 
       const params = new URLSearchParams(location.search);
       const known = new Set(data.items.map((i) => i.source));
-      view = params.get('view') === 'saved' ? 'saved' : 'feed';
+      const wanted = params.get('view') ?? (params.get('unread') === '1' ? 'unread' : 'all');
+      view = tabs.find(([name]) => name === wanted)?.[0] ?? 'all';
       chosen = new Set(params.getAll('category').filter((c) => categories.includes(c)));
       selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n)));
       sortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
-      hideRead = params.get('unread') === '1';
       render();
     } catch {
       status.textContent = 'Posts could not be loaded. Try again later.';
