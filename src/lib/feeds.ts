@@ -161,7 +161,19 @@ async function fetchOne(url: string, sourceName: string, category?: string): Pro
   if (!res.ok) {
     throw new FeedError(`HTTP ${res.status}`, res.status === 408 || res.status === 429 || res.status >= 500);
   }
-  return parseFeed(await res.text(), sourceName, category);
+  return parseFeed(limitFeedText(await res.text()), sourceName, category);
+}
+
+// Parsing is CPU work and a scheduled run only has a few milliseconds of it. A feed longer than this keeps its
+// newest posts (feeds list them first) and loses the rest, instead of running out of time and reading nothing.
+export const FEED_MAX_CHARS = 250_000;
+
+export function limitFeedText(text: string, max = FEED_MAX_CHARS): string {
+  if (text.length <= max) return text;
+  const rss = text.lastIndexOf('</item>', max);
+  const atom = text.lastIndexOf('</entry>', max);
+  if (rss < 0 && atom < 0) throw new FeedError(`Feed is larger than ${Math.round(max / 1000)} KB and has no complete post to keep`, false);
+  return rss > atom ? `${text.slice(0, rss + 7)}</channel></rss>` : `${text.slice(0, atom + 8)}</feed>`;
 }
 
 export interface RetryOptions {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runIngest, renderRss, MAX_TOTAL_ITEMS, RSS_ITEMS, CACHE_VERSION, CACHE_TTL_MS, KEY, type Env, type StoredState } from './ingest.ts';
+import { runIngest, renderRss, MAX_TOTAL_ITEMS, RSS_ITEMS, CACHE_VERSION, CACHE_TTL_MS, KEY, ATTEMPT_KEY, CRASH_ERROR, type Env, type StoredState } from './ingest.ts';
 import { FeedError, type FeedItem, type Source } from '../../src/lib/feeds.ts';
 
 const sources: Source[] = [
@@ -52,7 +52,7 @@ test('each run fetches one source, with one write per KV key', async () => {
   const state = await runIngest(envWith(kv), sources, fetcher, T0);
 
   assert.deepEqual(called, ['A']);
-  assert.equal(writes(), 2, 'two KV writes per run: the state and the ready-made /reads.json');
+  assert.equal(writes(), 3, 'three KV writes per run: the attempt note, the state and the ready-made /reads.json');
   assert.equal(state.reads.items.length, 1);
 });
 
@@ -66,7 +66,7 @@ test('runs work through every source once, then stop while the cache is fresh', 
   for (let run = 0; run < 5; run++) await runIngest(envWith(kv), sources, fetcher, after(run * 5 * MIN));
 
   assert.deepEqual(calls, ['A', 'B', 'C']);
-  assert.equal(writes(), 6, 'no KV write once every source is cached');
+  assert.equal(writes(), 9, 'no KV write once every source is cached');
 });
 
 test('a source is fetched again once its 6 hour cache expires, oldest first', async () => {
@@ -210,6 +210,33 @@ test('the archive is capped at 100 per source and 1000 overall, newest kept, and
   const stored = Object.values(state.sources).reduce((n, s) => n + s.items.length, 0);
   assert.equal(stored, MAX_TOTAL_ITEMS, 'per-source archive is trimmed to the same set');
   assert.equal((state.rss.match(/<item>/g) ?? []).length, RSS_ITEMS);
+});
+
+test('a source whose read never finished is recorded as failed and the next run moves on to another source', async () => {
+  const { kv } = fakeKv();
+  const calls: string[] = [];
+  const fetcher = async (s: Source) => {
+    calls.push(s.name);
+    return [item(s.name, 'p', '2026-10-01T00:00:00Z')];
+  };
+  await runIngest(envWith(kv), sources, fetcher, T0);
+  // The next run starts reading B and dies (out of CPU time): the note is written, nothing else is.
+  await kv.put(ATTEMPT_KEY, JSON.stringify({ sources: ['B'], at: after(MIN).toISOString() }));
+  const state = await runIngest(envWith(kv), sources, fetcher, after(2 * MIN));
+  const b = state.reads.sources.find((s) => s.source === 'B');
+  assert.equal(b?.ok, false);
+  assert.equal(b?.error, CRASH_ERROR);
+  assert.deepEqual(calls, ['A', 'C'], 'B is skipped; C is read instead');
+  await runIngest(envWith(kv), sources, fetcher, after(10 * MIN));
+  assert.deepEqual(calls, ['A', 'C'], 'B is not picked again until its cache time is up');
+});
+
+test('a finished read leaves a note that does not mark the source as failed', async () => {
+  const { kv } = fakeKv();
+  await runIngest(envWith(kv), sources, async (s) => [item(s.name, 'p', '2026-10-01T00:00:00Z')], T0);
+  const state = await runIngest(envWith(kv), sources, async (s) => [item(s.name, 'p', '2026-10-01T00:00:00Z')], after(MIN));
+  assert.equal(state.reads.sources.find((s) => s.source === 'A')?.ok, true);
+  assert.equal(state.reads.sources.find((s) => s.source === 'B')?.ok, true);
 });
 
 test('renderRss escapes markup and includes the site link', () => {

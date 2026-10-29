@@ -4,6 +4,11 @@ import { DAILY_TOKEN_CAP, type AiClassifier } from './ai-classify.ts';
 
 export const KEY = 'aggregate';
 export const READS_KEY = 'reads-json';
+// Written before a source is read. A run that runs out of CPU time dies without recording anything, so the next
+// run finds this note, sees the source was never recorded, and puts it to the back of the line instead of
+// picking the same source again forever.
+export const ATTEMPT_KEY = 'ingest-attempt';
+export const CRASH_ERROR = 'Could not be read in time. The feed may be too large.';
 // One source per run keeps each scheduled invocation inside the free plan's 10 ms CPU limit.
 // A 125 KB feed parses in about 5 ms in Node, so two per run is too close to the limit.
 export const SOURCES_PER_RUN = 1;
@@ -127,21 +132,34 @@ export async function runIngest(
   ai?: AiClassifier,
 ): Promise<StoredState> {
   const prev = await env.FEEDS.get<StoredState>(KEY, 'json');
+  const attempt = await env.FEEDS.get<{ sources: string[]; at: string }>(ATTEMPT_KEY, 'json');
   const withFeeds = sources.filter((s) => s.feedUrl);
-  const age = (s: Source) => Date.parse(prev?.sources[s.name]?.checkedAt ?? '') || 0;
+  const checkedAt = now.toISOString();
+  const states: Record<string, SourceState> = { ...(prev?.sources ?? {}) };
+  // Only against a stored state: with none (a fresh deploy) there is nothing the note could be compared to.
+  const crashed = withFeeds.filter(
+    (s) =>
+      prev &&
+      attempt?.sources.includes(s.name) &&
+      Date.parse(attempt.at) <= now.getTime() &&
+      (Date.parse(states[s.name]?.checkedAt ?? '') || 0) < Date.parse(attempt.at),
+  );
+  for (const s of crashed) {
+    states[s.name] = { feedUrl: feedKey(s), version: CACHE_VERSION, fetched: states[s.name]?.fetched, ok: false, error: CRASH_ERROR, permanent: true, checkedAt, items: states[s.name]?.items ?? [] };
+  }
+  const age = (s: Source) => Date.parse(states[s.name]?.checkedAt ?? '') || 0;
   const picks = withFeeds
-    .filter((s) => isDue(prev?.sources[s.name], s, now))
+    .filter((s) => isDue(states[s.name], s, now))
     .sort((a, b) => age(a) - age(b))
     .slice(0, SOURCES_PER_RUN);
 
   const sameList =
     prev?.reads.sources.length === sources.length && sources.every((s, i) => prev.reads.sources[i].source === s.name);
-  if (prev && picks.length === 0 && sameList) return prev;
+  if (prev && picks.length === 0 && sameList && !crashed.length) return prev;
 
+  if (picks.length) await env.FEEDS.put(ATTEMPT_KEY, JSON.stringify({ sources: picks.map((s) => s.name), at: checkedAt }));
   const results = await Promise.allSettled(picks.map((s) => fetcher(s)));
 
-  const states: Record<string, SourceState> = { ...(prev?.sources ?? {}) };
-  const checkedAt = now.toISOString();
 
   // Posts the rules were unsure about (weak match or only the blog's label) go to the AI stage, newest first, unless
   // the AI already placed them on an earlier fetch (that answer is kept, so a post is never embedded twice).

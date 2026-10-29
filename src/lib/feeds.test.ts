@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFeed, fetchFeed, fetchWithRetry, FeedError, type Source } from './feeds.ts';
+import { parseFeed, fetchFeed, fetchWithRetry, limitFeedText, FeedError, type Source } from './feeds.ts';
 
 const rss = `<?xml version="1.0"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
@@ -199,4 +199,25 @@ test('a weak second topic is dropped, and Atom term attributes count as tags', (
     `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Post about Kubernetes and a database</title><link href="https://e.com/a"/><updated>2030-01-01T00:00:00Z</updated>${extra}</entry></feed>`;
   assert.deepEqual(parseFeed(entry('<category term="Machine-Learning"/><category term="llm"/><category term="AI"/>'), 'A', 'Data')[0].categories, ['AI and ML']);
   assert.deepEqual(parseFeed(entry(''), 'A', 'Data')[0].categories, ['Infrastructure', 'Data']);
+});
+
+test('a feed over the size limit keeps its complete posts and still parses', () => {
+  const rssItem = (i: number) => `<item><title>Post ${i}</title><link>https://x.example/${i}</link><pubDate>Tue, 20 Oct 2026 10:00:00 GMT</pubDate><description>${'d'.repeat(500)}</description></item>`;
+  const big = `<?xml version="1.0"?><rss version="2.0"><channel><title>x</title>${Array.from({ length: 50 }, (_, i) => rssItem(i)).join('')}</channel></rss>`;
+  const cut = limitFeedText(big, 10_000);
+  assert.ok(cut.length <= 10_000 + 20);
+  const items = parseFeed(cut, 'X');
+  assert.ok(items.length > 5 && items.length < 50);
+  assert.equal(limitFeedText(big, big.length + 1), big, 'a feed under the limit is untouched');
+});
+
+test('an Atom feed over the size limit is cut at an entry too', () => {
+  const entry = (i: number) => `<entry><title>Post ${i}</title><link rel="alternate" href="https://x.example/${i}"/><updated>2026-10-20T10:00:00Z</updated><summary>${'s'.repeat(500)}</summary></entry>`;
+  const big = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>x</title>${Array.from({ length: 50 }, (_, i) => entry(i)).join('')}</feed>`;
+  const items = parseFeed(limitFeedText(big, 10_000), 'X');
+  assert.ok(items.length > 5 && items.length < 50);
+});
+
+test('an oversized body with no complete post is an error that is not retried', () => {
+  assert.throws(() => limitFeedText('x'.repeat(1000), 100), (e) => e instanceof FeedError && !e.retryable);
 });
