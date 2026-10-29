@@ -2,7 +2,6 @@
   { "name": "Google DeepMind", "siteUrl": "https://deepmind.google/blog/", "feedUrl": "https://deepmind.google/blog/rss.xml", "logo": "/logos/google.svg", "logoColor": "#4285F4", "category": "AI and ML" },
   { "name": "Netflix", "siteUrl": "https://netflixtechblog.com/", "feedUrl": "https://netflixtechblog.com/feed", "logo": "/logos/netflix.svg", "logoColor": "#E50914", "category": "Infrastructure" },
   { "name": "Spotify", "siteUrl": "https://engineering.atspotify.com/", "feedUrl": "https://engineering.atspotify.com/feed/", "logo": "/logos/spotify.svg", "logoColor": "#1ED760", "category": "Data" },
-  { "name": "Uber", "siteUrl": "https://www.uber.com/blog/engineering/", "feedUrl": "https://www.uber.com/us/en/blog/feed/", "logo": "/logos/uber.svg", "category": "Infrastructure" },
   { "name": "Anthropic", "siteUrl": "https://www.anthropic.com/research", "feedUrl": "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_research.xml", "logo": "/logos/anthropic.svg", "category": "AI and ML" },
   { "name": "Meta", "siteUrl": "https://engineering.fb.com/", "feedUrl": "https://engineering.fb.com/feed/", "logo": "/logos/meta.svg", "logoColor": "#0467DF", "category": "Infrastructure" },
   { "name": "OpenAI", "siteUrl": "https://openai.com/news/", "feedUrl": "https://openai.com/news/rss.xml", "logo": "/logos/openai.svg", "category": "AI and ML" },
@@ -25,9 +24,11 @@
   { "name": "NVIDIA Developer", "siteUrl": "https://developer.nvidia.com/blog/", "feedUrl": "https://developer.nvidia.com/blog/feed", "logo": "/logos/nvidia.svg", "logoColor": "#76B900", "category": "AI and ML" },
   { "name": "Slack", "siteUrl": "https://slack.engineering/", "feedUrl": "https://slack.engineering/feed", "logo": "/logos/slack.svg", "logoColor": "#E01E5A", "category": "Infrastructure" },
   { "name": "Salesforce", "siteUrl": "https://engineering.salesforce.com/", "feedUrl": "https://engineering.salesforce.com/feed", "logo": "/logos/salesforce.svg", "logoColor": "#00A1E0", "category": "Infrastructure" },
-  { "name": "Datadog", "siteUrl": "https://www.datadoghq.com/blog/engineering/", "feedUrl": "https://www.datadoghq.com/blog/engineering/index.xml", "logo": "/logos/datadog.svg", "logoColor": "#632CA6", "category": "Infrastructure" },
-  { "name": "SoundCloud", "siteUrl": "https://developers.soundcloud.com/blog/", "feedUrl": "https://developers.soundcloud.com/blog/blog.rss", "logo": "/logos/soundcloud.svg", "logoColor": "#FF5500", "category": "Web and Mobile" },
-  { "name": "Walmart Global Tech", "siteUrl": "https://medium.com/walmartglobaltech", "feedUrl": "https://medium.com/feed/walmartglobaltech", "category": "Data" },
   { "name": "Google AI", "siteUrl": "https://blog.google/innovation-and-ai/technology/ai/", "feedUrl": "https://blog.google/innovation-and-ai/technology/ai/rss/", "logo": "/logos/google.svg", "logoColor": "#4285F4", "category": "AI and ML" },
-  { "name": "Google Cloud", "siteUrl": "https://cloud.google.com/blog", "feedUrl": "https://cloudblog.withgoogle.com/rss", "logo": "/logos/google.svg", "logoColor": "#4285F4", "category": "Infrastructure" }
+  { "name": "Google Cloud", "siteUrl": "https://cloud.google.com/blog", "feedUrl": "https://cloudblog.withgoogle.com/rss", "logo": "/logos/google.svg", "logoColor": "#4285F4", "category": "Infrastructure" },
+  { "name": "Grab", "siteUrl": "https://engineering.grab.com/", "feedUrl": "https://engineering.grab.com/feed.xml", "logo": "/logos/grab.svg", "logoColor": "#00B14F", "category": "Infrastructure" },
+  { "name": "Sentry", "siteUrl": "https://blog.sentry.io/", "feedUrl": "https://blog.sentry.io/feed.xml", "logo": "/logos/sentry.svg", "category": "Infrastructure" },
+  { "name": "Signal", "siteUrl": "https://signal.org/blog/", "feedUrl": "https://signal.org/blog/rss.xml", "logo": "/logos/signal.svg", "logoColor": "#3A76F0", "category": "Web and Mobile" },
+  { "name": "Supabase", "siteUrl": "https://supabase.com/blog", "feedUrl": "https://supabase.com/rss.xml", "logo": "/logos/supabase.svg", "logoColor": "#3ECF8E", "category": "Data" },
+  { "name": "PlanetScale", "siteUrl": "https://planetscale.com/blog", "feedUrl": "https://planetscale.com/blog/feed.atom", "logo": "/logos/planetscale.svg", "category": "Data" }
 ]
