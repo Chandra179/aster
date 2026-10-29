@@ -10,47 +10,47 @@ const sourceMeta = Object.fromEntries(
 
 const iconBtn =
   'inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800';
-const segBtn =
-  'h-9 rounded-md px-3 text-sm font-medium text-zinc-600 aria-pressed:bg-white aria-pressed:text-zinc-900 aria-pressed:shadow-sm dark:text-zinc-400 dark:aria-pressed:bg-zinc-950 dark:aria-pressed:text-zinc-100';
+const unreadBtn =
+  'min-h-11 text-sm text-zinc-600 aria-pressed:font-semibold aria-pressed:text-zinc-900 dark:text-zinc-400 dark:aria-pressed:text-zinc-100';
+const menuItem =
+  'flex min-h-11 w-full items-center gap-2 rounded px-2 text-left text-zinc-900 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-100 dark:hover:bg-zinc-800';
 const tabBtn =
   'min-h-12 border-b-2 border-transparent text-base font-medium text-zinc-600 aria-selected:border-zinc-900 aria-selected:font-semibold aria-selected:text-zinc-900 dark:text-zinc-400 dark:aria-selected:border-zinc-100 dark:aria-selected:text-zinc-100';
 ---
 
 <BaseLayout description={SITE_DESCRIPTION}>
-  <div role="tablist" aria-label="View" class="-mt-4 flex gap-6 border-b border-zinc-200 dark:border-zinc-800">
-    <button id="tab-feed" type="button" role="tab" aria-selected="true" class={tabBtn}>Feed</button>
-    <button id="tab-saved" type="button" role="tab" aria-selected="false" class={tabBtn}>
-      Saved <span id="saved-count" class="ml-1 text-sm font-normal tabular-nums"></span>
-    </button>
-  </div>
-
-  <div id="category-bar" class="flex items-center border-b border-zinc-200 dark:border-zinc-800">
-    <div id="category-chips" class="flex min-w-0 flex-1 gap-2 overflow-x-auto py-2 pr-2 [scrollbar-width:none]" role="group" aria-label="Filter by category"></div>
-    <button id="filter-btn" type="button" aria-haspopup="dialog" class={`relative shrink-0 border-l border-zinc-200 dark:border-zinc-800 ${iconBtn} h-12 w-12 rounded-none`}>
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
-      <span id="filter-badge" hidden class="absolute right-1 top-1 min-w-[18px] rounded-full bg-blue-600 px-1 text-center text-[11px] font-semibold leading-[18px] text-white"></span>
-    </button>
-  </div>
-
-  <div class="flex items-center gap-1 py-2">
-    <div id="unread-seg" role="group" aria-label="Show" class="inline-flex rounded-lg bg-zinc-100 p-0.5 dark:bg-zinc-800">
-      <button id="show-all" type="button" aria-pressed="true" class={segBtn}>All</button>
-      <button id="show-unread" type="button" aria-pressed="false" class={segBtn}>Unread <span id="unread-count" class="tabular-nums"></span></button>
-    </div>
-    <span class="flex-1"></span>
-    <button id="sort" type="button" class={`${iconBtn} px-2 text-sm font-medium`}></button>
-    <div class="relative">
-      <button id="more" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu" aria-label="More actions" class={iconBtn}>
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+  <div class="-mt-4 flex items-center justify-between gap-4">
+    <div role="tablist" aria-label="View" class="flex gap-6">
+      <button id="tab-feed" type="button" role="tab" aria-selected="true" class={tabBtn}>Feed</button>
+      <button id="tab-saved" type="button" role="tab" aria-selected="false" class={tabBtn}>
+        Saved <span id="saved-count" class="ml-1 text-sm font-normal tabular-nums"></span>
       </button>
-      <div id="more-menu" hidden class="absolute right-0 top-full z-20 mt-1 w-56 rounded-lg border border-zinc-200 bg-white p-1 text-sm shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
-        <button id="mark-all" type="button" class="flex min-h-11 w-full items-center gap-2 rounded px-2 text-left text-zinc-900 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-100 dark:hover:bg-zinc-800"></button>
-        <a href="/reads.xml" class="flex min-h-11 items-center gap-2 rounded px-2 text-zinc-900 no-underline hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
-          RSS feed
-        </a>
+    </div>
+    <div class="flex items-center gap-4">
+      <button id="show-unread" type="button" aria-pressed="false" class={unreadBtn}>Unread <span id="unread-count" class="tabular-nums text-zinc-900 dark:text-zinc-100"></span></button>
+      <div class="relative -mr-2.5">
+        <button id="more" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu" aria-label="More actions" class={iconBtn}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+        </button>
+        <div id="more-menu" hidden class="absolute right-0 top-full z-20 mt-1 w-60 rounded-lg border border-zinc-200 bg-white p-1 text-sm shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
+          <button id="sort" type="button" class={menuItem}></button>
+          <button id="filter-btn" type="button" aria-haspopup="dialog" class={menuItem}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+            Sources and feeds
+            <span id="filter-badge" hidden class="ml-auto min-w-[18px] rounded-full bg-blue-600 px-1 text-center text-[11px] font-semibold leading-[18px] text-white"></span>
+          </button>
+          <button id="mark-all" type="button" class={menuItem}></button>
+          <a href="/reads.xml" class={`${menuItem} no-underline`}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
+            RSS feed
+          </a>
+        </div>
       </div>
     </div>
+  </div>
+
+  <div id="category-bar" class="mt-1">
+    <div id="category-chips" class="flex min-w-0 gap-6 overflow-x-auto [scrollbar-width:none]" role="group" aria-label="Filter by category"></div>
   </div>
 
   <p id="reads-status" class="mt-6 text-zinc-600 dark:text-zinc-400" role="status">Loading posts…</p>
@@ -126,7 +126,6 @@ const tabBtn =
   const tabFeed = $('tab-feed');
   const tabSaved = $('tab-saved');
   const savedCountEl = $('saved-count');
-  const showAllBtn = $('show-all');
   const showUnreadBtn = $('show-unread');
   const unreadCountEl = $('unread-count');
   const sortEl = $('sort');
@@ -261,7 +260,7 @@ const tabBtn =
   let sourceInfos: SourceInfo[] = [];
   const byLink = new Map<string, Item>();
   let view: 'feed' | 'saved' = 'feed';
-  let category = '';
+  let chosen = new Set<string>();
   let selected = new Set<string>();
   let visible = PAGE_SIZE;
   let sortDir: 'asc' | 'desc' = 'desc';
@@ -344,7 +343,7 @@ const tabBtn =
   }
 
   const matches = (i: { source: string }) =>
-    (!category || meta.get(i.source)?.category === category) && (!selected.size || selected.has(i.source));
+    (!chosen.size || chosen.has(meta.get(i.source)?.category ?? '')) && (!selected.size || selected.has(i.source));
 
   // What the current tab lists, before the unread toggle: the feed under its filters, or saved posts.
   function baseItems(): Item[] {
@@ -362,7 +361,6 @@ const tabBtn =
     const inView = baseItems();
     const unread = inView.filter((i) => !isRead(read, i.link)).length;
     unreadCountEl.textContent = String(unread);
-    showAllBtn.setAttribute('aria-pressed', String(!hideRead));
     showUnreadBtn.setAttribute('aria-pressed', String(hideRead));
     savedCountEl.textContent = Object.keys(saved).length ? String(Object.keys(saved).length) : '';
     const markAll = unread > 0 || !inView.length;
@@ -374,7 +372,6 @@ const tabBtn =
     sortEl.setAttribute('aria-label', `Sorted ${label.toLowerCase()} first (tap to reverse)`);
     filterBadge.hidden = !selected.size;
     filterBadge.textContent = String(selected.size);
-    filterBtn.setAttribute('aria-label', selected.size ? `Filters: ${selected.size} sources selected` : 'Filters');
   }
 
   function renderItem(item: Item) {
@@ -429,7 +426,7 @@ const tabBtn =
   function syncUrl() {
     const params = new URLSearchParams();
     if (view === 'saved') params.set('view', 'saved');
-    if (category) params.set('category', category);
+    for (const c of chosen) params.append('category', c);
     if (selected.size) params.set('source', [...selected].join(','));
     if (sortDir === 'asc') params.set('sort', 'asc');
     if (hideRead) params.set('unread', '1');
@@ -437,7 +434,7 @@ const tabBtn =
     history.replaceState(null, '', qs ? `?${qs}` : location.pathname);
   }
 
-  const sourcesInCategory = () => sourceInfos.filter((s) => !category || meta.get(s.source)?.category === category);
+  const sourcesInCategory = () => sourceInfos.filter((s) => !chosen.size || chosen.has(meta.get(s.source)?.category ?? ''));
 
   function render() {
     updateCounts();
@@ -466,16 +463,18 @@ const tabBtn =
     tabFeed.setAttribute('aria-selected', String(isFeed));
     tabSaved.setAttribute('aria-selected', String(!isFeed));
     categoryBar.hidden = !isFeed;
-    for (const btn of categoryChips.querySelectorAll('button')) btn.setAttribute('aria-pressed', String((btn.dataset.category ?? '') === category));
+    syncChips(categoryChips);
     buildSheet(filtered.length);
     syncUrl();
   }
 
   const chipClass =
-    'h-10 shrink-0 whitespace-nowrap rounded-full border border-zinc-300 px-4 text-sm font-medium text-zinc-900 aria-pressed:border-zinc-900 aria-pressed:bg-zinc-900 aria-pressed:text-white dark:border-zinc-700 dark:text-zinc-100 dark:aria-pressed:border-zinc-100 dark:aria-pressed:bg-zinc-100 dark:aria-pressed:text-zinc-900';
+    'min-h-11 shrink-0 whitespace-nowrap border-b-2 border-transparent text-[15px] text-zinc-600 aria-pressed:border-zinc-900 aria-pressed:font-semibold aria-pressed:text-zinc-900 dark:text-zinc-400 dark:aria-pressed:border-zinc-100 dark:aria-pressed:text-zinc-100';
 
-  function setCategory(next: string) {
-    category = next;
+  // "All" (empty value) clears the choice; any other category toggles, so several can be combined.
+  function toggleCategory(value: string) {
+    if (!value) chosen.clear();
+    else if (!chosen.delete(value)) chosen.add(value);
     selected.clear();
     visible = PAGE_SIZE;
     render();
@@ -485,9 +484,16 @@ const tabBtn =
     const btn = el('button', `${chipClass} ${extra}`, label);
     btn.setAttribute('type', 'button');
     btn.dataset.category = value;
-    btn.addEventListener('click', () => setCategory(value));
+    btn.addEventListener('click', () => toggleCategory(value));
     return btn;
   }
+
+  const syncChips = (root: Element) => {
+    for (const btn of root.querySelectorAll('button')) {
+      const value = btn.dataset.category ?? '';
+      btn.setAttribute('aria-pressed', String(value ? chosen.has(value) : !chosen.size));
+    }
+  };
 
   function buildCategories() {
     const withPosts = new Set(sourceInfos.filter((s) => s.count > 0).map((s) => meta.get(s.source)?.category));
@@ -498,11 +504,11 @@ const tabBtn =
   // The filter sheet: categories, then the sources in the chosen category (untick one to leave it out).
   function buildSheet(count: number) {
     sheetCats.replaceChildren(...[''].concat(categories).map((c) => {
-      const btn = categoryChip(c || 'All', c, 'min-h-11');
-      btn.setAttribute('aria-pressed', String(c === category));
+      const btn = categoryChip(c || 'All', c, 'rounded-full border border-zinc-300 px-4 aria-pressed:bg-zinc-900 aria-pressed:text-white dark:border-zinc-700 dark:aria-pressed:bg-zinc-100 dark:aria-pressed:text-zinc-900');
       return btn;
     }));
-    sheetSourcesTitle.textContent = category ? `Sources in ${category}` : 'Sources';
+    syncChips(sheetCats);
+    sheetSourcesTitle.textContent = chosen.size ? `Sources in ${[...chosen].join(', ')}` : 'Sources';
     const inCat = sourcesInCategory();
     sheetSources.replaceChildren(...inCat.map((s) => {
       const li = el('li');
@@ -535,9 +541,8 @@ const tabBtn =
 
   tabFeed.addEventListener('click', () => { view = 'feed'; visible = PAGE_SIZE; render(); });
   tabSaved.addEventListener('click', () => { view = 'saved'; visible = PAGE_SIZE; render(); });
-  showAllBtn.addEventListener('click', () => { hideRead = false; visible = PAGE_SIZE; render(); });
-  showUnreadBtn.addEventListener('click', () => { hideRead = true; visible = PAGE_SIZE; render(); });
-  sortEl.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; visible = PAGE_SIZE; render(); });
+  showUnreadBtn.addEventListener('click', () => { hideRead = !hideRead; visible = PAGE_SIZE; render(); });
+  sortEl.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; visible = PAGE_SIZE; setMenu(false); render(); });
   loadMoreBtn.addEventListener('click', () => { visible += PAGE_SIZE; render(); });
 
   const setMenu = (open: boolean) => {
@@ -552,10 +557,10 @@ const tabBtn =
     if (e.key === 'Escape') setMenu(false);
   });
 
-  filterBtn.addEventListener('click', () => sheet.showModal());
+  filterBtn.addEventListener('click', () => { setMenu(false); sheet.showModal(); });
   $('sheet-close').addEventListener('click', () => sheet.close());
   sheetDone.addEventListener('click', () => sheet.close());
-  $('sheet-reset').addEventListener('click', () => setCategory(''));
+  $('sheet-reset').addEventListener('click', () => toggleCategory(''));
   sheet.addEventListener('click', (e) => {
     if (e.target === sheet) sheet.close();
   });
@@ -653,7 +658,7 @@ const tabBtn =
     byLink.clear();
     for (const i of allItems) byLink.set(i.link, i);
     buildCategories();
-    if (category && !categories.includes(category)) category = '';
+    chosen = new Set([...chosen].filter((c) => categories.includes(c)));
     const known = new Set(allItems.map((i) => i.source));
     selected = new Set([...selected].filter((n) => known.has(n)));
     const bad = sourceInfos.filter((s) => !s.ok).length;
@@ -677,7 +682,7 @@ const tabBtn =
       const params = new URLSearchParams(location.search);
       const known = new Set(data.items.map((i) => i.source));
       view = params.get('view') === 'saved' ? 'saved' : 'feed';
-      category = categories.includes(params.get('category') ?? '') ? params.get('category')! : '';
+      chosen = new Set(params.getAll('category').filter((c) => categories.includes(c)));
       selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n)));
       sortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
       hideRead = params.get('unread') === '1';
