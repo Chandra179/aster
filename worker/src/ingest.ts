@@ -68,26 +68,67 @@ interface SourceState {
   items: StoredItem[];
 }
 
-export interface StoredState {
+// What is kept in KV under `aggregate`. The finished list is stored under its own keys (READS_KEY, HEAD_KEY), so a run
+// parses and writes each post once here instead of twice, which keeps it inside the free plan's 10 ms CPU limit.
+export interface StoredAggregate {
   sources: Record<string, SourceState>;
-  rss: string;
   // Estimated tokens sent to the AI stage today, to stay under the free daily allowance.
   aiUsage?: { day: string; tokens: number };
-  reads: {
-    items: StoredItem[];
-    sources: { source: string; ok: boolean; error?: string; checkedAt: string | null; count: number; fetched?: number }[];
+}
+
+export type Reads = {
+  items: StoredItem[];
+  sources: { source: string; ok: boolean; error?: string; checkedAt: string | null; count: number; fetched?: number }[];
+};
+
+// What a run returns: the stored part plus the list and feed built from it.
+export interface StoredState extends StoredAggregate {
+  rss: string;
+  reads: Reads;
+}
+
+const NOT_FETCHED: SourceState = { ok: false, error: 'Not fetched yet', checkedAt: null, items: [] };
+
+// The list the page shows, newest first, with one entry per source. Posts past the total cap are dropped from the
+// per-source archive too. A source with no stored state yet is listed as not fetched.
+export function buildReads(states: Record<string, SourceState>, sources: Source[]): Reads {
+  const items = sources
+    .flatMap((s) => states[s.name]?.items ?? [])
+    .sort(newestFirst)
+    .slice(0, MAX_TOTAL_ITEMS);
+  const kept = new Set(items);
+  for (const s of sources) if (states[s.name]) states[s.name].items = states[s.name].items.filter((i) => kept.has(i));
+  return {
+    items,
+    sources: sources.map((s) => {
+      const st = states[s.name] ?? NOT_FETCHED;
+      return { source: s.name, logo: s.logo, ok: st.ok, error: st.error, checkedAt: st.checkedAt, count: st.items.length, fetched: st.fetched };
+    }),
   };
+}
+
+// When each source's read started, for reads that may not have finished. Notes written before sources were
+// listed by time held a list of names and one time.
+type Attempt = Record<string, string>;
+function readAttempt(stored: unknown): Attempt {
+  const raw = stored as { sources?: Attempt | string[]; at?: string } | null;
+  if (!raw?.sources) return {};
+  return Array.isArray(raw.sources) ? Object.fromEntries(raw.sources.map((name) => [name, raw.at ?? ''])) : raw.sources;
 }
 
 type SourceFetcher = (source: Source) => Promise<FeedItem[]>;
 
-export const headOf = (reads: StoredState['reads']): StoredState['reads'] => ({ ...reads, items: reads.items.slice(0, HEAD_ITEMS) });
+export const headOf = (reads: Reads): Reads => ({ ...reads, items: reads.items.slice(0, HEAD_ITEMS) });
+
+// Stored dates are always toISOString() output, so comparing the text sorts by time without parsing a date per comparison
+// (parsing inside the comparator cost about 4 ms for 1,000 posts, a third of the free plan's CPU limit).
+const newestFirst = (a: StoredItem, b: StoredItem) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
 
 // Posts a feed no longer lists stay in the archive. A post seen again takes the fresh copy.
 function mergeItems(old: StoredItem[], fresh: StoredItem[]): StoredItem[] {
   const byLink = new Map(old.map((i) => [i.link, i]));
   for (const i of fresh) byLink.set(i.link, i);
-  return [...byLink.values()].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, MAX_ITEMS_PER_SOURCE);
+  return [...byLink.values()].sort(newestFirst).slice(0, MAX_ITEMS_PER_SOURCE);
 }
 
 const message = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
@@ -136,19 +177,21 @@ export async function runIngest(
   now: Date = new Date(),
   ai?: AiClassifier,
 ): Promise<StoredState> {
-  const prev = await env.FEEDS.get<StoredState>(KEY, 'json');
-  const attempt = await env.FEEDS.get<{ sources: string[]; at: string }>(ATTEMPT_KEY, 'json');
+  const prev = await env.FEEDS.get<StoredAggregate>(KEY, 'json');
+  const attempt = readAttempt(await env.FEEDS.get(ATTEMPT_KEY, 'json'));
   const withFeeds = sources.filter((s) => s.feedUrl);
   const checkedAt = now.toISOString();
   const states: Record<string, SourceState> = { ...(prev?.sources ?? {}) };
+  // The list and feed for what is stored now, built the same way after a run that read nothing.
+  const finish = (aiUsage?: StoredAggregate['aiUsage']): StoredState => {
+    const reads = buildReads(states, sources);
+    return { sources: states, ...(aiUsage ? { aiUsage } : {}), rss: renderRss(reads.items.slice(0, RSS_ITEMS), env.SITE_URL, now), reads };
+  };
   // Only against a stored state: with none (a fresh deploy) there is nothing the note could be compared to.
-  const crashed = withFeeds.filter(
-    (s) =>
-      prev &&
-      attempt?.sources.includes(s.name) &&
-      Date.parse(attempt.at) <= now.getTime() &&
-      (Date.parse(states[s.name]?.checkedAt ?? '') || 0) < Date.parse(attempt.at),
-  );
+  const crashed = withFeeds.filter((s) => {
+    const started = Date.parse(attempt[s.name] ?? '');
+    return prev && started <= now.getTime() && (Date.parse(states[s.name]?.checkedAt ?? '') || 0) < started;
+  });
   for (const s of crashed) {
     states[s.name] = { feedUrl: feedKey(s), version: CACHE_VERSION, fetched: states[s.name]?.fetched, ok: false, error: CRASH_ERROR, permanent: true, checkedAt, items: states[s.name]?.items ?? [] };
   }
@@ -158,13 +201,16 @@ export async function runIngest(
     .sort((a, b) => age(a) - age(b))
     .slice(0, SOURCES_PER_RUN);
 
-  const sameList =
-    prev?.reads.sources.length === sources.length && sources.every((s, i) => prev.reads.sources[i].source === s.name);
-  if (prev && picks.length === 0 && sameList && !crashed.length) return prev;
+  const sameList = !!prev && Object.keys(prev.sources).length === sources.length && sources.every((s) => s.name in prev.sources);
+  if (prev && picks.length === 0 && sameList && !crashed.length) return finish(prev.aiUsage);
 
-  if (picks.length) await env.FEEDS.put(ATTEMPT_KEY, JSON.stringify({ sources: picks.map((s) => s.name), at: checkedAt }));
+  // Reads that may still be unfinished stay in the note: if this run dies too, a later one still knows about them.
+  // Before this, each note named only the latest read, so two feeds that each ran out of time in turn were never recorded.
+  if (picks.length) {
+    const open = Object.fromEntries(crashed.map((s) => [s.name, attempt[s.name]]));
+    await env.FEEDS.put(ATTEMPT_KEY, JSON.stringify({ sources: { ...open, ...Object.fromEntries(picks.map((s) => [s.name, checkedAt])) } }));
+  }
   const results = await Promise.allSettled(picks.map((s) => fetcher(s)));
-
 
   // Posts the rules were unsure about (weak match or only the blog's label) go to the AI stage, newest first, unless
   // the AI already placed them on an earlier fetch (that answer is kept, so a post is never embedded twice).
@@ -218,36 +264,13 @@ export async function runIngest(
 
   for (const s of sources) {
     if (!s.feedUrl) states[s.name] = { ok: false, error: 'No feed URL configured', checkedAt: null, items: [] };
-    else if (!states[s.name]) states[s.name] = { ok: false, error: 'Not fetched yet', checkedAt: null, items: [] };
+    else if (!states[s.name]) states[s.name] = { ...NOT_FETCHED };
   }
 
-  const items = sources
-    .flatMap((s) => states[s.name]?.items ?? [])
-    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
-    .slice(0, MAX_TOTAL_ITEMS);
-  // Items past the total cap are dropped from the per-source archive too.
-  const kept = new Set(items);
-  for (const s of sources) states[s.name].items = states[s.name].items.filter((i) => kept.has(i));
+  const next = finish(ai ? { day: today, tokens: usedToday + aiTokens } : prev?.aiUsage);
 
-  const next: StoredState = {
-    sources: states,
-    rss: renderRss(items.slice(0, RSS_ITEMS), env.SITE_URL, now),
-    ...(ai ? { aiUsage: { day: today, tokens: usedToday + aiTokens } } : prev?.aiUsage ? { aiUsage: prev.aiUsage } : {}),
-    reads: {
-      items,
-      sources: sources.map((s) => ({
-        source: s.name,
-        logo: s.logo,
-        ok: states[s.name].ok,
-        error: states[s.name].error,
-        checkedAt: states[s.name].checkedAt,
-        count: states[s.name].items.length,
-        fetched: states[s.name].fetched,
-      })),
-    },
-  };
-
-  await env.FEEDS.put(KEY, JSON.stringify(next));
+  const aggregate: StoredAggregate = { sources: next.sources, ...(next.aiUsage ? { aiUsage: next.aiUsage } : {}) };
+  await env.FEEDS.put(KEY, JSON.stringify(aggregate));
   // The finished /reads.json body, so a visitor's request can send it as it is instead of loading and parsing all of `aggregate`.
   await env.FEEDS.put(READS_KEY, JSON.stringify(next.reads));
   await env.FEEDS.put(HEAD_KEY, JSON.stringify(headOf(next.reads)));

@@ -78,12 +78,24 @@ test('the head is only the newest posts, with every source, and is built and sav
   const { kv, store } = fakeKv({ [KEY]: JSON.stringify({ sources: {}, rss: '', reads: many }) });
   const res = await serveReadsJson(req(), { FEEDS: kv }, ctx, fakeEdge(), 'head');
   await Promise.all(waits);
-  const head = await res!.json();
+  const head = (await res!.json()) as { items: unknown[]; sources: unknown };
   assert.equal(head.items.length, HEAD_ITEMS);
   assert.deepEqual(head.items[0], many.items[0]);
   assert.deepEqual(head.sources, many.sources);
   assert.equal(JSON.parse(store.get(HEAD_KEY)!).items.length, HEAD_ITEMS);
   assert.equal(store.has(READS_KEY), false, 'the full body is not written when only the head was asked for');
+});
+
+test('with a slim stored state the list is built from the per-source items and the sources list', async () => {
+  const slim = { sources: { A: { ok: true, checkedAt: '2026-10-20T00:00:00.000Z', items: reads.items } } };
+  const { kv, store } = fakeKv({ [KEY]: JSON.stringify(slim) });
+  const list = [{ name: 'A', siteUrl: 'https://a.example', feedUrl: 'https://a.example/feed', logo: '/logos/a.svg' }, { name: 'B', siteUrl: 'https://b.example', feedUrl: 'https://b.example/feed' }];
+  const res = await serveReadsJson(req(), { FEEDS: kv }, ctx, fakeEdge(), 'full', list);
+  await Promise.all(waits);
+  const body = (await res!.json()) as { items: unknown[]; sources: { source: string; error?: string }[] };
+  assert.equal(body.items.length, 1);
+  assert.deepEqual(body.sources.map((s) => [s.source, s.error]), [['A', undefined], ['B', 'Not fetched yet']]);
+  assert.equal(JSON.parse(store.get(READS_KEY)!).items.length, 1);
 });
 
 test('only GET is cached at the edge', async () => {

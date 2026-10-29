@@ -250,3 +250,50 @@ test('renderRss escapes markup and includes the site link', () => {
   assert.ok(xml.includes('say &quot;hi&quot;'));
   assert.ok(xml.includes('<link>https://site.example/</link>'));
 });
+
+test('the stored state holds each post once: the list and feed are built from it, not kept inside it', async () => {
+  const store = new Map<string, string>();
+  const kv = { get: async (k: string) => (store.has(k) ? JSON.parse(store.get(k)!) : null), put: async (k: string, v: string) => void store.set(k, v) };
+  await runIngest(envWith(kv), sources, async (s) => [item(s.name, 'post', '2026-10-20T00:00:00Z')], T0);
+  const saved = JSON.parse(store.get(KEY)!);
+  assert.deepEqual(Object.keys(saved).sort(), ['sources'], 'no copy of the list and no feed text in the stored state');
+  assert.equal(JSON.parse(store.get('reads-json')!).items.length, 1);
+  assert.equal(JSON.parse(store.get('reads-head')!).items.length, 1);
+  // A run that reads nothing still returns the list, built from the stored per-source state.
+  const idle = await runIngest(envWith(kv), [sources[0]], async () => [], after(MIN));
+  assert.equal(idle.reads.items.length, 1);
+  assert.equal(idle.reads.sources[0].count, 1);
+});
+
+test('two sources that each ran out of time in turn are both recorded once a run finishes', async () => {
+  const { kv } = fakeKv();
+  const calls: string[] = [];
+  const fetcher = async (s: Source) => {
+    calls.push(s.name);
+    return [item(s.name, 'p', '2026-10-01T00:00:00Z')];
+  };
+  await runIngest(envWith(kv), sources, fetcher, T0); // A is read and saved
+  // Run 2 picks B and dies. Run 3 skips B, picks C and dies as well: only the notes were written.
+  await kv.put(ATTEMPT_KEY, JSON.stringify({ sources: { B: after(MIN).toISOString() } }));
+  await kv.put(ATTEMPT_KEY, JSON.stringify({ sources: { B: after(MIN).toISOString(), C: after(2 * MIN).toISOString() } }));
+  const state = await runIngest(envWith(kv), sources, fetcher, after(3 * MIN));
+  assert.equal(state.reads.sources.find((s) => s.source === 'B')?.error, CRASH_ERROR);
+  assert.equal(state.reads.sources.find((s) => s.source === 'C')?.error, CRASH_ERROR);
+  assert.deepEqual(calls, ['A'], 'neither is read again at once');
+});
+
+test('a run that dies after skipping a source keeps that source in the note for the next run', async () => {
+  const { kv } = fakeKv();
+  const fetcher = async (s: Source) => [item(s.name, 'p', '2026-10-01T00:00:00Z')];
+  await runIngest(envWith(kv), sources, fetcher, T0);
+  await kv.put(ATTEMPT_KEY, JSON.stringify({ sources: ['B'], at: after(MIN).toISOString() }));
+  // This run marks B in memory, writes the note, then dies while reading C.
+  const dying = async (s: Source) => {
+    throw new Error('stand-in for running out of CPU time');
+  };
+  let note = '';
+  const spy = { get: kv.get, put: async (k: string, v: string) => { if (k === ATTEMPT_KEY) note = v; if (note === '' || k === ATTEMPT_KEY) await kv.put(k, v); else throw new Error('died'); } };
+  await runIngest(envWith(spy), sources, dying, after(2 * MIN)).catch(() => null);
+  const kept = JSON.parse(note).sources;
+  assert.ok('B' in kept && 'C' in kept, 'B stays in the note beside C');
+});

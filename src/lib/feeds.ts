@@ -166,7 +166,7 @@ async function fetchOne(url: string, sourceName: string, category?: string): Pro
 
 // Parsing is CPU work and a scheduled run only has a few milliseconds of it. A feed longer than this keeps its
 // newest posts (feeds list them first) and loses the rest, instead of running out of time and reading nothing.
-export const FEED_MAX_CHARS = 250_000;
+export const FEED_MAX_CHARS = 100_000;
 
 export function limitFeedText(text: string, max = FEED_MAX_CHARS): string {
   if (text.length <= max) return text;

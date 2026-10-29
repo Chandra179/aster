@@ -2,11 +2,11 @@ import sources from '../../src/data/sources.json';
 import { fetchWithRetry } from '../../src/lib/feeds.ts';
 import { handleCallback, handleLogin, handleLogout } from './auth.ts';
 import { handleGetState, handleMeWithState, handlePostState } from './state.ts';
-import { serveReadsJson } from './reads.ts';
+import { readsFromAggregate, serveReadsJson } from './reads.ts';
 import { handleFeeds, refreshUserFeed, USER_FEEDS_CRON } from './userfeeds.ts';
 import { json } from './http.ts';
 import { aiOn, aiStatus, ensureTopics, makeClassifier } from './ai-classify.ts';
-import { KEY, runIngest, type Env, type StoredState } from './ingest.ts';
+import { HEAD_KEY, RSS_ITEMS, renderRss, runIngest, type Env, type Reads } from './ingest.ts';
 
 const CACHE = 'public, max-age=300';
 
@@ -16,28 +16,28 @@ export default {
 
     if (pathname === '/reads.json' || pathname === '/reads-head.json') {
       const kind = pathname === '/reads.json' ? 'full' : 'head';
-      const res = await serveReadsJson(request, env, ctx, undefined, kind);
+      const res = await serveReadsJson(request, env, ctx, undefined, kind, sources);
       if (res) return res;
       // First request after a fresh deploy: ingest one source now instead of waiting for the cron.
       if (!(await runIngest(env, sources).catch(() => null))) {
         return new Response('Feed not ready yet. Try again in a few minutes.', { status: 503, headers: { 'retry-after': '300' } });
       }
-      return (await serveReadsJson(request, env, ctx, undefined, kind))!;
+      return (await serveReadsJson(request, env, ctx, undefined, kind, sources))!;
     }
 
     if (pathname === '/reads.xml') {
-      let state = await env.FEEDS.get<StoredState>(KEY, 'json');
-      if (!state) {
-        // First request after a fresh deploy: ingest one source now instead of waiting for the cron.
-        state = await runIngest(env, sources).catch(() => null);
+      // The feed is the newest posts of the head copy, so nothing but that small list is read.
+      let reads = await env.FEEDS.get<Reads>(HEAD_KEY, 'json');
+      if (!reads) {
+        reads = (await readsFromAggregate(env, sources)) ?? (await runIngest(env, sources).catch(() => null))?.reads ?? null;
       }
-      if (!state) {
+      if (!reads) {
         return new Response('Feed not ready yet. Try again in a few minutes.', {
           status: 503,
           headers: { 'retry-after': '300' },
         });
       }
-      return new Response(state.rss, {
+      return new Response(renderRss(reads.items.slice(0, RSS_ITEMS), env.SITE_URL, new Date()), {
         headers: { 'content-type': 'application/rss+xml; charset=utf-8', 'cache-control': CACHE },
       });
     }
