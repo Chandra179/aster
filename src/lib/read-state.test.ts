@@ -1,10 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STORAGE_KEY, isRead, loadRead, markAllRead, markAllUnread, markRead, markUnread, saveRead, type StorageLike } from './read-state.ts';
+import {
+  STORAGE_KEY, applyPending, clearConfirmed, clearLocalState, getSyncedUser, isRead, loadPending, loadRead, markAllRead,
+  markAllUnread, markRead, markUnread, recordChange, saveRead, savePending, setSyncedUser, type PendingMap, type ReadMap, type StorageLike,
+} from './read-state.ts';
 
 const memory = (initial?: string): StorageLike & { value: string | null } => {
   const s = { value: initial ?? null, getItem: () => s.value, setItem: (_k: string, v: string) => void (s.value = v) };
   return s;
+};
+const keyed = (initial: Record<string, string> = {}): StorageLike => {
+  const m = new Map(Object.entries(initial));
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) };
 };
 const NOW = Date.UTC(2026, 9, 28);
 const DAY = 24 * 60 * 60 * 1000;
@@ -66,4 +73,42 @@ test('storage that is missing or throws does not break anything', () => {
   assert.doesNotThrow(() => saveRead(throwing, { a: 1 }));
   assert.doesNotThrow(() => saveRead(null, { a: 1 }));
   assert.equal(typeof STORAGE_KEY, 'string');
+});
+
+test('pending changes: the latest per post wins and they overlay a server map', () => {
+  const pending: PendingMap = {};
+  recordChange(pending, 'a', true, 1);
+  recordChange(pending, 'a', false, 2);
+  recordChange(pending, 'b', true, 3);
+  const map: ReadMap = { a: 10, c: 11 };
+  applyPending(map, pending);
+  assert.deepEqual(map, { b: 3, c: 11 });
+});
+
+test('clearConfirmed keeps a change that was edited while the request was in flight', () => {
+  const pending: PendingMap = {};
+  recordChange(pending, 'a', true, 1);
+  recordChange(pending, 'b', true, 1);
+  recordChange(pending, 'a', false, 2); // edited after the batch [a@1, b@1] was sent
+  clearConfirmed(pending, [['a', 1], ['b', 1]]);
+  assert.deepEqual(pending, { a: { read: false, at: 2 } });
+});
+
+test('pending changes survive a save and load; garbage is ignored', () => {
+  const store = keyed();
+  const pending: PendingMap = {};
+  recordChange(pending, 'a', true, 5);
+  savePending(store, pending);
+  assert.deepEqual(loadPending(store), pending);
+  assert.deepEqual(loadPending(keyed({ 'reads:pending:v1': '{"a":{"read":"x"}}' })), {});
+  assert.deepEqual(loadPending(null), {});
+});
+
+test('synced user and clearing local state on sign-out', () => {
+  const store = keyed();
+  assert.equal(getSyncedUser(store), null);
+  setSyncedUser(store, 'u1');
+  assert.equal(getSyncedUser(store), 'u1');
+  clearLocalState(store);
+  assert.equal(getSyncedUser(store), null);
 });

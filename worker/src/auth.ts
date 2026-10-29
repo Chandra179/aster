@@ -1,0 +1,195 @@
+import { base64url, json, parseCookies, randomToken, serializeCookie, sameOrigin, sha256, sha256Hex } from './http.ts';
+
+const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
+const SESSION_COOKIE = 'session';
+const OAUTH_COOKIE = 'oauth';
+const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+
+export interface AuthEnv {
+  DB?: D1Database;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+}
+
+export interface SessionUser {
+  id: string;
+  name: string | null;
+  picture: string | null;
+}
+
+export class AuthError extends Error {}
+
+// Sign-in is off until the database, client id and client secret are all configured.
+export const authEnabled = (env: AuthEnv) => Boolean(env.DB && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+
+export async function pkceChallenge(verifier: string): Promise<string> {
+  return base64url(await sha256(verifier));
+}
+
+export function decodeJwtPayload(jwt: string): Record<string, unknown> {
+  const part = jwt.split('.')[1];
+  if (!part) throw new AuthError('Malformed id_token');
+  try {
+    const bytes = Uint8Array.from(atob(part.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new AuthError('Malformed id_token');
+  }
+}
+
+// The id_token comes straight from Google's token endpoint over TLS, so its signature does not need
+// checking (OpenID Connect Core 3.1.3.7); the claims still do.
+export function verifyIdTokenClaims(
+  claims: Record<string, unknown>,
+  { clientId, nonce, now }: { clientId: string; nonce: string; now: number },
+): { sub: string; name: string | null; picture: string | null } {
+  if (typeof claims.iss !== 'string' || !ISSUERS.includes(claims.iss)) throw new AuthError('Wrong issuer');
+  const aud = claims.aud;
+  if (aud !== clientId && !(Array.isArray(aud) && aud.includes(clientId))) throw new AuthError('Wrong audience');
+  if (typeof claims.exp !== 'number' || claims.exp * 1000 <= now) throw new AuthError('Token expired');
+  if (claims.nonce !== nonce) throw new AuthError('Wrong nonce');
+  if (typeof claims.sub !== 'string' || !claims.sub) throw new AuthError('Missing subject');
+  return {
+    sub: claims.sub,
+    name: typeof claims.name === 'string' ? claims.name : null,
+    picture: typeof claims.picture === 'string' ? claims.picture : null,
+  };
+}
+
+const isSecure = (request: Request) => new URL(request.url).protocol === 'https:';
+const redirectUri = (request: Request) => `${new URL(request.url).origin}/auth/callback`;
+const clearCookie = (name: string, request: Request, path = '/') =>
+  serializeCookie(name, '', { path, maxAge: 0, secure: isSecure(request) });
+
+function redirect(location: string, cookies: string[] = []): Response {
+  const headers = new Headers({ location, 'cache-control': 'no-store' });
+  for (const c of cookies) headers.append('set-cookie', c);
+  return new Response(null, { status: 302, headers });
+}
+
+export async function handleLogin(request: Request, env: AuthEnv): Promise<Response> {
+  if (!authEnabled(env)) return json({ error: 'Sign-in is not configured' }, 503);
+  const state = randomToken();
+  const verifier = randomToken(48);
+  const nonce = randomToken();
+  const url = new URL(AUTH_URL);
+  url.search = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID!,
+    redirect_uri: redirectUri(request),
+    response_type: 'code',
+    scope: 'openid profile',
+    state,
+    nonce,
+    code_challenge: await pkceChallenge(verifier),
+    code_challenge_method: 'S256',
+    prompt: 'select_account',
+  }).toString();
+  // The state, verifier and nonce ride in a short-lived cookie that only the callback path receives.
+  const cookie = serializeCookie(OAUTH_COOKIE, `${state}.${verifier}.${nonce}`, {
+    path: '/auth',
+    maxAge: 600,
+    secure: isSecure(request),
+  });
+  return redirect(url.toString(), [cookie]);
+}
+
+type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
+
+export async function handleCallback(
+  request: Request,
+  env: AuthEnv,
+  fetcher: Fetcher = fetch,
+  now: number = Date.now(),
+): Promise<Response> {
+  if (!authEnabled(env)) return json({ error: 'Sign-in is not configured' }, 503);
+  const url = new URL(request.url);
+  const fail = (message: string, status = 400) =>
+    new Response(`Sign-in failed: ${message}`, {
+      status,
+      headers: { 'content-type': 'text/plain; charset=utf-8', 'set-cookie': clearCookie(OAUTH_COOKIE, request, '/auth') },
+    });
+
+  if (url.searchParams.get('error')) return fail('access was denied');
+  const [state, verifier, nonce] = (parseCookies(request.headers.get('cookie'))[OAUTH_COOKIE] ?? '').split('.');
+  const code = url.searchParams.get('code');
+  if (!state || !verifier || !nonce || !code || url.searchParams.get('state') !== state) {
+    return fail('the sign-in request expired or did not match. Try again.');
+  }
+
+  let claims;
+  try {
+    const res = await fetcher(TOKEN_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: env.GOOGLE_CLIENT_ID!,
+        client_secret: env.GOOGLE_CLIENT_SECRET!,
+        redirect_uri: redirectUri(request),
+        grant_type: 'authorization_code',
+        code_verifier: verifier,
+      }),
+    });
+    if (!res.ok) throw new AuthError(`Google answered ${res.status}`);
+    const body = (await res.json()) as { id_token?: string };
+    if (!body.id_token) throw new AuthError('No id_token');
+    claims = verifyIdTokenClaims(decodeJwtPayload(body.id_token), { clientId: env.GOOGLE_CLIENT_ID!, nonce, now });
+  } catch (err) {
+    return fail(err instanceof AuthError ? err.message : 'could not reach Google', err instanceof AuthError ? 400 : 502);
+  }
+
+  const db = env.DB!;
+  const user = await db
+    .prepare(
+      `INSERT INTO users (id, google_sub, name, picture, created_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (google_sub) DO UPDATE SET name = excluded.name, picture = excluded.picture
+       RETURNING id`,
+    )
+    .bind(crypto.randomUUID(), claims.sub, claims.name, claims.picture, now)
+    .first<{ id: string }>();
+  if (!user) return fail('could not save the account', 500);
+
+  const token = randomToken();
+  await db.batch([
+    db.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now),
+    db
+      .prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+      .bind(await sha256Hex(token), user.id, now, now + SESSION_MS),
+  ]);
+  const session = serializeCookie(SESSION_COOKIE, token, {
+    maxAge: SESSION_MS / 1000,
+    secure: isSecure(request),
+  });
+  return redirect('/', [session, clearCookie(OAUTH_COOKIE, request, '/auth')]);
+}
+
+export async function getSessionUser(request: Request, env: AuthEnv, now: number = Date.now()): Promise<SessionUser | null> {
+  if (!authEnabled(env)) return null;
+  const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
+  if (!token) return null;
+  return env
+    .DB!.prepare(
+      `SELECT u.id AS id, u.name AS name, u.picture AS picture
+       FROM sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = ? AND s.expires_at > ?`,
+    )
+    .bind(await sha256Hex(token), now)
+    .first<SessionUser>();
+}
+
+export async function handleMe(request: Request, env: AuthEnv): Promise<Response> {
+  if (!authEnabled(env)) return json({ authEnabled: false, user: null });
+  const user = await getSessionUser(request, env);
+  return json({ authEnabled: true, user: user && { name: user.name, picture: user.picture, id: user.id } });
+}
+
+export async function handleLogout(request: Request, env: AuthEnv): Promise<Response> {
+  if (request.method !== 'POST' || !sameOrigin(request)) return json({ error: 'Not allowed' }, 403);
+  const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
+  if (authEnabled(env) && token) {
+    await env.DB!.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256Hex(token)).run();
+  }
+  return json({ ok: true }, 200, { 'set-cookie': clearCookie(SESSION_COOKIE, request) });
+}

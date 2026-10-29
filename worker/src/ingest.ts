@@ -22,6 +22,10 @@ export interface Env {
   FEEDS: KVNamespace;
   ASSETS: Fetcher;
   SITE_URL: string;
+  // Sign-in is optional: it stays off until these are configured.
+  DB?: D1Database;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
 }
 
 export interface StoredItem {

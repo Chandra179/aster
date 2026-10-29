@@ -37,7 +37,12 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
 </BaseLayout>
 
 <script>
-  import { STORAGE_KEY, isRead, loadRead, markAllRead, markAllUnread, markRead, markUnread, saveRead } from '../lib/read-state.ts';
+  import {
+    PENDING_KEY, STORAGE_KEY, applyPending, getSyncedUser, isRead, loadPending, loadRead, markAllRead, markAllUnread, markRead,
+    markUnread, recordChange, saveRead, savePending, setSyncedUser,
+  } from '../lib/read-state.ts';
+  import { getMe } from '../lib/account.ts';
+  import { fetchServerRead, pushPending } from '../lib/sync.ts';
 
   interface Item { source: string; title: string; link: string; date: string; summary: string }
   interface SourceInfo { source: string; logo?: string; ok: boolean; error?: string; count: number; fetched?: number }
@@ -67,6 +72,67 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   })();
   let read = loadRead(store);
   const persist = () => saveRead(store, read);
+
+  // Signed in: every change is also queued for the server. localStorage stays the instant copy, and
+  // the queue survives a closed tab or a failed request.
+  let signedIn = false;
+  const pending = loadPending(store);
+  let flushTimer: ReturnType<typeof setTimeout> | undefined;
+  let flushing = false;
+
+  async function flush() {
+    if (!signedIn || flushing || !Object.keys(pending).length) return;
+    flushing = true;
+    const ok = await pushPending(pending);
+    flushing = false;
+    savePending(store, pending);
+    if (!ok) return;
+    if (Object.keys(pending).length) scheduleFlush();
+  }
+  function scheduleFlush() {
+    clearTimeout(flushTimer);
+    flushTimer = setTimeout(flush, 800);
+  }
+  // Changes made before we know whether the visitor is signed in are held here, then queued if they are.
+  let syncKnown = false;
+  const early: { link: string; done: boolean; at: number }[] = [];
+  function track(links: string[], done: boolean) {
+    const at = Date.now();
+    if (!syncKnown) {
+      for (const link of links) early.push({ link, done, at });
+      return;
+    }
+    if (!signedIn) return;
+    for (const link of links) recordChange(pending, link, done, at);
+    savePending(store, pending);
+    scheduleFlush();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flush();
+  });
+  window.addEventListener('online', flush);
+
+  // After the page is drawn: on the first sign-in in this browser, send what was read while signed out,
+  // then take the server's copy (with anything still unsent on top).
+  async function startSync() {
+    const { user } = await getMe();
+    syncKnown = true;
+    if (!user) return;
+    signedIn = true;
+    for (const e of early) recordChange(pending, e.link, e.done, e.at);
+    if (getSyncedUser(store) !== user.id) {
+      const at = Date.now();
+      for (const [link, readAt] of Object.entries(read)) recordChange(pending, link, true, readAt || at);
+      setSyncedUser(store, user.id);
+    }
+    await flush();
+    const server = await fetchServerRead();
+    if (!server) return;
+    read = server;
+    applyPending(read, pending);
+    persist();
+    render();
+  }
 
   const PAGE_SIZE = 10;
   let allItems: Item[] = [];
@@ -257,9 +323,11 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   markAllBtn.addEventListener('click', () => {
     const inFilter = allItems.filter((i) => !selected.size || selected.has(i.source));
     const links = inFilter.map((i) => i.link);
-    if (inFilter.some((i) => !isRead(read, i.link))) markAllRead(read, links);
+    const markingRead = inFilter.some((i) => !isRead(read, i.link));
+    if (markingRead) markAllRead(read, links);
     else markAllUnread(read, links);
     persist();
+    track(links, markingRead);
     render();
   });
   // Opening a post (click, Enter or middle-click) marks it read; the row is updated in place so the
@@ -269,6 +337,7 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     if (done) markRead(read, link);
     else markUnread(read, link);
     persist();
+    track([link], done);
     applyRead(li, link);
     updateCounts();
   }
@@ -286,6 +355,11 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
   list.addEventListener('auxclick', onOpen);
   // Keep other open tabs in step.
   window.addEventListener('storage', (e) => {
+    if (e.key === PENDING_KEY) {
+      for (const k of Object.keys(pending)) delete pending[k];
+      Object.assign(pending, loadPending(store));
+      return;
+    }
     if (e.key !== STORAGE_KEY) return;
     read = loadRead(store);
     render();
@@ -316,5 +390,5 @@ const logoMap = Object.fromEntries(sources.filter((s) => s.logo).map((s) => [s.n
     }
   }
 
-  load();
+  load().then(startSync);
 </script>

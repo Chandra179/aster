@@ -1,5 +1,8 @@
 import sources from '../../src/data/sources.json';
 import { fetchWithRetry } from '../../src/lib/feeds.ts';
+import { handleCallback, handleLogin, handleLogout, handleMe } from './auth.ts';
+import { handleGetState, handlePostState } from './state.ts';
+import { json } from './http.ts';
 import { KEY, runIngest, type Env, type StoredState } from './ingest.ts';
 
 const CACHE = 'public, max-age=300';
@@ -26,6 +29,16 @@ export default {
         });
       }
       return Response.json(state.reads, { headers: { 'cache-control': CACHE } });
+    }
+
+    if (pathname === '/api/me') return handleMe(request, env);
+    if (pathname === '/auth/login') return handleLogin(request, env);
+    if (pathname === '/auth/callback') return handleCallback(request, env);
+    if (pathname === '/auth/logout') return handleLogout(request, env);
+    if (pathname === '/api/state') {
+      if (request.method === 'GET') return handleGetState(request, env);
+      if (request.method === 'POST') return handlePostState(request, env);
+      return json({ error: 'Method not allowed' }, 405, { allow: 'GET, POST' });
     }
 
     // Everything else is the static Astro site.

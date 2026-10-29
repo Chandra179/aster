@@ -1,0 +1,259 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { handleCallback, handleLogin, handleLogout, handleMe, pkceChallenge, verifyIdTokenClaims, type AuthEnv } from './auth.ts';
+import { handleGetState, handlePostState, parseChanges } from './state.ts';
+import { parseCookies, serializeCookie } from './http.ts';
+
+// The SQL runs against real SQLite (node:sqlite) loaded with the real migration. Skipped on a Node without it.
+const sqlite = await import('node:sqlite').catch(() => null);
+const skip = !sqlite && 'node:sqlite is not available';
+
+function fakeD1() {
+  const db = new sqlite!.DatabaseSync(':memory:');
+  db.exec(readFileSync(new URL('../../migrations/0001_init.sql', import.meta.url), 'utf8'));
+  const stmt = (sql: string, params: unknown[] = []) => ({
+    bind: (...p: unknown[]) => stmt(sql, p),
+    first: async () => db.prepare(sql).get(...(params as never[])) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...(params as never[])) }),
+    run: async () => {
+      db.prepare(sql).run(...(params as never[]));
+      return { success: true };
+    },
+  });
+  const d1 = {
+    prepare: (sql: string) => stmt(sql),
+    batch: async (list: ReturnType<typeof stmt>[]) => {
+      db.exec('BEGIN');
+      try {
+        for (const s of list) await s.run();
+        db.exec('COMMIT');
+      } catch (e) {
+        db.exec('ROLLBACK');
+        throw e;
+      }
+      return [];
+    },
+  };
+  return { db, d1: d1 as unknown as D1Database };
+}
+
+const ORIGIN = 'https://site.example';
+const NOW = Date.UTC(2026, 9, 29, 12);
+const envWith = (d1: D1Database): AuthEnv => ({ DB: d1, GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: 'client-secret' });
+
+const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const idToken = (claims: Record<string, unknown>) => `${b64({ alg: 'RS256' })}.${b64(claims)}.sig`;
+const claimsFor = (nonce: string, over: Record<string, unknown> = {}) => ({
+  iss: 'https://accounts.google.com',
+  aud: 'client-id',
+  exp: Math.floor(NOW / 1000) + 3600,
+  sub: 'google-user-1',
+  name: 'Ada Lovelace',
+  picture: 'https://lh3.example/a.png',
+  nonce,
+  ...over,
+});
+
+function cookieOf(res: Response, name: string): string | undefined {
+  const all = res.headers.getSetCookie().map((c) => c.split(';')[0]);
+  return all.find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1);
+}
+
+// Runs login then callback with a fake Google, and returns the session cookie header.
+async function signIn(env: AuthEnv, over: Record<string, unknown> = {}, stateOverride?: string) {
+  const login = await handleLogin(new Request(`${ORIGIN}/auth/login`), env);
+  const location = new URL(login.headers.get('location')!);
+  const state = location.searchParams.get('state')!;
+  const oauth = cookieOf(login, 'oauth')!;
+  const nonce = oauth.split('.')[2];
+  const fetcher = async () => Response.json({ id_token: idToken(claimsFor(nonce, over)) });
+  const res = await handleCallback(
+    new Request(`${ORIGIN}/auth/callback?code=abc&state=${stateOverride ?? state}`, { headers: { cookie: `oauth=${oauth}` } }),
+    env,
+    fetcher,
+    NOW,
+  );
+  const session = cookieOf(res, 'session');
+  return { res, cookie: session ? `session=${session}` : '' };
+}
+
+const get = (path: string, cookie = '') => new Request(`${ORIGIN}${path}`, { headers: cookie ? { cookie } : {} });
+const post = (path: string, body: unknown, cookie = '', headers: Record<string, string> = {}) =>
+  new Request(`${ORIGIN}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}), ...headers },
+    body: JSON.stringify(body),
+  });
+
+test('PKCE challenge matches the RFC 7636 example', async () => {
+  assert.equal(
+    await pkceChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'),
+    'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+  );
+});
+
+test('id_token claims: accepts a good token, rejects wrong issuer, audience, nonce, expiry', () => {
+  const ctx = { clientId: 'client-id', nonce: 'n1', now: NOW };
+  assert.equal(verifyIdTokenClaims(claimsFor('n1'), ctx).sub, 'google-user-1');
+  assert.throws(() => verifyIdTokenClaims(claimsFor('n1', { iss: 'https://evil.example' }), ctx), /issuer/);
+  assert.throws(() => verifyIdTokenClaims(claimsFor('n1', { aud: 'other' }), ctx), /audience/);
+  assert.throws(() => verifyIdTokenClaims(claimsFor('n2'), ctx), /nonce/);
+  assert.throws(() => verifyIdTokenClaims(claimsFor('n1', { exp: Math.floor(NOW / 1000) - 1 }), ctx), /expired/);
+  assert.throws(() => verifyIdTokenClaims(claimsFor('n1', { sub: '' }), ctx), /subject/);
+});
+
+test('cookies round trip and are HttpOnly', () => {
+  assert.deepEqual(parseCookies('a=1; b=two=2'), { a: '1', b: 'two=2' });
+  const c = serializeCookie('session', 'tok', { maxAge: 60, secure: true });
+  assert.match(c, /HttpOnly/);
+  assert.match(c, /Secure/);
+  assert.match(c, /SameSite=Lax/);
+});
+
+test('without configuration sign-in reports itself as off', async () => {
+  const me = await (await handleMe(get('/api/me'), {})).json();
+  assert.deepEqual(me, { authEnabled: false, user: null });
+  assert.equal((await handleLogin(get('/auth/login'), {})).status, 503);
+});
+
+test('login redirects to Google with PKCE, state and a path-scoped HttpOnly cookie', { skip }, async () => {
+  const res = await handleLogin(get('/auth/login'), envWith(fakeD1().d1));
+  assert.equal(res.status, 302);
+  const url = new URL(res.headers.get('location')!);
+  assert.equal(url.origin + url.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+  assert.equal(url.searchParams.get('client_id'), 'client-id');
+  assert.equal(url.searchParams.get('redirect_uri'), `${ORIGIN}/auth/callback`);
+  assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(url.searchParams.get('scope'), 'openid profile');
+  const cookie = res.headers.getSetCookie()[0];
+  assert.match(cookie, /^oauth=/);
+  assert.match(cookie, /Path=\/auth/);
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /Secure/);
+});
+
+test('sign-in creates the user and a session, and /api/me recognises the cookie', { skip }, async () => {
+  const { d1, db } = fakeD1();
+  const env = envWith(d1);
+  const { res, cookie } = await signIn(env);
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/');
+  assert.ok(cookie);
+  const sessionCookie = res.headers.getSetCookie().find((c) => c.startsWith('session='))!;
+  assert.match(sessionCookie, /HttpOnly/);
+
+  const rows = db.prepare('SELECT token_hash FROM sessions').all() as { token_hash: string }[];
+  assert.equal(rows.length, 1);
+  assert.ok(!cookie.includes(rows[0].token_hash), 'only a hash of the token is stored');
+
+  const me = (await (await handleMe(get('/api/me', cookie), env)).json()) as { user: { name: string } };
+  assert.equal(me.user.name, 'Ada Lovelace');
+  assert.equal((await (await handleMe(get('/api/me'), env)).json() as { user: unknown }).user, null);
+});
+
+test('signing in twice with the same Google account keeps one user', { skip }, async () => {
+  const { d1, db } = fakeD1();
+  const env = envWith(d1);
+  await signIn(env);
+  await signIn(env, { name: 'Ada L.' });
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n, 1);
+  assert.equal((db.prepare('SELECT name FROM users').get() as { name: string }).name, 'Ada L.');
+});
+
+test('a callback with the wrong state, wrong nonce or no cookie is rejected and creates no session', { skip }, async () => {
+  const { d1, db } = fakeD1();
+  const env = envWith(d1);
+  assert.equal((await signIn(env, {}, 'forged')).res.status, 400);
+  assert.equal((await signIn(env, { nonce: 'forged' })).res.status, 400);
+  const noCookie = await handleCallback(get('/auth/callback?code=abc&state=x'), env, async () => Response.json({}), NOW);
+  assert.equal(noCookie.status, 400);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n, 0);
+});
+
+test('an expired session no longer signs in', { skip }, async () => {
+  const { d1 } = fakeD1();
+  const env = envWith(d1);
+  const { cookie } = await signIn(env);
+  const { getSessionUser } = await import('./auth.ts');
+  assert.ok(await getSessionUser(get('/api/me', cookie), env, NOW + 29 * 24 * 3600 * 1000));
+  assert.equal(await getSessionUser(get('/api/me', cookie), env, NOW + 31 * 24 * 3600 * 1000), null);
+});
+
+test('logout deletes the session on the server', { skip }, async () => {
+  const { d1, db } = fakeD1();
+  const env = envWith(d1);
+  const { cookie } = await signIn(env);
+  assert.equal((await handleLogout(get('/auth/logout', cookie), env)).status, 403, 'GET is not allowed');
+  const res = await handleLogout(post('/auth/logout', {}, cookie), env);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('set-cookie')!, /Max-Age=0/);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n, 0);
+  assert.equal(((await (await handleMe(get('/api/me', cookie), env)).json()) as { user: unknown }).user, null);
+  assert.equal((await handleLogout(post('/auth/logout', {}, cookie, { origin: 'https://evil.example' }), env)).status, 403);
+});
+
+test('parseChanges validates the body and clamps future times', () => {
+  assert.deepEqual(parseChanges({ changes: [{ link: 'https://a/1', read: true, at: NOW + 99999 }] }, NOW), [
+    { link: 'https://a/1', read: true, at: NOW },
+  ]);
+  assert.throws(() => parseChanges({}, NOW), /list/);
+  assert.throws(() => parseChanges({ changes: [{ link: '', read: true, at: 1 }] }, NOW), /link/);
+  assert.throws(() => parseChanges({ changes: [{ link: 'x', read: 'yes', at: 1 }] }, NOW), /read/);
+  assert.throws(() => parseChanges({ changes: [{ link: 'x', read: true, at: 'now' }] }, NOW), /time/);
+  assert.throws(() => parseChanges({ changes: Array(501).fill({ link: 'x', read: true, at: 1 }) }, NOW), /at most/);
+});
+
+test('state: needs a session, then saves and returns read posts per user', { skip }, async () => {
+  const { d1 } = fakeD1();
+  const env = envWith(d1);
+  assert.equal((await handleGetState(get('/api/state'), env, NOW)).status, 401);
+  assert.equal((await handlePostState(post('/api/state', { changes: [] }), env, NOW)).status, 401);
+
+  const { cookie } = await signIn(env);
+  const saved = await handlePostState(
+    post('/api/state', { changes: [{ link: 'https://a/1', read: true, at: NOW - 2000 }, { link: 'https://a/2', read: true, at: NOW - 1000 }] }, cookie),
+    env,
+    NOW,
+  );
+  assert.deepEqual(await saved.json(), { ok: true, saved: 2 });
+  const read = ((await (await handleGetState(get('/api/state', cookie), env, NOW)).json()) as { read: Record<string, number> }).read;
+  assert.deepEqual(read, { 'https://a/1': NOW - 2000, 'https://a/2': NOW - 1000 });
+
+  // A different account sees nothing.
+  const other = await signIn(env, { sub: 'google-user-2' });
+  const none = ((await (await handleGetState(get('/api/state', other.cookie), env, NOW)).json()) as { read: object }).read;
+  assert.deepEqual(none, {});
+});
+
+test('state: the newest write wins, unread removes, and old rows expire', { skip }, async () => {
+  const { d1, db } = fakeD1();
+  const env = envWith(d1);
+  const { cookie } = await signIn(env);
+  const send = (changes: unknown[], now = NOW) => handlePostState(post('/api/state', { changes }, cookie), env, now);
+  const readNow = async (now = NOW) =>
+    ((await (await handleGetState(get('/api/state', cookie), env, now)).json()) as { read: Record<string, number> }).read;
+
+  await send([{ link: 'L', read: true, at: NOW - 1000 }]);
+  await send([{ link: 'L', read: false, at: NOW - 3000 }]); // older write is ignored
+  assert.deepEqual(await readNow(), { L: NOW - 1000 });
+  await send([{ link: 'L', read: false, at: NOW - 500 }]); // newer unread wins
+  assert.deepEqual(await readNow(), {});
+
+  await send([{ link: 'OLD', read: true, at: NOW - 400 * 24 * 3600 * 1000 }], NOW - 400 * 24 * 3600 * 1000 + 1);
+  await send([{ link: 'NEW', read: true, at: NOW }]);
+  assert.deepEqual(Object.keys(await readNow()), ['NEW']);
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM article_state WHERE article_link = 'OLD'").get() as { n: number }).n, 0);
+});
+
+test('state: rejects bad bodies, wrong content type and cross-origin posts', { skip }, async () => {
+  const { d1 } = fakeD1();
+  const env = envWith(d1);
+  const { cookie } = await signIn(env);
+  assert.equal((await handlePostState(post('/api/state', { nope: 1 }, cookie), env, NOW)).status, 400);
+  const notJson = new Request(`${ORIGIN}/api/state`, { method: 'POST', headers: { cookie, 'content-type': 'text/plain' }, body: '{}' });
+  assert.equal((await handlePostState(notJson, env, NOW)).status, 403);
+  assert.equal((await handlePostState(post('/api/state', { changes: [] }, cookie, { origin: 'https://evil.example' }), env, NOW)).status, 403);
+  const broken = new Request(`${ORIGIN}/api/state`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: '{oops' });
+  assert.equal((await handlePostState(broken, env, NOW)).status, 400);
+});

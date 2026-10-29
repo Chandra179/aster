@@ -25,6 +25,47 @@ retried after 15 minutes. Transient errors (network, timeout, 408, 429, 5xx) are
 4. Check the first scheduled run in the Cloudflare dashboard (Workers, then this Worker, then Logs),
    or open `/reads.json` after about 5 minutes. All sources are filled after about (sources x 5) minutes.
 
+## Sign in with Google (optional)
+
+Signed-in readers keep their read/unread posts across devices. It stays off, and the sign-in button stays
+hidden, until the database, client id and secret below all exist. Anonymous reading always keeps working
+and uses the browser's localStorage.
+
+How it works: `/auth/login` sends the browser to Google (OAuth 2.0 code flow with PKCE), `/auth/callback`
+exchanges the code and starts a server-side session (an HttpOnly cookie; only its SHA-256 is stored),
+`/api/me` says who is signed in, and `/api/state` reads and saves read posts in a D1 (SQLite) database.
+Tables are in `migrations/`. Only Google's user id, name and picture are stored, never the email.
+
+1. Google Cloud Console, APIs & Services, Credentials: create an OAuth client ID of type **Web application**.
+   Authorized redirect URIs: `https://aster.chan179.com/auth/callback` and, for local testing,
+   `http://127.0.0.1:8787/auth/callback`. On the consent screen only `openid` and `profile` are needed.
+2. Create the database and paste the printed `database_id` into the commented `d1_databases` block in
+   `wrangler.jsonc`, then uncomment it:
+
+   ```sh
+   npx wrangler d1 create engineering-blog
+   ```
+
+3. Add the client id to `vars` in `wrangler.jsonc` (`"GOOGLE_CLIENT_ID": "...apps.googleusercontent.com"`). It is public.
+4. Store the client secret. In the Cloudflare dashboard (Worker, Settings, Variables and Secrets) or with
+   `npx wrangler secret put GOOGLE_CLIENT_SECRET`. Never put it in `wrangler.jsonc`.
+5. Create the tables, once per database and again whenever a file is added to `migrations/`:
+
+   ```sh
+   npx wrangler d1 migrations apply engineering-blog --remote -c worker/wrangler.jsonc
+   ```
+
+   With Workers Builds, make the deploy command
+   `npx wrangler d1 migrations apply engineering-blog --remote -c worker/wrangler.jsonc && npx wrangler deploy -c worker/wrangler.jsonc`
+   so new migrations apply on every push.
+
+Local testing: put `GOOGLE_CLIENT_ID=...` and `GOOGLE_CLIENT_SECRET=...` in a `.dev.vars` file next to
+`wrangler.jsonc` (it is gitignored), run `npx wrangler d1 migrations apply engineering-blog --local -c worker/wrangler.jsonc`,
+then `make local` and open `http://127.0.0.1:8787` (use `127.0.0.1`, the host registered with Google).
+
+Later features (archive, last read, shared article summaries) are new migrations. `article_state.archived_at`
+is already reserved for archive; summaries shared by everyone would be a separate table keyed by article link.
+
 ## Local test
 
 ```sh

@@ -7,7 +7,7 @@
     "dev": "astro dev",
     "build": "astro check && astro build",
     "preview": "astro preview",
-    "test": "node --test --experimental-strip-types src/lib/feeds.test.ts src/lib/read-state.test.ts worker/src/ingest.test.ts"
+    "test": "node --disable-warning=ExperimentalWarning --test --experimental-strip-types src/lib/feeds.test.ts src/lib/read-state.test.ts src/lib/sync.test.ts worker/src/ingest.test.ts worker/src/auth.test.ts"
   },
   "dependencies": {
     "@astrojs/rss": "^4.0.19",

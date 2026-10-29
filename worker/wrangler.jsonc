@@ -10,8 +10,13 @@
   "assets": {
     "directory": "../dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/reads.xml", "/reads.json"]
+    "run_worker_first": ["/reads.xml", "/reads.json", "/auth/*", "/api/*"]
   },
+  // Sign in with Google is off until the three things below exist. Setup steps: worker/README.md.
+  //   1. Create the database:  npx wrangler d1 create engineering-blog   (then uncomment and paste the id)
+  //   2. Add "GOOGLE_CLIENT_ID": "<your client id>" to vars below (it is public, not a secret).
+  //   3. Set the secret:       npx wrangler secret put GOOGLE_CLIENT_SECRET
+  // "d1_databases": [{ "binding": "DB", "database_name": "engineering-blog", "database_id": "PASTE-DATABASE-ID", "migrations_dir": "../migrations" }],
   "vars": { "SITE_URL": "https://aster.chan179.com" },
   // Serves the site on the custom domain. The chan179.com zone must be on Cloudflare.
   "routes": [{ "pattern": "aster.chan179.com", "custom_domain": true }]
