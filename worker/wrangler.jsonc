@@ -13,12 +13,15 @@
     "binding": "ASSETS",
     "run_worker_first": ["/reads.xml", "/reads.json", "/auth/*", "/api/*"]
   },
-  // Sign in with Google is off until the three things below exist. Setup steps: worker/README.md.
-  //   1. Create the database:  npx wrangler d1 create engineering-blog   (then uncomment and paste the id)
-  //   2. Add "GOOGLE_CLIENT_ID": "<your client id>" to vars below (it is public, not a secret).
-  //   3. Set the secret:       npx wrangler secret put GOOGLE_CLIENT_SECRET
-  // "d1_databases": [{ "binding": "DB", "database_name": "engineering-blog", "database_id": "PASTE-DATABASE-ID", "migrations_dir": "../migrations" }],
-  "vars": { "SITE_URL": "https://aster.chan179.com", "SITE_ORIGIN": "https://aster.chan179.com" },
+  // Sign in with Google needs the database below, GOOGLE_CLIENT_ID (public) and the secret GOOGLE_CLIENT_SECRET, which is
+  // set only in the Cloudflare dashboard (Variables and secrets, type Secret) or with: npx wrangler secret put GOOGLE_CLIENT_SECRET
+  // Setup steps: worker/README.md. Neither id here is a secret.
+  "d1_databases": [{ "binding": "DB", "database_name": "engineering-blog", "database_id": "f59a3590-d52b-4f11-93af-4b969c0224f0", "migrations_dir": "../migrations" }],
+  "vars": {
+    "SITE_URL": "https://aster.chan179.com",
+    "SITE_ORIGIN": "https://aster.chan179.com",
+    "GOOGLE_CLIENT_ID": "309440050403-9b5nkhst2cbchoh1ute5kkvsjuvt1d9i.apps.googleusercontent.com"
+  },
   // Serves the site on the custom domain. The chan179.com zone must be on Cloudflare.
   "routes": [{ "pattern": "aster.chan179.com", "custom_domain": true }]
 }

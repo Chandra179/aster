@@ -11,7 +11,7 @@ help:
 	@echo "make local    build, then run the Worker locally at http://127.0.0.1:8787"
 	@echo "make ingest   with 'make local' running, fetch every source once"
 	@echo "make test     run unit tests"
-	@echo "make deploy   test, build and deploy to Cloudflare"
+	@echo "make deploy   test, build, apply database migrations and deploy"
 
 install:
 	npm install
@@ -36,4 +36,5 @@ test:
 	npm test
 
 deploy: test build
+	$(WRANGLER) d1 migrations apply engineering-blog --remote -c $(CONFIG)
 	$(WRANGLER) deploy -c $(CONFIG)
