@@ -14,13 +14,14 @@ retried after 15 minutes. Transient errors (network, timeout, 408, 429, 5xx) are
    ```
 
 2. Set `SITE_URL` in `wrangler.jsonc` to your real domain.
-3. Build the site, then deploy the Worker:
+3. Deploy from Cloudflare (Workers Builds), so nothing needs to run on your machine:
+   - In the dashboard open Workers & Pages, then `engineering-blog`, then Settings, then Builds, and connect the GitHub repo and the `main` branch.
+   - Build command: `npm ci && npm test && npm run build` (the Worker serves `dist/`, so the site is built first).
+   - Deploy command: `npx wrangler deploy -c worker/wrangler.jsonc`. Leave the root directory as the repo root.
+   - The Worker name in the dashboard must match `"name": "engineering-blog"` in `wrangler.jsonc`.
+   - Every push to `main` then builds and deploys. To deploy by hand instead, run `make deploy`.
 
-   ```sh
-   npm run build
-   npx wrangler deploy -c worker/wrangler.jsonc
-   ```
-
+   Settings stay in `wrangler.jsonc`: a deploy overwrites the Worker's bindings and variables with the file, so the KV id and `SITE_URL` live in the repo (neither is a secret). Real secrets go in with `npx wrangler secret put NAME`, never in `vars`.
 4. Check the first scheduled run in the Cloudflare dashboard (Workers, then this Worker, then Logs),
    or open `/reads.json` after about 5 minutes. All sources are filled after about (sources x 5) minutes.
 

@@ -3,3 +3,10 @@ dist/
 .astro/
 .DS_Store
 .wrangler/
+
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
