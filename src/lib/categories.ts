@@ -29,9 +29,7 @@ const RULES: [category: string, words: string[]][] = [
   ['Languages', [
     'golang', 'rust', 'python', 'java', 'kotlin', 'swift', 'typescript', 'javascript', 'node', 'nodejs', 'deno', 'bun',
     'cpp', 'c', 'csharp', 'dotnet', 'scala', 'ruby', 'rails', 'php', 'elixir', 'erlang', 'haskell', 'ocaml', 'zig', 'lua',
-    'perl', 'compiler', 'programming language', 'type system', 'type checking', 'garbage collector', 'jvm', 'runtime',
-    'interpreter', 'concurrency', 'async', 'generics', 'static analysis', 'linter', 'refactoring', 'sdk', 'dependency',
-    'open source', 'syntax', 'memory safety', 'toolchain',
+    'perl', 'jvm',
   ]],
   ['Web and Mobile', [
     'web', 'website', 'browser', 'chrome', 'safari', 'frontend', 'front end', 'css', 'html', 'react', 'vue', 'angular',
