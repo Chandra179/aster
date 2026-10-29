@@ -30,5 +30,7 @@
   { "name": "Sentry", "siteUrl": "https://blog.sentry.io/", "feedUrl": "https://blog.sentry.io/feed.xml", "logo": "/logos/sentry.svg", "category": "Infrastructure" },
   { "name": "Signal", "siteUrl": "https://signal.org/blog/", "feedUrl": "https://signal.org/blog/rss.xml", "logo": "/logos/signal.svg", "logoColor": "#3A76F0", "category": "Web and Mobile" },
   { "name": "Supabase", "siteUrl": "https://supabase.com/blog", "feedUrl": "https://supabase.com/rss.xml", "logo": "/logos/supabase.svg", "logoColor": "#3ECF8E", "category": "Data" },
-  { "name": "PlanetScale", "siteUrl": "https://planetscale.com/blog", "feedUrl": "https://planetscale.com/blog/feed.atom", "logo": "/logos/planetscale.svg", "category": "Data" }
+  { "name": "PlanetScale", "siteUrl": "https://planetscale.com/blog", "feedUrl": "https://planetscale.com/blog/feed.atom", "logo": "/logos/planetscale.svg", "category": "Data" },
+  { "name": "Rust", "siteUrl": "https://blog.rust-lang.org/", "feedUrl": "https://blog.rust-lang.org/feed.xml", "logo": "/logos/rust.svg", "category": "Languages" },
+  { "name": "This Week in Rust", "siteUrl": "https://this-week-in-rust.org/", "feedUrl": "https://this-week-in-rust.org/rss.xml", "logo": "/logos/rust.svg", "category": "Languages" }
 ]
