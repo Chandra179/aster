@@ -1,6 +1,6 @@
 # Design: Workers AI fallback for post categories
 
-Status: draft for review. Nothing in this document is built yet.
+Status: built, behind the `AI_CLASSIFY` flag (off by default). Where the text below says "calibration", this is now automatic: the Worker builds the topic centres itself (section 4.2) and `/api/ai-status` reports how well they work.
 
 ## 1. Goal
 
@@ -42,18 +42,15 @@ The page and `/reads.json` do not change shape beyond one new optional field.
 ### 4.1 Confidence from the rules (`src/lib/categories.ts`)
 `categorize()` returns, besides the categories, the top score. A post is low-confidence when no topic matched or the top score is below `LOW_SCORE` (starting value 3, which is one tag match, or one title match plus one summary match). The value is tuned in section 8.
 
-### 4.2 Topic vectors (`worker/src/ai-topics.ts`, new)
-- Five short descriptions, one per topic, for example Infrastructure: "servers, cloud, networks, Kubernetes, deployment, reliability, security and operations".
-- Embedded once with the same model and cached in KV under `topics:v1:<model>:<hash of descriptions>`. About 5 vectors of 384 numbers, so a few KB. A new model or edited description changes the key and rebuilds it. If the cache is missing, the same call that embeds the posts also embeds the descriptions (6 to 25 texts in one request).
-- Kept in a module variable for the life of the isolate to avoid repeat KV reads.
+### 4.2 Topic centres (`worker/src/ai-topics.ts`, `worker/src/ai-classify.ts`)
+Instead of hand-written descriptions, each topic's "centre" is the average embedding of real example posts.
+- Examples: stored posts the rules were sure about (`by: 'rules'`) that have exactly one topic, newest first, at most 8 per blog and 40 per topic, so one blog cannot dominate. A topic needs at least 8 examples to get a centre.
+- Built by the cron once enough examples exist (`ensureTopics`), with one batched AI call per 50 texts, and cached in KV under `topics:v1`. It makes no AI call while examples are too few. It is rebuilt after 14 days or when the model changes; a failed build is retried after an hour.
+- Quality check, automatic: each example is tested against centres that do not include itself ("leave one out"). `agreement` is the share that land on their own topic. If it is below 0.6, or fewer than two topics have centres, `ready` is false and the AI stage stays off.
+- `minSim` is the lowest own-topic similarity among the best 95% of examples. A post below it for every topic keeps its blog label.
 
-### 4.3 Classifier (`worker/src/ai-classify.ts`, new)
-`classifyWithAi(env, posts) -> Map<link, string[] | null>`:
-1. Build one text per post: `title + ". " + summary` truncated to 500 characters.
-2. One `env.AI.run('@cf/baai/bge-small-en-v1.5', { text: [...] })` call for up to `AI_BATCH` (20) posts.
-3. Cosine similarity against each topic vector.
-4. Decision: top topic if similarity >= `MIN_SIM`; second topic too if it is within `MARGIN` of the top and also >= `MIN_SIM`. Below `MIN_SIM` for all topics: return null, so the blog label stays. `MIN_SIM` and `MARGIN` come from calibration (section 8).
-5. Any error (limit reached, timeout, bad response) returns null for the whole batch. The caller keeps the rules' result. Nothing throws out of this module.
+### 4.3 Classifier (`worker/src/ai-classify.ts`)
+`makeClassifier(env)` embeds up to 20 posts in one call, takes the nearest centre by cosine similarity, adds the second topic when it is within 0.04 of the first (and above `minSim`), and returns nothing for the rest. It never throws; on any problem the rules' answer stays. Only `AI_CLASSIFY="on"` plus the `AI` binding enables it.
 
 ### 4.4 Which posts go to the AI (`worker/src/ingest.ts`)
 - Only posts that came out of this run's fetch and are low-confidence.
@@ -66,7 +63,7 @@ Workers AI free allowance is 10,000 Neurons a day. A post is about 100 tokens, s
 ## 5. Data model changes
 
 `StoredItem` (worker) and the page's `Item` get:
-- `by?: 'rules' | 'ai' | 'label'` — which stage decided the categories. Absent on older posts (treated as `rules`).
+- `by?: 'rules' | 'weak' | 'label' | 'ai'` — which stage decided the categories: a clear rules match, a weak rules match (below score 3), only the blog's label, or the AI stage. Absent on older posts.
 
 State gets `aiUsage` (above). `CACHE_VERSION` is bumped so blogs are re-read and re-classified. `/reads.json` gains `by` per item; the page ignores it.
 
@@ -89,13 +86,9 @@ State gets `aiUsage` (above). `CACHE_VERSION` is bumped so blogs are re-read and
 
 The page never waits on the AI: classification happens in the cron, and the page only reads stored results.
 
-## 8. Calibrating the thresholds (before turning it on)
+## 8. Thresholds
 
-`LOW_SCORE`, `MIN_SIM` and `MARGIN` must not be guessed. Plan:
-1. Collect a labelled sample: stored posts whose rules confidence is high, with their category as the label.
-2. Run the embedding stage on that sample (hide the label) and measure how often it agrees at different `MIN_SIM` and `MARGIN` values.
-3. Choose values that give high agreement and keep most posts above `MIN_SIM`. Record the numbers in the code comments.
-This needs a one-off run that can reach Workers AI, for example a temporary Worker route or `wrangler dev` while logged in. It would use part of one day's allowance.
+`LOW_SCORE` (3), `MARGIN` (0.04), the 0.6 agreement floor and the example limits are constants chosen up front. `minSim` is computed from the examples each time the centres are built. Read the result at `/api/ai-status`: `ready`, `agreement`, `minSim`, examples per topic and any error. Calibration against a second model: set `AI_MODEL` to its id, wait for the next build, and compare `agreement`.
 
 ## 9. Tests
 
@@ -105,9 +98,9 @@ This needs a one-off run that can reach Workers AI, for example a temporary Work
 
 ## 10. Rollout
 
-1. Merge with `AI_CLASSIFY="off"`; check nothing changes on the live site.
-2. Run calibration; set the thresholds.
-3. Set `AI_CLASSIFY="on"`; watch Worker logs for a few runs: CPU time under 10 ms, usage estimate, number of posts sent.
+1. Deploy with `AI_CLASSIFY="off"`; check nothing changes on the live site. Posts are re-read over the next hours and gain `by`.
+2. Set `AI_CLASSIFY` to `"on"` (Cloudflare dashboard, Variables, or the value in `worker/wrangler.jsonc`). After the next cron runs, open `/api/ai-status` and check `ready` and `agreement`.
+3. Watch Worker logs for a few runs: CPU time under 10 ms, usage estimate, number of posts sent.
 4. Roll back by setting the flag to `"off"`; no data migration needed because `by` is optional.
 
 ## 11. Open questions for review

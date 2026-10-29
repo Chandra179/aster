@@ -1,5 +1,5 @@
 import { XMLParser } from 'fast-xml-parser';
-import { categorize } from './categories.ts';
+import { categorize, type CategoryBy } from './categories.ts';
 import { isHttpUrl } from './url.ts';
 
 export interface Source {
@@ -23,6 +23,8 @@ export interface FeedItem {
   summary: string;
   // Up to two of our fixed topics, worked out from the post's tags, title and summary (see categories.ts); the blog's label otherwise.
   categories?: string[];
+  // Which stage chose them: the word rules (clear or weak match), the blog's label, or the AI stage.
+  by?: CategoryBy;
 }
 
 const MAX_PER_SOURCE = 100;
@@ -101,7 +103,7 @@ export function parseFeedWithTitle(xml: string, source: string, fallbackCategory
   const items = rawEntries(doc)
     .filter((e) => e.title && isHttpUrl(e.link) && !Number.isNaN(Date.parse(e.date)))
     .map((e) => {
-      const categories = categorize({ tags: e.tags, title: e.title, summary: plainText(e.summary) }, fallbackCategory);
+      const { categories, by } = categorize({ tags: e.tags, title: e.title, summary: plainText(e.summary) }, fallbackCategory);
       return {
         source,
         title: e.title,
@@ -109,6 +111,7 @@ export function parseFeedWithTitle(xml: string, source: string, fallbackCategory
         date: new Date(e.date),
         summary: summarize(e.summary),
         ...(categories.length && { categories }),
+        by,
       };
     })
     .sort((a, b) => b.date.valueOf() - a.date.valueOf())

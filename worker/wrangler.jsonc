@@ -20,8 +20,12 @@
   "vars": {
     "SITE_URL": "https://aster.chan179.com",
     "SITE_ORIGIN": "https://aster.chan179.com",
-    "GOOGLE_CLIENT_ID": "309440050403-9b5nkhst2cbchoh1ute5kkvsjuvt1d9i.apps.googleusercontent.com"
+    "GOOGLE_CLIENT_ID": "309440050403-9b5nkhst2cbchoh1ute5kkvsjuvt1d9i.apps.googleusercontent.com",
+    // Workers AI places posts the word rules cannot (docs/ai-classification-design.md). "on" enables it; check /api/ai-status.
+    "AI_CLASSIFY": "off"
   },
+  // Free allowance: 10,000 Neurons a day, no API key. Used only while AI_CLASSIFY is "on".
+  "ai": { "binding": "AI" },
   // Serves the site on the custom domain. The chan179.com zone must be on Cloudflare.
   "routes": [{ "pattern": "aster.chan179.com", "custom_domain": true }]
 }

@@ -61,9 +61,20 @@ export interface PostText {
   summary?: string;
 }
 
+// A post whose best topic scores below this is "weak": it keeps the rules' answer but may be re-checked by the AI stage.
+export const LOW_SCORE = 3;
+
+export type CategoryBy = 'rules' | 'weak' | 'label' | 'ai';
+
+export interface Categorized {
+  categories: string[];
+  // rules: a clear match; weak: matched but below LOW_SCORE; label: nothing matched, so the blog's label (or nothing).
+  by: Exclude<CategoryBy, 'ai'>;
+}
+
 // The post's topics: the best-scoring one, plus the runner-up when it scores at least half as well. A tie goes to
 // the topic listed first. Falls back to the blog's own label (or nothing) when no word matches.
-export function categorize(post: PostText, fallback?: string): string[] {
+export function categorize(post: PostText, fallback?: string): Categorized {
   const parts: [string, number][] = [
     [post.tags.map(normalize).join(' '), WEIGHTS.tags],
     [normalize(post.title), WEIGHTS.title],
@@ -76,6 +87,12 @@ export function categorize(post: PostText, fallback?: string): string[] {
     }))
     .filter((c) => c.score > 0)
     .sort((a, b) => b.score - a.score);
-  if (!scored.length) return fallback ? [fallback] : [];
-  return scored.filter((c) => c.score * 2 >= scored[0].score).slice(0, MAX_CATEGORIES).map((c) => c.category);
+  if (!scored.length) return { categories: fallback ? [fallback] : [], by: 'label' };
+  return {
+    categories: scored.filter((c) => c.score * 2 >= scored[0].score).slice(0, MAX_CATEGORIES).map((c) => c.category),
+    by: scored[0].score >= LOW_SCORE ? 'rules' : 'weak',
+  };
 }
+
+// The topic names, for the AI stage, which may only pick from these.
+export const TOPICS = RULES.map(([category]) => category);

@@ -4,6 +4,7 @@ import { handleCallback, handleLogin, handleLogout, handleMe } from './auth.ts';
 import { handleGetState, handlePostState } from './state.ts';
 import { handleFeeds, refreshUserFeed, USER_FEEDS_CRON } from './userfeeds.ts';
 import { json } from './http.ts';
+import { aiOn, aiStatus, ensureTopics, makeClassifier } from './ai-classify.ts';
 import { KEY, runIngest, type Env, type StoredState } from './ingest.ts';
 
 const CACHE = 'public, max-age=300';
@@ -42,6 +43,8 @@ export default {
       return json({ error: 'Method not allowed' }, 405, { allow: 'GET, POST' });
     }
 
+    if (pathname === '/api/ai-status') return Response.json(await aiStatus(env), { headers: { 'cache-control': 'no-store' } });
+
     if (pathname === '/api/feeds') return handleFeeds(request, env);
 
     // Everything else is the static Astro site.
@@ -55,6 +58,12 @@ export default {
       return;
     }
     // Only the cron path retries: it can wait minutes, a visitor's request cannot.
-    ctx.waitUntil(runIngest(env, sources, (s) => fetchWithRetry(s)));
+    ctx.waitUntil(
+      (async () => {
+        const state = await runIngest(env, sources, (s) => fetchWithRetry(s), new Date(), aiOn(env) ? makeClassifier(env) : undefined);
+        // Builds the AI stage's topic centres from posts the rules were sure about, once enough exist.
+        await ensureTopics(env, state.reads.items).catch(() => null);
+      })(),
+    );
   },
 } satisfies ExportedHandler<Env>;

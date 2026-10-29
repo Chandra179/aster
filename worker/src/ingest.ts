@@ -1,4 +1,6 @@
+import type { CategoryBy } from '../../src/lib/categories.ts';
 import { fetchFeed, feedKey, FeedError, type FeedItem, type Source } from '../../src/lib/feeds.ts';
+import { DAILY_TOKEN_CAP, type AiClassifier } from './ai-classify.ts';
 
 export const KEY = 'aggregate';
 // One source per run keeps each scheduled invocation inside the free plan's 10 ms CPU limit.
@@ -26,6 +28,10 @@ export interface Env {
   DB?: D1Database;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  // Optional AI stage for posts the word rules cannot place: the Workers AI binding, and "on" to enable it.
+  AI?: Ai;
+  AI_CLASSIFY?: string;
+  AI_MODEL?: string;
 }
 
 export interface StoredItem {
@@ -35,6 +41,7 @@ export interface StoredItem {
   date: string;
   summary: string;
   categories?: string[];
+  by?: CategoryBy;
   // Posts stored before a post could have several topics carry this one instead.
   category?: string;
 }
@@ -55,6 +62,8 @@ interface SourceState {
 export interface StoredState {
   sources: Record<string, SourceState>;
   rss: string;
+  // Estimated tokens sent to the AI stage today, to stay under the free daily allowance.
+  aiUsage?: { day: string; tokens: number };
   reads: {
     items: StoredItem[];
     sources: { source: string; ok: boolean; error?: string; checkedAt: string | null; count: number; fetched?: number }[];
@@ -114,6 +123,7 @@ export async function runIngest(
   sources: Source[],
   fetcher: SourceFetcher = fetchFeed,
   now: Date = new Date(),
+  ai?: AiClassifier,
 ): Promise<StoredState> {
   const prev = await env.FEEDS.get<StoredState>(KEY, 'json');
   const withFeeds = sources.filter((s) => s.feedUrl);
@@ -132,6 +142,21 @@ export async function runIngest(
   const states: Record<string, SourceState> = { ...(prev?.sources ?? {}) };
   const checkedAt = now.toISOString();
 
+  // Posts the rules were unsure about (weak match or only the blog's label) go to the AI stage, newest first, unless
+  // the AI already placed them on an earlier fetch (that answer is kept, so a post is never embedded twice).
+  const today = checkedAt.slice(0, 10);
+  const usedToday = prev?.aiUsage?.day === today ? prev.aiUsage.tokens : 0;
+  const stored = new Map(picks.flatMap((s) => states[s.name]?.items ?? []).map((i) => [i.link, i]));
+  let aiTopics = new Map<string, string[]>();
+  let aiTokens = 0;
+  if (ai) {
+    const candidates = results
+      .flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+      .filter((i) => (i.by === 'weak' || i.by === 'label') && stored.get(i.link)?.by !== 'ai')
+      .sort((a, b) => b.date.valueOf() - a.date.valueOf());
+    if (candidates.length) ({ topics: aiTopics, tokens: aiTokens } = await ai(candidates, DAILY_TOKEN_CAP - usedToday));
+  }
+
   picks.forEach((source, i) => {
     const result = results[i];
     if (result.status === 'fulfilled') {
@@ -143,7 +168,13 @@ export async function runIngest(
         checkedAt,
         items: mergeItems(
           states[source.name]?.items ?? [],
-          result.value.map((item) => ({ ...item, date: item.date.toISOString() })),
+          result.value.map((item) => {
+            const base = { ...item, date: item.date.toISOString() };
+            const before = stored.get(item.link);
+            if (before?.by === 'ai' && before.categories) return { ...base, categories: before.categories, by: 'ai' as const };
+            const picked = aiTopics.get(item.link);
+            return picked ? { ...base, categories: picked, by: 'ai' as const } : base;
+          }),
         ),
       };
     } else {
@@ -177,6 +208,7 @@ export async function runIngest(
   const next: StoredState = {
     sources: states,
     rss: renderRss(items.slice(0, RSS_ITEMS), env.SITE_URL, now),
+    ...(ai ? { aiUsage: { day: today, tokens: usedToday + aiTokens } } : prev?.aiUsage ? { aiUsage: prev.aiUsage } : {}),
     reads: {
       items,
       sources: sources.map((s) => ({
