@@ -161,3 +161,12 @@ test('fetchFeed uses the feeds that worked when one fails, and throws only if al
     await assert.rejects(fetchFeed(merged), /HTTP 503/);
   });
 });
+
+test('drops entries whose link is not http(s)', () => {
+  const xml = `<rss version="2.0"><channel>
+    <item><title>Bad</title><link>javascript:alert(1)</link><pubDate>Tue, 28 Oct 2026 10:00:00 GMT</pubDate></item>
+    <item><title>Data</title><link>data:text/html,x</link><pubDate>Tue, 28 Oct 2026 10:00:00 GMT</pubDate></item>
+    <item><title>Good</title><link>https://example.com/ok</link><pubDate>Tue, 28 Oct 2026 10:00:00 GMT</pubDate></item>
+  </channel></rss>`;
+  assert.deepEqual(parseFeed(xml, 'S').map((i) => i.title), ['Good']);
+});

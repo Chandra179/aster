@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { handleCallback, handleLogin, handleLogout, handleMe, pkceChallenge, verifyIdTokenClaims, type AuthEnv } from './auth.ts';
-import { handleGetState, handlePostState, parseChanges, parseSaves } from './state.ts';
+import { handleCallback, handleLogin, handleLogout, handleMe, pkceChallenge, sessionCookieName, verifyIdTokenClaims, type AuthEnv } from './auth.ts';
+import { MAX_SAVED, handleGetState, handlePostState, parseChanges, parseSaves } from './state.ts';
 import { parseCookies, serializeCookie } from './http.ts';
 
 // The SQL runs against real SQLite (node:sqlite) loaded with the real migration. Skipped on a Node without it.
@@ -76,8 +76,8 @@ async function signIn(env: AuthEnv, over: Record<string, unknown> = {}, stateOve
     fetcher,
     NOW,
   );
-  const session = cookieOf(res, 'session');
-  return { res, cookie: session ? `session=${session}` : '' };
+  const session = cookieOf(res, '__Host-session');
+  return { res, cookie: session ? `__Host-session=${session}` : '' };
 }
 
 const get = (path: string, cookie = '') => new Request(`${ORIGIN}${path}`, { headers: cookie ? { cookie } : {} });
@@ -142,7 +142,7 @@ test('sign-in creates the user and a session, and /api/me recognises the cookie'
   assert.equal(res.status, 302);
   assert.equal(res.headers.get('location'), '/');
   assert.ok(cookie);
-  const sessionCookie = res.headers.getSetCookie().find((c) => c.startsWith('session='))!;
+  const sessionCookie = res.headers.getSetCookie().find((c) => c.startsWith('__Host-session='))!;
   assert.match(sessionCookie, /HttpOnly/);
 
   const rows = db.prepare('SELECT token_hash FROM sessions').all() as { token_hash: string }[];
@@ -201,9 +201,9 @@ test('parseChanges validates the body and clamps future times', () => {
   ]);
   assert.throws(() => parseChanges({}, NOW), /list/);
   assert.throws(() => parseChanges({ changes: [{ link: '', read: true, at: 1 }] }, NOW), /link/);
-  assert.throws(() => parseChanges({ changes: [{ link: 'x', read: 'yes', at: 1 }] }, NOW), /read/);
-  assert.throws(() => parseChanges({ changes: [{ link: 'x', read: true, at: 'now' }] }, NOW), /time/);
-  assert.throws(() => parseChanges({ changes: Array(501).fill({ link: 'x', read: true, at: 1 }) }, NOW), /at most/);
+  assert.throws(() => parseChanges({ changes: [{ link: 'https://a/x', read: 'yes', at: 1 }] }, NOW), /read/);
+  assert.throws(() => parseChanges({ changes: [{ link: 'https://a/x', read: true, at: 'now' }] }, NOW), /time/);
+  assert.throws(() => parseChanges({ changes: Array(501).fill({ link: 'https://a/x', read: true, at: 1 }) }, NOW), /at most/);
 });
 
 test('state: needs a session, then saves and returns read posts per user', { skip }, async () => {
@@ -236,26 +236,26 @@ test('state: the newest write wins, unread removes, and old rows expire', { skip
   const readNow = async (now = NOW) =>
     ((await (await handleGetState(get('/api/state', cookie), env, now)).json()) as { read: Record<string, number> }).read;
 
-  await send([{ link: 'L', read: true, at: NOW - 1000 }]);
-  await send([{ link: 'L', read: false, at: NOW - 3000 }]); // older write is ignored
-  assert.deepEqual(await readNow(), { L: NOW - 1000 });
-  await send([{ link: 'L', read: false, at: NOW - 500 }]); // newer unread wins
+  await send([{ link: 'https://a/L', read: true, at: NOW - 1000 }]);
+  await send([{ link: 'https://a/L', read: false, at: NOW - 3000 }]); // older write is ignored
+  assert.deepEqual(await readNow(), { 'https://a/L': NOW - 1000 });
+  await send([{ link: 'https://a/L', read: false, at: NOW - 500 }]); // newer unread wins
   assert.deepEqual(await readNow(), {});
 
-  await send([{ link: 'OLD', read: true, at: NOW - 400 * 24 * 3600 * 1000 }], NOW - 400 * 24 * 3600 * 1000 + 1);
-  await send([{ link: 'NEW', read: true, at: NOW }]);
-  assert.deepEqual(Object.keys(await readNow()), ['NEW']);
-  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM article_state WHERE article_link = 'OLD'").get() as { n: number }).n, 0);
+  await send([{ link: 'https://a/OLD', read: true, at: NOW - 400 * 24 * 3600 * 1000 }], NOW - 400 * 24 * 3600 * 1000 + 1);
+  await send([{ link: 'https://a/NEW', read: true, at: NOW }]);
+  assert.deepEqual(Object.keys(await readNow()), ['https://a/NEW']);
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM article_state WHERE article_link = 'https://a/OLD'").get() as { n: number }).n, 0);
 });
 
 test('parseSaves validates the list and requires an item snapshot for a save', () => {
   const item = { source: 'Netflix', title: 'T', date: '2026-10-28T00:00:00Z' };
   assert.deepEqual(parseSaves({ changes: [] }, NOW), []);
-  assert.deepEqual(parseSaves({ saves: [{ link: 'L', saved: true, at: NOW + 5, item }] }, NOW), [{ link: 'L', saved: true, at: NOW, item }]);
-  assert.deepEqual(parseSaves({ saves: [{ link: 'L', saved: false, at: 1 }] }, NOW), [{ link: 'L', saved: false, at: 1 }]);
+  assert.deepEqual(parseSaves({ saves: [{ link: 'https://a/L', saved: true, at: NOW + 5, item }] }, NOW), [{ link: 'https://a/L', saved: true, at: NOW, item }]);
+  assert.deepEqual(parseSaves({ saves: [{ link: 'https://a/L', saved: false, at: 1 }] }, NOW), [{ link: 'https://a/L', saved: false, at: 1 }]);
   assert.throws(() => parseSaves({ saves: 'x' }, NOW), /list/);
-  assert.throws(() => parseSaves({ saves: [{ link: 'L', saved: true, at: 1 }] }, NOW), /item/);
-  assert.throws(() => parseSaves({ saves: [{ link: 'L', saved: 'yes', at: 1, item }] }, NOW), /saved/);
+  assert.throws(() => parseSaves({ saves: [{ link: 'https://a/L', saved: true, at: 1 }] }, NOW), /item/);
+  assert.throws(() => parseSaves({ saves: [{ link: 'https://a/L', saved: 'yes', at: 1, item }] }, NOW), /saved/);
 });
 
 test('state: saved posts sync, newest save wins, survive pruning and are independent of read', { skip }, async () => {
@@ -267,27 +267,27 @@ test('state: saved posts sync, newest save wins, survive pruning and are indepen
   const state = async (now = NOW) =>
     (await (await handleGetState(get('/api/state', cookie), env, now)).json()) as { read: Record<string, number>; saved: Record<string, { at: number; item: unknown }> };
 
-  await send({ changes: [], saves: [{ link: 'L', saved: true, at: NOW - 1000, item }] });
-  assert.deepEqual((await state()).saved, { L: { at: NOW - 1000, item } });
-  await send({ changes: [], saves: [{ link: 'L', saved: false, at: NOW - 3000 }] }); // older unsave ignored
-  assert.deepEqual(Object.keys((await state()).saved), ['L']);
+  await send({ changes: [], saves: [{ link: 'https://a/L', saved: true, at: NOW - 1000, item }] });
+  assert.deepEqual((await state()).saved, { 'https://a/L': { at: NOW - 1000, item } });
+  await send({ changes: [], saves: [{ link: 'https://a/L', saved: false, at: NOW - 3000 }] }); // older unsave ignored
+  assert.deepEqual(Object.keys((await state()).saved), ['https://a/L']);
 
   // A read change on the same post neither removes the save nor is blocked by it.
-  await send({ changes: [{ link: 'L', read: true, at: NOW - 2000 }] });
+  await send({ changes: [{ link: 'https://a/L', read: true, at: NOW - 2000 }] });
   const both = await state();
-  assert.deepEqual(both.read, { L: NOW - 2000 });
-  assert.deepEqual(Object.keys(both.saved), ['L']);
+  assert.deepEqual(both.read, { 'https://a/L': NOW - 2000 });
+  assert.deepEqual(Object.keys(both.saved), ['https://a/L']);
 
-  await send({ changes: [], saves: [{ link: 'L', saved: false, at: NOW - 500 }] });
+  await send({ changes: [], saves: [{ link: 'https://a/L', saved: false, at: NOW - 500 }] });
   assert.deepEqual((await state()).saved, {});
-  assert.deepEqual((await state()).read, { L: NOW - 2000 });
+  assert.deepEqual((await state()).read, { 'https://a/L': NOW - 2000 });
 
   // A save older than a year is still kept when the same user writes later.
   const old = NOW - 400 * 24 * 3600 * 1000;
-  await send({ changes: [], saves: [{ link: 'KEEP', saved: true, at: old, item }] }, old + 1);
-  await send({ changes: [{ link: 'X', read: true, at: NOW }] });
-  assert.deepEqual(Object.keys((await state()).saved), ['KEEP']);
-  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM article_state WHERE article_link = 'KEEP'").get() as { n: number }).n, 1);
+  await send({ changes: [], saves: [{ link: 'https://a/KEEP', saved: true, at: old, item }] }, old + 1);
+  await send({ changes: [{ link: 'https://a/X', read: true, at: NOW }] });
+  assert.deepEqual(Object.keys((await state()).saved), ['https://a/KEEP']);
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM article_state WHERE article_link = 'https://a/KEEP'").get() as { n: number }).n, 1);
 });
 
 test('state: rejects bad bodies, wrong content type and cross-origin posts', { skip }, async () => {
@@ -300,4 +300,53 @@ test('state: rejects bad bodies, wrong content type and cross-origin posts', { s
   assert.equal((await handlePostState(post('/api/state', { changes: [] }, cookie, { origin: 'https://evil.example' }), env, NOW)).status, 403);
   const broken = new Request(`${ORIGIN}/api/state`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: '{oops' });
   assert.equal((await handlePostState(broken, env, NOW)).status, 400);
+});
+
+test('links must be http(s): other schemes are rejected', () => {
+  const item = { source: 'S', title: 'T', date: 'd' };
+  assert.throws(() => parseChanges({ changes: [{ link: 'javascript:alert(1)', read: true, at: 1 }] }, NOW), /link/);
+  assert.throws(() => parseSaves({ saves: [{ link: 'data:text/html,x', saved: true, at: 1, item }] }, NOW), /link/);
+  assert.throws(() => parseSaves({ saves: [{ link: 'not a url', saved: false, at: 1 }] }, NOW), /link/);
+  assert.equal(parseSaves({ saves: [{ link: 'http://a/1', saved: false, at: 1 }] }, NOW).length, 1);
+});
+
+test('state: a user cannot hold more than MAX_SAVED saved posts', { skip }, async () => {
+  const { d1, db } = fakeD1();
+  const env = envWith(d1);
+  const { cookie } = await signIn(env);
+  const item = { source: 'S', title: 'T', date: 'd' };
+  const userId = (db.prepare('SELECT id FROM users').get() as { id: string }).id;
+  const ins = db.prepare('INSERT INTO article_state (user_id, article_link, archived_at, updated_at, archived_updated_at, archived_item) VALUES (?, ?, 1, 0, 1, ?)');
+  for (let i = 0; i < MAX_SAVED; i++) ins.run(userId, `https://a/${i}`, JSON.stringify(item));
+  const full = await handlePostState(post('/api/state', { changes: [], saves: [{ link: 'https://a/new', saved: true, at: NOW - 1, item }] }, cookie), env, NOW);
+  assert.equal(full.status, 400);
+  const unsave = await handlePostState(post('/api/state', { changes: [], saves: [{ link: 'https://a/1', saved: false, at: NOW - 1 }] }, cookie), env, NOW);
+  assert.equal(unsave.status, 200);
+});
+
+test('session cookie uses the __Host- prefix on https and a plain name on http', { skip }, async () => {
+  const { d1 } = fakeD1();
+  const env = envWith(d1);
+  const { res } = await signIn(env);
+  const c = res.headers.getSetCookie().find((x) => x.startsWith('__Host-session='))!;
+  assert.match(c, /Secure/);
+  assert.match(c, /Path=\//);
+  assert.doesNotMatch(c, /Domain=/);
+  assert.equal(sessionCookieName(new Request('http://127.0.0.1:8787/')), 'session');
+});
+
+test('SITE_ORIGIN pins the redirect uri, otherwise the request origin is used', { skip }, async () => {
+  const { d1 } = fakeD1();
+  const base = envWith(d1);
+  const redirectOf = async (env: AuthEnv) =>
+    new URL((await handleLogin(new Request(`${ORIGIN}/auth/login`), env)).headers.get('location')!).searchParams.get('redirect_uri');
+  assert.equal(await redirectOf(base), `${ORIGIN}/auth/callback`);
+  assert.equal(await redirectOf({ ...base, SITE_ORIGIN: 'https://aster.example/' }), 'https://aster.example/auth/callback');
+});
+
+test('only https profile pictures are kept', () => {
+  const ctx = { clientId: 'client-id', nonce: 'n1', now: NOW };
+  assert.equal(verifyIdTokenClaims(claimsFor('n1', { picture: 'javascript:alert(1)' }), ctx).picture, null);
+  assert.equal(verifyIdTokenClaims(claimsFor('n1', { picture: 'http://x/a.png' }), ctx).picture, null);
+  assert.equal(verifyIdTokenClaims(claimsFor('n1'), ctx).picture, 'https://lh3.example/a.png');
 });

@@ -1,9 +1,11 @@
 import { getSessionUser, type AuthEnv } from './auth.ts';
+import { isHttpUrl } from '../../src/lib/url.ts';
 import { json, sameOrigin } from './http.ts';
 
 export const MAX_CHANGES = 500;
 const MAX_LINK_LENGTH = 2048;
 const MAX_BODY_BYTES = 256 * 1024;
+export const MAX_SAVED = 1000;
 const KEEP_MS = 365 * 24 * 60 * 60 * 1000;
 
 export interface Change {
@@ -35,7 +37,7 @@ export function parseChanges(body: unknown, now: number): Change[] {
   if (list.length > MAX_CHANGES) throw new BadRequest(`at most ${MAX_CHANGES} changes per request`);
   return list.map((c) => {
     const { link, read, at } = (c ?? {}) as Partial<Change>;
-    if (typeof link !== 'string' || !link || link.length > MAX_LINK_LENGTH) throw new BadRequest('bad link');
+    if (typeof link !== 'string' || link.length > MAX_LINK_LENGTH || !isHttpUrl(link)) throw new BadRequest('bad link');
     if (typeof read !== 'boolean') throw new BadRequest('read must be true or false');
     if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) throw new BadRequest('bad time');
     return { link, read, at: Math.min(Math.floor(at), now) };
@@ -50,7 +52,7 @@ export function parseSaves(body: unknown, now: number): SaveChange[] {
   if (list.length > MAX_CHANGES) throw new BadRequest(`at most ${MAX_CHANGES} saves per request`);
   return list.map((c) => {
     const { link, saved, at, item } = (c ?? {}) as Partial<SaveChange>;
-    if (typeof link !== 'string' || !link || link.length > MAX_LINK_LENGTH) throw new BadRequest('bad link');
+    if (typeof link !== 'string' || link.length > MAX_LINK_LENGTH || !isHttpUrl(link)) throw new BadRequest('bad link');
     if (typeof saved !== 'boolean') throw new BadRequest('saved must be true or false');
     if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) throw new BadRequest('bad time');
     const change: SaveChange = { link, saved, at: Math.min(Math.floor(at), now) };
@@ -114,6 +116,14 @@ export async function handlePostState(request: Request, env: AuthEnv, now: numbe
     const changes = parseChanges(body, now);
     const saves = parseSaves(body, now);
     const db = env.DB!;
+    const adds = saves.filter((c) => c.saved).length;
+    if (adds) {
+      const row = await db
+        .prepare('SELECT COUNT(*) AS n FROM article_state WHERE user_id = ? AND archived_at IS NOT NULL')
+        .bind(user.id)
+        .first<{ n: number }>();
+      if ((row?.n ?? 0) + adds > MAX_SAVED) throw new BadRequest(`at most ${MAX_SAVED} saved posts`);
+    }
     // The newest write per post wins, whichever device sent it.
     const upsert = db.prepare(
       `INSERT INTO article_state (user_id, article_link, read_at, archived_at, updated_at) VALUES (?, ?, ?, NULL, ?)

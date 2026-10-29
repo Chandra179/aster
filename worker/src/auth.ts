@@ -3,7 +3,6 @@ import { base64url, json, parseCookies, randomToken, serializeCookie, sameOrigin
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
-const SESSION_COOKIE = 'session';
 const OAUTH_COOKIE = 'oauth';
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -11,6 +10,8 @@ export interface AuthEnv {
   DB?: D1Database;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  // Public origin of the site, e.g. https://aster.chan179.com. Pins the OAuth redirect URI; falls back to the request's origin.
+  SITE_ORIGIN?: string;
 }
 
 export interface SessionUser {
@@ -54,12 +55,21 @@ export function verifyIdTokenClaims(
   return {
     sub: claims.sub,
     name: typeof claims.name === 'string' ? claims.name : null,
-    picture: typeof claims.picture === 'string' ? claims.picture : null,
+    picture: typeof claims.picture === 'string' && isHttpsUrl(claims.picture) ? claims.picture : null,
   };
 }
 
+const isHttpsUrl = (value: string) => {
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
 const isSecure = (request: Request) => new URL(request.url).protocol === 'https:';
-const redirectUri = (request: Request) => `${new URL(request.url).origin}/auth/callback`;
+const redirectUri = (request: Request, env: AuthEnv) => `${env.SITE_ORIGIN?.replace(/\/+$/, '') || new URL(request.url).origin}/auth/callback`;
+// The __Host- prefix makes browsers insist on Secure, Path=/ and no Domain; plain http (local dev) cannot use it.
+export const sessionCookieName = (request: Request) => (isSecure(request) ? '__Host-session' : 'session');
 const clearCookie = (name: string, request: Request, path = '/') =>
   serializeCookie(name, '', { path, maxAge: 0, secure: isSecure(request) });
 
@@ -77,7 +87,7 @@ export async function handleLogin(request: Request, env: AuthEnv): Promise<Respo
   const url = new URL(AUTH_URL);
   url.search = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID!,
-    redirect_uri: redirectUri(request),
+    redirect_uri: redirectUri(request, env),
     response_type: 'code',
     scope: 'openid profile',
     state,
@@ -127,7 +137,7 @@ export async function handleCallback(
         code,
         client_id: env.GOOGLE_CLIENT_ID!,
         client_secret: env.GOOGLE_CLIENT_SECRET!,
-        redirect_uri: redirectUri(request),
+        redirect_uri: redirectUri(request, env),
         grant_type: 'authorization_code',
         code_verifier: verifier,
       }),
@@ -158,7 +168,7 @@ export async function handleCallback(
       .prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
       .bind(await sha256Hex(token), user.id, now, now + SESSION_MS),
   ]);
-  const session = serializeCookie(SESSION_COOKIE, token, {
+  const session = serializeCookie(sessionCookieName(request), token, {
     maxAge: SESSION_MS / 1000,
     secure: isSecure(request),
   });
@@ -167,7 +177,7 @@ export async function handleCallback(
 
 export async function getSessionUser(request: Request, env: AuthEnv, now: number = Date.now()): Promise<SessionUser | null> {
   if (!authEnabled(env)) return null;
-  const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
+  const token = parseCookies(request.headers.get('cookie'))[sessionCookieName(request)];
   if (!token) return null;
   return env
     .DB!.prepare(
@@ -187,9 +197,9 @@ export async function handleMe(request: Request, env: AuthEnv): Promise<Response
 
 export async function handleLogout(request: Request, env: AuthEnv): Promise<Response> {
   if (request.method !== 'POST' || !sameOrigin(request)) return json({ error: 'Not allowed' }, 403);
-  const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
+  const token = parseCookies(request.headers.get('cookie'))[sessionCookieName(request)];
   if (authEnabled(env) && token) {
     await env.DB!.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256Hex(token)).run();
   }
-  return json({ ok: true }, 200, { 'set-cookie': clearCookie(SESSION_COOKIE, request) });
+  return json({ ok: true }, 200, { 'set-cookie': clearCookie(sessionCookieName(request), request) });
 }

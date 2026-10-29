@@ -1,4 +1,5 @@
 import { XMLParser } from 'fast-xml-parser';
+import { isHttpUrl } from './url.ts';
 
 export interface Source {
   name: string;
@@ -80,7 +81,7 @@ function rawEntries(doc: Node): Node[] {
 // Parses one feed document into the newest items for a source.
 export function parseFeed(xml: string, source: string): FeedItem[] {
   return rawEntries(parser.parse(xml))
-    .filter((e) => e.title && e.link && !Number.isNaN(Date.parse(e.date)))
+    .filter((e) => e.title && isHttpUrl(e.link) && !Number.isNaN(Date.parse(e.date)))
     .map((e) => ({
       source,
       title: e.title,

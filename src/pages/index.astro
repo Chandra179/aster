@@ -85,7 +85,7 @@ const tabBtn =
       <button id="sheet-done" type="button" class="h-12 w-full rounded-xl bg-zinc-900 text-base font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"></button>
     </div>
   </dialog>
-  <script type="application/json" id="source-meta" set:html={JSON.stringify(sourceMeta)} />
+  <script type="application/json" id="source-meta" set:html={JSON.stringify(sourceMeta).replace(/</g, "\\u003c")} />
 </BaseLayout>
 
 <script>
@@ -95,6 +95,7 @@ const tabBtn =
     savePending, saveSaved, saveSavePending, setSaved, setSyncedUser, unsetSaved, type SavedItem,
   } from '../lib/read-state.ts';
   import { getMe } from '../lib/account.ts';
+  import { isHttpUrl } from '../lib/url.ts';
   import { fetchServerState, pushPending } from '../lib/sync.ts';
 
   interface Item { source: string; title: string; link: string; date: string; summary: string }
@@ -316,7 +317,7 @@ const tabBtn =
   // What the current tab lists, before the unread toggle: the feed under its filters, or saved posts.
   function baseItems(): Item[] {
     if (view === 'saved') {
-      return Object.entries(saved).map(([link, s]) => {
+      return Object.entries(saved).filter(([link]) => isHttpUrl(link)).map(([link, s]) => {
         const live = byLink.get(link);
         return live ?? { source: s.item.source, title: s.item.title, date: s.item.date, link, summary: '' };
       });
@@ -365,7 +366,7 @@ const tabBtn =
     const link = document.createElement('a');
     link.className = 'no-underline hover:underline';
     link.textContent = item.title;
-    link.href = item.link;
+    if (isHttpUrl(item.link)) link.href = item.link;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     heading.append(link);

@@ -17,7 +17,7 @@
   //   2. Add "GOOGLE_CLIENT_ID": "<your client id>" to vars below (it is public, not a secret).
   //   3. Set the secret:       npx wrangler secret put GOOGLE_CLIENT_SECRET
   // "d1_databases": [{ "binding": "DB", "database_name": "engineering-blog", "database_id": "PASTE-DATABASE-ID", "migrations_dir": "../migrations" }],
-  "vars": { "SITE_URL": "https://aster.chan179.com" },
+  "vars": { "SITE_URL": "https://aster.chan179.com", "SITE_ORIGIN": "https://aster.chan179.com" },
   // Serves the site on the custom domain. The chan179.com zone must be on Cloudflare.
   "routes": [{ "pattern": "aster.chan179.com", "custom_domain": true }]
 }

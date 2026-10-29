@@ -41,7 +41,7 @@ export async function sha256Hex(text: string): Promise<string> {
 }
 
 export function json(data: unknown, status = 200, headers: HeadersInit = {}): Response {
-  return Response.json(data, { status, headers: { 'cache-control': 'no-store', ...headers } });
+  return Response.json(data, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers } });
 }
 
 // Cookies are SameSite=Lax, which already stops cross-site POSTs; this also rejects a mismatched Origin.

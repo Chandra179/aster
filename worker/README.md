@@ -62,6 +62,11 @@ Tables are in `migrations/`. Only Google's user id, name and picture are stored,
 Local testing: put `GOOGLE_CLIENT_ID=...` and `GOOGLE_CLIENT_SECRET=...` in a `.dev.vars` file next to
 `wrangler.jsonc` (it is gitignored), run `npx wrangler d1 migrations apply engineering-blog --local -c worker/wrangler.jsonc`,
 then `make local` and open `http://127.0.0.1:8787` (use `127.0.0.1`, the host registered with Google).
+Also add `SITE_ORIGIN=http://127.0.0.1:8787` to `.dev.vars`: in production `SITE_ORIGIN` (in `wrangler.jsonc` vars) pins the
+OAuth redirect URI to `https://aster.chan179.com/auth/callback` instead of trusting the request's host.
+
+Hardening to do in the Cloudflare dashboard: add a rate-limiting rule for the path `/auth/*` (Security, WAF, Rate limiting
+rules; for example 20 requests per 10 seconds per IP, action Block), so nobody can hammer the Google token exchange.
 
 Saved posts (`Saved` tab) use `article_state.archived_at` plus a small `{ source, title, date }` snapshot, added by
 `migrations/0002_saved.sql`; run the migrations command again after pulling this. Summaries shared by everyone would be
