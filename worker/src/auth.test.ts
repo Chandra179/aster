@@ -131,10 +131,14 @@ test('signing in twice with the same Google account keeps one user', { skip }, a
 test('a callback with the wrong state, wrong nonce or no cookie is rejected and creates no session', { skip }, async () => {
   const { d1, db } = fakeD1();
   const env = envWith(d1);
-  assert.equal((await signIn(env, {}, 'forged')).res.status, 400);
-  assert.equal((await signIn(env, { nonce: 'forged' })).res.status, 400);
-  const noCookie = await handleCallback(get('/auth/callback?code=abc&state=x'), env, async () => Response.json({}), NOW);
-  assert.equal(noCookie.status, 400);
+  const failed = (res: Response) => {
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('location'), '/?signin=failed');
+    assert.ok(!res.headers.getSetCookie().some((c) => c.startsWith('__Host-session=') && !c.includes('Max-Age=0')), 'no session cookie');
+  };
+  failed((await signIn(env, {}, 'forged')).res);
+  failed((await signIn(env, { nonce: 'forged' })).res);
+  failed(await handleCallback(get('/auth/callback?code=abc&state=x'), env, async () => Response.json({}), NOW));
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n, 0);
 });
 

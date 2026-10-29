@@ -37,16 +37,17 @@ const year = new Date().getFullYear();
       <div class="mx-auto flex max-w-2xl items-center justify-between px-4 py-4 sm:px-6">
         <a href="/" class="font-semibold tracking-tight text-zinc-900 no-underline dark:text-zinc-100">{SITE_TITLE}</a>
         <nav class="flex items-center gap-5 text-sm" aria-label="Primary">
-          <a id="signin" href="/auth/login" hidden aria-label="Sign in with Google" title="Sign in with Google" class="text-zinc-600 no-underline hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
-          </a>
+          <button id="signin" type="button" hidden aria-haspopup="dialog" class="inline-flex h-10 items-center rounded-full border border-zinc-300 px-4 text-sm font-semibold text-zinc-900 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-800">Sign in</button>
           <div id="account" hidden class="relative">
             <button id="account-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="account-menu" aria-label="Account" class="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-zinc-200 text-xs font-semibold text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">
               <span id="account-initial"></span>
               <img id="account-avatar" hidden alt="" referrerpolicy="no-referrer" class="h-full w-full object-cover" />
             </button>
             <div id="account-menu" hidden class="absolute right-0 top-full z-20 mt-2 w-56 rounded-lg border border-zinc-200 bg-white p-2 text-sm shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
-              <p id="account-name" class="truncate px-2 py-1 text-zinc-600 dark:text-zinc-400"></p>
+              <div class="px-2 py-1.5">
+                <p id="account-name" class="truncate font-semibold text-zinc-900 dark:text-zinc-100"></p>
+                <p class="text-[13px] text-zinc-600 dark:text-zinc-400">Signed in with Google</p>
+              </div>
               <button id="signout" type="button" class="flex min-h-10 w-full items-center rounded px-2 text-left text-zinc-900 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800">Sign out</button>
             </div>
           </div>
@@ -63,6 +64,18 @@ const year = new Date().getFullYear();
       </div>
     </header>
 
+    <div id="signin-error" hidden role="alert" class="mx-auto max-w-2xl px-4 pt-4 sm:px-6">
+      <div class="flex items-center justify-between gap-3 rounded-xl bg-red-50 py-1 pl-4 pr-1 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
+        <p>Couldn't sign in with Google. Nothing was changed.</p>
+        <div class="flex shrink-0 items-center">
+          <a href="/auth/login" class="inline-flex min-h-11 items-center px-2 font-semibold underline underline-offset-4">Try again</a>
+          <button id="signin-error-close" type="button" aria-label="Dismiss" class="inline-flex h-11 w-11 items-center justify-center">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
     <main id="main" class="mx-auto max-w-2xl px-4 py-10 sm:px-6">
       <slot />
     </main>
@@ -73,6 +86,19 @@ const year = new Date().getFullYear();
         <a href="/reads.xml" class="text-zinc-500 dark:text-zinc-400">RSS</a>
       </div>
     </footer>
+    <dialog id="signin-dialog" aria-labelledby="signin-title" class="m-0 mt-auto w-full max-w-full rounded-t-3xl bg-white p-0 text-zinc-900 backdrop:bg-black/50 sm:m-auto sm:max-w-sm sm:rounded-3xl dark:bg-zinc-900 dark:text-zinc-100">
+      <div class="flex flex-col px-5 pb-7 pt-4 sm:px-6">
+        <div class="mx-auto mb-4 h-1 w-10 rounded-full bg-zinc-300 sm:hidden dark:bg-zinc-700"></div>
+        <h2 id="signin-title" class="text-2xl font-semibold tracking-tight">Sign in</h2>
+        <p class="mt-2 text-base leading-relaxed text-zinc-700 dark:text-zinc-300">Follow your own RSS feeds, and keep what you've read and saved in sync across your devices.</p>
+        <a id="signin-google" href="/auth/login" class="mt-6 inline-flex h-[54px] items-center justify-center gap-3 rounded-2xl border border-zinc-300 bg-white text-base font-semibold text-zinc-900 no-underline hover:bg-zinc-50 dark:border-zinc-600">
+          <svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2045c0-.638-.0573-1.2518-.1636-1.8409H9v3.4814h4.8436c-.2086 1.125-.8427 2.0782-1.7959 2.7164v2.2581h2.9087c1.7018-1.5668 2.6836-3.874 2.6836-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.4673-.806 5.9564-2.1805l-2.9087-2.2581c-.8059.54-1.8368.859-3.0477.859-2.344 0-4.3282-1.5831-5.036-3.7104H.9574v2.3318C2.4382 15.9832 5.4818 18 9 18z"/><path fill="#FBBC05" d="M3.964 10.71c-.18-.54-.2822-1.1168-.2822-1.71s.1023-1.17.2823-1.71V4.9582H.9573A8.9965 8.9965 0 0 0 0 9c0 1.4523.3477 2.8268.9573 4.0418L3.964 10.71z"/><path fill="#EA4335" d="M9 3.5795c1.3214 0 2.5077.4541 3.4405 1.346l2.5813-2.5814C13.4632.8918 11.426 0 9 0 5.4818 0 2.4382 2.0168.9573 4.9582L3.964 7.29C4.6718 5.1627 6.6559 3.5795 9 3.5795z"/></svg>
+          Continue with Google
+        </a>
+        <p class="mt-3 text-center text-[13px] text-zinc-600 dark:text-zinc-400">We only see your name and profile picture.</p>
+        <button id="signin-close" type="button" class="mt-2 min-h-12 text-[15px] font-semibold text-zinc-700 dark:text-zinc-300">Not now</button>
+      </div>
+    </dialog>
     <script>
       const root = document.documentElement;
       const btn = document.getElementById('theme-toggle')!;
@@ -89,6 +115,22 @@ const year = new Date().getFullYear();
       import { clearLocalState } from '../lib/read-state.ts';
 
       const signin = document.getElementById('signin')!;
+      const signinDialog = document.getElementById('signin-dialog') as HTMLDialogElement;
+      signin.addEventListener('click', () => signinDialog.showModal());
+      document.getElementById('signin-close')!.addEventListener('click', () => signinDialog.close());
+      signinDialog.addEventListener('click', (e) => {
+        if (e.target === signinDialog) signinDialog.close();
+      });
+      // The Worker sends a failed sign-in back here as /?signin=failed.
+      const errorBanner = document.getElementById('signin-error')!;
+      const params = new URLSearchParams(location.search);
+      if (params.get('signin') === 'failed') {
+        errorBanner.hidden = false;
+        params.delete('signin');
+        const qs = params.toString();
+        history.replaceState(null, '', qs ? `?${qs}` : location.pathname);
+      }
+      document.getElementById('signin-error-close')!.addEventListener('click', () => (errorBanner.hidden = true));
       const account = document.getElementById('account')!;
       const accountBtn = document.getElementById('account-btn')!;
       const menu = document.getElementById('account-menu')!;

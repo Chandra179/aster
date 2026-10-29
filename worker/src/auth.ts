@@ -115,11 +115,8 @@ export async function handleCallback(
 ): Promise<Response> {
   if (!authEnabled(env)) return json({ error: 'Sign-in is not configured' }, 503);
   const url = new URL(request.url);
-  const fail = (message: string, status = 400) =>
-    new Response(`Sign-in failed: ${message}`, {
-      status,
-      headers: { 'content-type': 'text/plain; charset=utf-8', 'set-cookie': clearCookie(OAUTH_COOKIE, request, '/auth') },
-    });
+  // Any failure sends the browser back to the site, which shows a "couldn't sign in" banner.
+  const fail = (_message: string) => redirect('/?signin=failed', [clearCookie(OAUTH_COOKIE, request, '/auth')]);
 
   if (url.searchParams.get('error')) return fail('access was denied');
   const [state, verifier, nonce] = (parseCookies(request.headers.get('cookie'))[OAUTH_COOKIE] ?? '').split('.');
@@ -147,7 +144,7 @@ export async function handleCallback(
     if (!body.id_token) throw new AuthError('No id_token');
     claims = verifyIdTokenClaims(decodeJwtPayload(body.id_token), { clientId: env.GOOGLE_CLIENT_ID!, nonce, now });
   } catch (err) {
-    return fail(err instanceof AuthError ? err.message : 'could not reach Google', err instanceof AuthError ? 400 : 502);
+    return fail(err instanceof AuthError ? err.message : 'could not reach Google');
   }
 
   const db = env.DB!;
@@ -159,7 +156,7 @@ export async function handleCallback(
     )
     .bind(crypto.randomUUID(), claims.sub, claims.name, claims.picture, now)
     .first<{ id: string }>();
-  if (!user) return fail('could not save the account', 500);
+  if (!user) return fail('could not save the account');
 
   const token = randomToken();
   await db.batch([
