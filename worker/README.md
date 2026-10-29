@@ -1,7 +1,7 @@
 # Reads Worker
 
 Serves `/reads.xml` and `/reads.json`, and runs a Cron Trigger every 5 minutes that
-refreshes the one most overdue feed per run, and keeps an archive of posts (100 per source, 1000 overall, newest first). A feed is cached in KV for 12 hours; one that failed is
+refreshes the one most overdue feed per run, and keeps an archive of posts (100 per source, 1000 overall, newest first). A feed is cached in KV for 6 hours; one that failed is
 retried after 15 minutes. Transient errors (network, timeout, 408, 429, 5xx) are retried inside the run
 5 times with exponential backoff (5, 10, 20, 40, 80 s). Everything else is served from `dist/` as static assets.
 

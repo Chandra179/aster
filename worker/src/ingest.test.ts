@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runIngest, renderRss, MAX_TOTAL_ITEMS, RSS_ITEMS, CACHE_VERSION, KEY, type Env, type StoredState } from './ingest.ts';
+import { runIngest, renderRss, MAX_TOTAL_ITEMS, RSS_ITEMS, CACHE_VERSION, CACHE_TTL_MS, KEY, type Env, type StoredState } from './ingest.ts';
 import { FeedError, type FeedItem, type Source } from '../../src/lib/feeds.ts';
 
 const sources: Source[] = [
@@ -69,7 +69,7 @@ test('runs work through every source once, then stop while the cache is fresh', 
   assert.equal(writes(), 3, 'no KV write once every source is cached');
 });
 
-test('a source is fetched again once its 12 hour cache expires, oldest first', async () => {
+test('a source is fetched again once its 6 hour cache expires, oldest first', async () => {
   const { kv } = fakeKv();
   const calls: string[] = [];
   const fetcher = async (s: Source) => {
@@ -77,10 +77,10 @@ test('a source is fetched again once its 12 hour cache expires, oldest first', a
     return [];
   };
   for (let run = 0; run < 3; run++) await runIngest(envWith(kv), sources, fetcher, after(run * MIN));
-  await runIngest(envWith(kv), sources, fetcher, after(12 * HOUR - MIN));
-  assert.equal(calls.length, 3, 'still cached just before 12 hours');
-  await runIngest(envWith(kv), sources, fetcher, after(12 * HOUR));
-  await runIngest(envWith(kv), sources, fetcher, after(12 * HOUR + 5 * MIN));
+  await runIngest(envWith(kv), sources, fetcher, after(CACHE_TTL_MS - MIN));
+  assert.equal(calls.length, 3, 'still cached just before the cache time');
+  await runIngest(envWith(kv), sources, fetcher, after(CACHE_TTL_MS));
+  await runIngest(envWith(kv), sources, fetcher, after(CACHE_TTL_MS + 5 * MIN));
   assert.deepEqual(calls, ['A', 'B', 'C', 'A', 'B']);
 });
 
@@ -111,8 +111,8 @@ test('a failing source keeps its old items and is retried after 15 minutes, not 
     calls.push(s.name);
     throw new Error('HTTP 503');
   };
-  // A expires first, at 12 hours, and fails.
-  const state = await runIngest(envWith(kv), sources, failing, after(12 * HOUR));
+  // A expires first, at the cache time, and fails.
+  const state = await runIngest(envWith(kv), sources, failing, after(CACHE_TTL_MS));
   const a = state.reads.sources.find((s) => s.source === 'A');
   assert.equal(a?.ok, false);
   assert.equal(a?.error, 'HTTP 503');
@@ -120,15 +120,15 @@ test('a failing source keeps its old items and is retried after 15 minutes, not 
   assert.ok(state.reads.items.some((i) => i.title === 'old'));
 
   // B expires one minute later, so it is next. Then nothing is due until A's 15 minute retry.
-  await runIngest(envWith(kv), sources, failing, after(12 * HOUR + 2 * MIN));
-  await runIngest(envWith(kv), sources, failing, after(12 * HOUR + 3 * MIN));
-  await runIngest(envWith(kv), sources, failing, after(12 * HOUR + 5 * MIN));
+  await runIngest(envWith(kv), sources, failing, after(CACHE_TTL_MS + 2 * MIN));
+  await runIngest(envWith(kv), sources, failing, after(CACHE_TTL_MS + 3 * MIN));
+  await runIngest(envWith(kv), sources, failing, after(CACHE_TTL_MS + 5 * MIN));
   assert.deepEqual(calls, ['A', 'B', 'C'], 'A is not retried inside 15 minutes');
-  await runIngest(envWith(kv), sources, failing, after(12 * HOUR + 16 * MIN));
+  await runIngest(envWith(kv), sources, failing, after(CACHE_TTL_MS + 16 * MIN));
   assert.equal(calls[3], 'A');
 });
 
-test('a permanent failure (404) is not retried after 15 minutes, only after 12 hours', async () => {
+test('a permanent failure (404) is not retried after 15 minutes, only after the cache time', async () => {
   const { kv } = fakeKv();
   const calls: string[] = [];
   const gone = async (s: Source) => {
@@ -138,7 +138,7 @@ test('a permanent failure (404) is not retried after 15 minutes, only after 12 h
   await runIngest(envWith(kv), [sources[0]], gone, T0);
   await runIngest(envWith(kv), [sources[0]], gone, after(20 * MIN));
   assert.equal(calls.length, 1);
-  await runIngest(envWith(kv), [sources[0]], gone, after(12 * HOUR));
+  await runIngest(envWith(kv), [sources[0]], gone, after(CACHE_TTL_MS));
   assert.equal(calls.length, 2);
 });
 
@@ -193,7 +193,7 @@ test('posts a feed no longer lists stay in the archive, and a repeated post is n
   const { kv } = fakeKv();
   const one = [sources[0]];
   await runIngest(envWith(kv), one, async (s) => [item(s.name, 'p1', '2026-10-01T00:00:00Z'), item(s.name, 'p2', '2026-10-02T00:00:00Z')], T0);
-  const state = await runIngest(envWith(kv), one, async (s) => [item(s.name, 'p2', '2026-10-02T00:00:00Z'), item(s.name, 'p3', '2026-10-03T00:00:00Z')], after(12 * HOUR));
+  const state = await runIngest(envWith(kv), one, async (s) => [item(s.name, 'p2', '2026-10-02T00:00:00Z'), item(s.name, 'p3', '2026-10-03T00:00:00Z')], after(CACHE_TTL_MS));
   assert.deepEqual(state.reads.items.map((i) => i.title), ['p3', 'p2', 'p1']);
 });
 
