@@ -285,7 +285,7 @@ const tabBtn =
     new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
   // The SVG is a mask: brand-colored when a color is set, otherwise the text color (readable in both themes).
-  function logoEl(source: string, size = 'h-5 w-5') {
+  function logoEl(source: string, size = 'h-4 w-4') {
     const { logo: url, color } = meta.get(source) ?? {};
     if (!url) {
       return el('span', `inline-flex ${size} shrink-0 items-center justify-center rounded-full bg-zinc-200 text-[10px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300`, source[0].toUpperCase());
@@ -332,14 +332,14 @@ const tabBtn =
     title.classList.toggle('dark:text-zinc-400', done);
     li.querySelector('[data-summary]')?.classList.toggle('opacity-90', done);
     const toggle = li.querySelector('[data-toggle]') as HTMLButtonElement;
-    toggle.innerHTML = iconSvg(done ? 'circleCheckFilled' : 'circleCheck', 24);
+    toggle.innerHTML = iconSvg(done ? 'circleCheckFilled' : 'circleCheck', 20);
     toggle.setAttribute('aria-label', done ? 'Mark as unread' : 'Mark as read');
     toggle.title = done ? 'Mark as unread' : 'Mark as read';
     toggle.setAttribute('aria-pressed', String(done));
     setTint(toggle, done);
     const isSaved = link in saved;
     const save = li.querySelector('[data-save]') as HTMLButtonElement;
-    save.innerHTML = iconSvg(isSaved ? 'bookmarkFilled' : 'bookmark', 24);
+    save.innerHTML = iconSvg(isSaved ? 'bookmarkFilled' : 'bookmark', 20);
     save.setAttribute('aria-label', isSaved ? 'Remove from saved' : 'Save for later');
     save.title = isSaved ? 'Remove from saved' : 'Save for later';
     save.setAttribute('aria-pressed', String(isSaved));
@@ -385,9 +385,9 @@ const tabBtn =
     const when = view === 'saved' && saved[item.link] ? `Saved ${dateLabel(new Date(saved[item.link].at).toISOString())}` : dateLabel(item.date);
     const name = el('span', 'font-semibold text-zinc-900 dark:text-zinc-100', item.source);
     meta1.append(logoEl(item.source), name, el('span', '', when));
-    const buttons = el('div', '-my-1 -mr-2.5 flex shrink-0');
+    const buttons = el('div', '-my-1 -mr-2 flex shrink-0');
     for (const attr of ['save', 'toggle']) {
-      const b = el('button', 'inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800');
+      const b = el('button', 'inline-flex h-10 w-10 items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800');
       b.setAttribute('type', 'button');
       b.setAttribute(`data-${attr}`, '');
       buttons.append(b);
