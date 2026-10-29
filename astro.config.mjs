@@ -8,10 +8,12 @@ export default defineConfig({
   // frame-ancestors cannot be set from a meta tag, so public/_headers carries it.
   security: {
     csp: {
+      // Cloudflare Web Analytics: its script, and the address it reports to.
+      scriptDirective: { resources: ["'self'", 'https://static.cloudflareinsights.com'] },
       directives: [
         "default-src 'self'",
         "img-src 'self' https://*.googleusercontent.com data:",
-        "connect-src 'self'",
+        "connect-src 'self' https://cloudflareinsights.com",
         "object-src 'none'",
         "base-uri 'none'",
         "form-action 'self'",
