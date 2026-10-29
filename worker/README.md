@@ -20,7 +20,7 @@ retried after 15 minutes. Transient errors (network, timeout, 408, 429, 5xx) are
    - Deploy command: `npx wrangler deploy -c worker/wrangler.jsonc`. Leave the root directory as the repo root.
    - The Worker name in the dashboard must match `"name": "engineering-blog"` in `wrangler.jsonc`.
    - Under Builds, Variables and secrets, add the build variable `NODE_VERSION` = `22` (the SQL tests need `node:sqlite`). No extra API token is needed: Workers Builds creates its own.
-   - Every push to `main` then builds and deploys. To deploy by hand instead, run `make deploy`.
+   - Every push to `main` then builds and deploys (check Deployments, Builds if one does not start). To deploy by hand instead, run `make deploy`.
 
    Settings stay in `wrangler.jsonc`: a deploy overwrites the Worker's bindings and variables with the file, so the KV id and `SITE_URL` live in the repo (neither is a secret). Real secrets go in with `npx wrangler secret put NAME`, never in `vars`.
 4. Check the first scheduled run in the Cloudflare dashboard (Workers, then this Worker, then Logs),
