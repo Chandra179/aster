@@ -48,11 +48,25 @@ const tabBtn =
     </div>
   </div>
 
+  <div role="search" class="relative mt-1">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" class="pointer-events-none absolute left-3.5 top-3.5 text-zinc-500 dark:text-zinc-400"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="search" type="search" aria-label="Search posts" placeholder="Search posts" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" class="h-12 w-full rounded-xl border border-zinc-300 bg-white pl-11 pr-11 text-base text-zinc-900 placeholder:text-zinc-500 [&::-webkit-search-cancel-button]:hidden dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-400" />
+    <button id="search-clear" type="button" hidden aria-label="Clear search" class="absolute right-0.5 top-0.5 inline-flex h-11 w-11 items-center justify-center rounded-lg text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <p id="search-info" role="status" class="mt-3 text-sm text-zinc-600 empty:hidden dark:text-zinc-400"></p>
+
   <div id="category-bar" class="mt-3">
     <div id="category-chips" class="chips-fade -mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" role="group" aria-label="Filter by category"></div>
   </div>
 
   <p id="reads-status" class="mt-4 whitespace-pre-line rounded-xl bg-zinc-50 px-4 py-10 text-center text-zinc-600 empty:hidden dark:bg-zinc-900 dark:text-zinc-400" role="status">Loading posts…</p>
+  <div id="search-empty" hidden class="mt-4 rounded-xl bg-zinc-50 px-4 py-10 text-center dark:bg-zinc-900">
+    <p id="search-empty-title" class="font-semibold text-zinc-900 [overflow-wrap:anywhere] dark:text-zinc-100"></p>
+    <p class="mt-2 text-[15px] text-zinc-600 dark:text-zinc-400">Check the spelling, try a shorter word, or change the tab or topic filters.</p>
+    <button id="search-empty-clear" type="button" class="mt-5 h-11 rounded-full bg-zinc-900 px-5 text-[15px] font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">Clear search</button>
+  </div>
   <ul id="reads-list" class="mt-4 empty:hidden divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
   <div id="more-posts" hidden class="mt-6">
     <button id="load-more" type="button" class="min-h-12 w-full rounded-xl border border-zinc-300 bg-white text-[15px] font-semibold text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"></button>
@@ -113,6 +127,7 @@ const tabBtn =
   import { getMe } from '../lib/account.ts';
   import { isHttpUrl } from '../lib/url.ts';
   import { fetchServerState, pushPending } from '../lib/sync.ts';
+  import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
 
   interface Item { source: string; title: string; link: string; date: string; summary: string; categories?: string[]; category?: string }
   interface SourceInfo { source: string; logo?: string; ok: boolean; error?: string; count: number; fetched?: number }
@@ -153,6 +168,11 @@ const tabBtn =
   const feedLabelInput = $<HTMLInputElement>('feed-label');
   const feedAddBtn = $<HTMLButtonElement>('feed-add');
   const feedMsg = $('feed-msg');
+  const searchInput = $<HTMLInputElement>('search');
+  const searchClear = $('search-clear');
+  const searchInfo = $('search-info');
+  const searchEmpty = $('search-empty');
+  const searchEmptyTitle = $('search-empty-title');
 
   // localStorage can be missing or blocked (private windows); the page then just forgets on close.
   const store = (() => {
@@ -269,6 +289,11 @@ const tabBtn =
   let selected = new Set<string>();
   let visible = PAGE_SIZE;
   let sortDir: 'asc' | 'desc' = 'desc';
+  // The search words, trimmed. While there are any, the list is ordered best match first instead of by date.
+  let query = '';
+  // Built on the first search after the posts change, so a visitor who never searches never pays for it.
+  let fullIndex: SearchIndex | null = null;
+  let closeMatches = false;
   const meta = new Map<string, { logo?: string; color?: string; category?: string }>(
     Object.entries(JSON.parse($('source-meta').textContent ?? '{}')),
   );
@@ -280,6 +305,19 @@ const tabBtn =
     if (text) node.textContent = text;
     return node;
   };
+
+  // Puts text into a node, with the letters that matched the search in <mark>. Text nodes only, never HTML.
+  function setMarked(node: HTMLElement, text: string) {
+    if (!searching()) {
+      node.textContent = text;
+      return;
+    }
+    node.replaceChildren(
+      ...highlight(text, query).map((s) =>
+        s.hit ? el('mark', 'rounded-sm bg-amber-200 text-inherit dark:bg-amber-400/30', s.text) : document.createTextNode(s.text),
+      ),
+    );
+  }
 
   const dateLabel = (iso: string) =>
     new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -355,13 +393,26 @@ const tabBtn =
 
   // What the current tab lists, before the read/unread split: the feed under its filters, or saved posts.
   function baseItems(): Item[] {
-    if (view === 'saved') {
-      return Object.entries(saved).filter(([link]) => isHttpUrl(link)).map(([link, s]) => {
-        const live = byLink.get(link);
-        return live ?? { source: s.item.source, title: s.item.title, date: s.item.date, link, summary: '' };
-      });
-    }
-    return allItems.filter(matches);
+    const items =
+      view === 'saved'
+        ? Object.entries(saved).filter(([link]) => isHttpUrl(link)).map(([link, s]) => {
+            const live = byLink.get(link);
+            return live ?? { source: s.item.source, title: s.item.title, date: s.item.date, link, summary: '' };
+          })
+        : allItems.filter(matches);
+    return searching() ? ranked(items) : items;
+  }
+
+  const searching = () => queryTerms(query).length > 0;
+
+  // The posts that match the search, best match first. Ranking uses the index of every post, so how rare a word is
+  // does not depend on the tab or filters; saved posts are few and not all still in the feed, so they get their own.
+  function ranked(items: Item[]): Item[] {
+    const index = view === 'saved' ? buildIndex(items, itemCategories) : (fullIndex ??= buildIndex(allItems, itemCategories));
+    const { links, fuzzy } = searchLinks(index, query);
+    closeMatches = fuzzy;
+    const byId = new Map(items.map((i) => [i.link, i]));
+    return links.flatMap((link) => byId.get(link) ?? []);
   }
 
   // Unread count and the Mark all action, for the current tab and filters.
@@ -386,7 +437,8 @@ const tabBtn =
     const article = el('article', 'space-y-1');
     const meta1 = el('p', 'flex min-w-0 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400');
     const when = view === 'saved' && saved[item.link] ? `Saved ${dateLabel(new Date(saved[item.link].at).toISOString())}` : dateLabel(item.date);
-    const name = el('span', 'font-semibold text-zinc-900 dark:text-zinc-100', item.source);
+    const name = el('span', 'font-semibold text-zinc-900 dark:text-zinc-100');
+    setMarked(name, item.source);
     meta1.append(logoEl(item.source), name, el('span', '', when));
     const buttons = el('div', '-my-1 -mr-2 flex shrink-0');
     for (const attr of ['save', 'toggle']) {
@@ -400,14 +452,15 @@ const tabBtn =
     const heading = el('h3', 'text-lg leading-snug tracking-tight [overflow-wrap:anywhere]');
     const link = document.createElement('a');
     link.className = 'no-underline hover:underline';
-    link.textContent = item.title;
+    setMarked(link, item.title);
     if (isHttpUrl(item.link)) link.href = item.link;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     heading.append(link);
     article.append(metaRow, heading);
     if (item.summary && view !== 'saved') {
-      const p = el('p', 'line-clamp-2 text-[15px] text-zinc-600 dark:text-zinc-400', item.summary);
+      const p = el('p', 'line-clamp-2 text-[15px] text-zinc-600 dark:text-zinc-400');
+      setMarked(p, item.summary);
       p.dataset.summary = '';
       article.append(p);
     }
@@ -435,6 +488,7 @@ const tabBtn =
     for (const c of chosen) params.append('category', c);
     if (selected.size) params.set('source', [...selected].join(','));
     if (sortDir === 'asc') params.set('sort', 'asc');
+    if (query) params.set('q', query);
     const qs = params.toString();
     history.replaceState(null, '', qs ? `?${qs}` : location.pathname);
   }
@@ -448,9 +502,16 @@ const tabBtn =
     const filtered = view === 'read' ? base.filter((i) => isRead(read, i.link)) : view === 'unread' ? base.filter((i) => !isRead(read, i.link)) : [...base];
     const dir = sortDir === 'asc' ? 1 : -1;
     const key = (i: Item) => (view === 'saved' && saved[i.link] ? saved[i.link].at : Date.parse(i.date));
-    filtered.sort((a, b) => dir * (key(a) - key(b)));
+    const searchOn = searching();
+    if (!searchOn) filtered.sort((a, b) => dir * (key(a) - key(b)));
 
-    status.textContent = filtered.length
+    searchEmpty.hidden = !(searchOn && !filtered.length);
+    searchEmptyTitle.textContent = `No posts match “${query}”`;
+    const scope = [{ all: 'All', read: 'Read', unread: 'Unread', saved: 'Saved' }[view], ...(view === 'saved' ? [] : chosen)].join(' · ');
+    searchInfo.textContent = searchOn && filtered.length
+      ? `${closeMatches ? 'Close matches: ' : ''}${filtered.length} result${filtered.length === 1 ? '' : 's'} in ${scope} · best match first`
+      : '';
+    status.textContent = filtered.length || searchOn
       ? ''
       : view === 'saved' && !Object.keys(saved).length
         ? 'Nothing saved yet.\nTap the bookmark on a post to keep it here.'
@@ -558,6 +619,37 @@ const tabBtn =
   for (const [name, tab] of tabs) tab.addEventListener('click', () => { view = name; visible = PAGE_SIZE; render(); });
   sortEl.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; visible = PAGE_SIZE; setMenu(false); render(); });
   loadMoreBtn.addEventListener('click', () => { visible += PAGE_SIZE; render(); });
+
+  // Typing waits a moment so the list is not redrawn on every key.
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  function applyQuery() {
+    clearTimeout(searchTimer);
+    query = searchInput.value.trim();
+    visible = PAGE_SIZE;
+    render();
+  }
+  function clearSearch() {
+    searchInput.value = '';
+    searchClear.hidden = true;
+    applyQuery();
+    searchInput.focus();
+  }
+  searchInput.addEventListener('input', () => {
+    searchClear.hidden = !searchInput.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(applyQuery, 120);
+  });
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && searchInput.value) {
+      e.preventDefault();
+      clearSearch();
+    } else if (e.key === 'Enter') {
+      applyQuery();
+      searchInput.blur();
+    }
+  });
+  searchClear.addEventListener('click', clearSearch);
+  $('search-empty-clear').addEventListener('click', clearSearch);
 
   const setMenu = (open: boolean) => {
     moreMenu.hidden = !open;
@@ -668,6 +760,7 @@ const tabBtn =
     const mine = myItems.map((i) => ({ ...i, source: rename(i.source) }));
     const mineInfos = myInfos.map((s) => ({ ...s, source: rename(s.source) }));
     allItems = [...curatedItems, ...mine];
+    fullIndex = null;
     sourceInfos = [...curatedInfos, ...mineInfos];
     byLink.clear();
     for (const i of allItems) byLink.set(i.link, i);
@@ -700,6 +793,9 @@ const tabBtn =
       chosen = new Set(params.getAll('category').filter((c) => categories.includes(c)));
       selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n)));
       sortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
+      query = (params.get('q') ?? '').trim().slice(0, 100);
+      searchInput.value = query;
+      searchClear.hidden = !query;
       render();
     } catch {
       status.textContent = 'Posts could not be loaded. Try again later.';
