@@ -69,3 +69,10 @@ test('pushPending sends saves too, and clears only the confirmed ones', async ()
   assert.equal(await pushPending({}, asFetch(async () => new Response('', { status: 500 })), saves), false);
   assert.deepEqual(Object.keys(saves), ['s3']);
 });
+
+test('fetchMe passes along the read and saved posts the server sent with the user', async () => {
+  const me = await fetchMe(asFetch(async () => Response.json({ authEnabled: true, user: { id: 'u', name: 'A', picture: null }, state: { read: { 'https://a.example/1': 5 } } })));
+  assert.deepEqual(me.state, { read: { 'https://a.example/1': 5 }, saved: {} });
+  const out = await fetchMe(asFetch(async () => Response.json({ authEnabled: true, user: null, state: { read: { x: 1 } } })));
+  assert.equal(out.state, undefined, 'no state for a signed-out visitor');
+});

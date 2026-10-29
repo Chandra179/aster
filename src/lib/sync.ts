@@ -1,8 +1,15 @@
 import { clearConfirmed, clearConfirmedSaves, type PendingMap, type ReadMap, type SavedMap, type SavePendingMap } from './read-state.ts';
 
+export interface ServerState {
+  read: ReadMap;
+  saved: SavedMap;
+}
+
 export interface Me {
   authEnabled: boolean;
   user: { id: string; name: string | null; picture: string | null } | null;
+  // The signed-in visitor's read and saved posts, sent along so the page needs no second request for them.
+  state?: ServerState;
 }
 
 type Fetcher = typeof fetch;
@@ -14,15 +21,12 @@ export async function fetchMe(fetcher: Fetcher = fetch): Promise<Me> {
     const res = await fetcher('/api/me', { credentials: 'same-origin' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const me = (await res.json()) as Me;
-    return { authEnabled: Boolean(me.authEnabled), user: me.user ?? null };
+    const out: Me = { authEnabled: Boolean(me.authEnabled), user: me.user ?? null };
+    if (me.user && me.state) out.state = { read: me.state.read ?? {}, saved: me.state.saved ?? {} };
+    return out;
   } catch {
     return { authEnabled: false, user: null };
   }
-}
-
-export interface ServerState {
-  read: ReadMap;
-  saved: SavedMap;
 }
 
 export async function fetchServerState(fetcher: Fetcher = fetch): Promise<ServerState | null> {

@@ -3,6 +3,7 @@ import { fetchFeed, feedKey, FeedError, type FeedItem, type Source } from '../..
 import { DAILY_TOKEN_CAP, type AiClassifier } from './ai-classify.ts';
 
 export const KEY = 'aggregate';
+export const READS_KEY = 'reads-json';
 // One source per run keeps each scheduled invocation inside the free plan's 10 ms CPU limit.
 // A 125 KB feed parses in about 5 ms in Node, so two per run is too close to the limit.
 export const SOURCES_PER_RUN = 1;
@@ -224,5 +225,7 @@ export async function runIngest(
   };
 
   await env.FEEDS.put(KEY, JSON.stringify(next));
+  // The finished /reads.json body, so a visitor's request can send it as it is instead of loading and parsing all of `aggregate`.
+  await env.FEEDS.put(READS_KEY, JSON.stringify(next.reads));
   return next;
 }

@@ -1,4 +1,4 @@
-import { getSessionUser, type AuthEnv } from './auth.ts';
+import { authEnabled, getSessionUser, type AuthEnv } from './auth.ts';
 import { isHttpUrl } from '../../src/lib/url.ts';
 import { json, sameOrigin } from './http.ts';
 
@@ -76,18 +76,16 @@ function parseItem(raw: string | null): SavedItem | null {
   }
 }
 
-export async function handleGetState(request: Request, env: AuthEnv, now: number = Date.now()): Promise<Response> {
-  const user = await getSessionUser(request, env, now);
-  if (!user) return json({ error: 'Sign in first' }, 401);
+async function loadState(env: AuthEnv, userId: string, now: number) {
   const db = env.DB!;
   const [reads, saves] = await Promise.all([
     db
       .prepare('SELECT article_link, read_at FROM article_state WHERE user_id = ? AND read_at IS NOT NULL AND updated_at > ?')
-      .bind(user.id, now - KEEP_MS)
+      .bind(userId, now - KEEP_MS)
       .all<{ article_link: string; read_at: number }>(),
     db
       .prepare('SELECT article_link, archived_at, archived_item FROM article_state WHERE user_id = ? AND archived_at IS NOT NULL')
-      .bind(user.id)
+      .bind(userId)
       .all<{ article_link: string; archived_at: number; archived_item: string | null }>(),
   ]);
   const saved: Record<string, { at: number; item: SavedItem }> = {};
@@ -95,7 +93,26 @@ export async function handleGetState(request: Request, env: AuthEnv, now: number
     const item = parseItem(r.archived_item);
     if (item) saved[r.article_link] = { at: r.archived_at, item };
   }
-  return json({ read: Object.fromEntries(reads.results.map((r) => [r.article_link, r.read_at])), saved });
+  return { read: Object.fromEntries(reads.results.map((r) => [r.article_link, r.read_at])), saved };
+}
+
+export async function handleGetState(request: Request, env: AuthEnv, now: number = Date.now()): Promise<Response> {
+  const user = await getSessionUser(request, env, now);
+  if (!user) return json({ error: 'Sign in first' }, 401);
+  return json(await loadState(env, user.id, now));
+}
+
+// /api/me plus the visitor's read and saved posts, from one session lookup, so the page needs one round trip
+// to the database after sign-in instead of two in a row. Signed out, it answers like /api/me.
+export async function handleMeWithState(request: Request, env: AuthEnv, now: number = Date.now()): Promise<Response> {
+  if (!authEnabled(env)) return json({ authEnabled: false, user: null });
+  const user = await getSessionUser(request, env, now);
+  if (!user) return json({ authEnabled: true, user: null });
+  return json({
+    authEnabled: true,
+    user: { name: user.name, picture: user.picture, id: user.id },
+    state: await loadState(env, user.id, now),
+  });
 }
 
 export async function handlePostState(request: Request, env: AuthEnv, now: number = Date.now()): Promise<Response> {

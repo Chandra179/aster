@@ -1,7 +1,8 @@
 import sources from '../../src/data/sources.json';
 import { fetchWithRetry } from '../../src/lib/feeds.ts';
-import { handleCallback, handleLogin, handleLogout, handleMe } from './auth.ts';
-import { handleGetState, handlePostState } from './state.ts';
+import { handleCallback, handleLogin, handleLogout } from './auth.ts';
+import { handleGetState, handleMeWithState, handlePostState } from './state.ts';
+import { serveReadsJson } from './reads.ts';
 import { handleFeeds, refreshUserFeed, USER_FEEDS_CRON } from './userfeeds.ts';
 import { json } from './http.ts';
 import { aiOn, aiStatus, ensureTopics, makeClassifier } from './ai-classify.ts';
@@ -10,10 +11,20 @@ import { KEY, runIngest, type Env, type StoredState } from './ingest.ts';
 const CACHE = 'public, max-age=300';
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
 
-    if (pathname === '/reads.xml' || pathname === '/reads.json') {
+    if (pathname === '/reads.json') {
+      const res = await serveReadsJson(request, env, ctx);
+      if (res) return res;
+      // First request after a fresh deploy: ingest one source now instead of waiting for the cron.
+      if (!(await runIngest(env, sources).catch(() => null))) {
+        return new Response('Feed not ready yet. Try again in a few minutes.', { status: 503, headers: { 'retry-after': '300' } });
+      }
+      return (await serveReadsJson(request, env, ctx))!;
+    }
+
+    if (pathname === '/reads.xml') {
       let state = await env.FEEDS.get<StoredState>(KEY, 'json');
       if (!state) {
         // First request after a fresh deploy: ingest one source now instead of waiting for the cron.
@@ -25,15 +36,12 @@ export default {
           headers: { 'retry-after': '300' },
         });
       }
-      if (pathname === '/reads.xml') {
-        return new Response(state.rss, {
-          headers: { 'content-type': 'application/rss+xml; charset=utf-8', 'cache-control': CACHE },
-        });
-      }
-      return Response.json(state.reads, { headers: { 'cache-control': CACHE } });
+      return new Response(state.rss, {
+        headers: { 'content-type': 'application/rss+xml; charset=utf-8', 'cache-control': CACHE },
+      });
     }
 
-    if (pathname === '/api/me') return handleMe(request, env);
+    if (pathname === '/api/me') return handleMeWithState(request, env);
     if (pathname === '/auth/login') return handleLogin(request, env);
     if (pathname === '/auth/callback') return handleCallback(request, env);
     if (pathname === '/auth/logout') return handleLogout(request, env);

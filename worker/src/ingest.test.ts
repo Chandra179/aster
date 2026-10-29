@@ -41,7 +41,7 @@ const after = (ms: number) => new Date(T0.getTime() + ms);
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 
-test('each run fetches one source, with one KV write', async () => {
+test('each run fetches one source, with one write per KV key', async () => {
   const { kv, writes } = fakeKv();
   const called: string[] = [];
   const fetcher = async (s: Source) => {
@@ -52,7 +52,7 @@ test('each run fetches one source, with one KV write', async () => {
   const state = await runIngest(envWith(kv), sources, fetcher, T0);
 
   assert.deepEqual(called, ['A']);
-  assert.equal(writes(), 1, 'exactly one KV write per run');
+  assert.equal(writes(), 2, 'two KV writes per run: the state and the ready-made /reads.json');
   assert.equal(state.reads.items.length, 1);
 });
 
@@ -66,7 +66,7 @@ test('runs work through every source once, then stop while the cache is fresh', 
   for (let run = 0; run < 5; run++) await runIngest(envWith(kv), sources, fetcher, after(run * 5 * MIN));
 
   assert.deepEqual(calls, ['A', 'B', 'C']);
-  assert.equal(writes(), 3, 'no KV write once every source is cached');
+  assert.equal(writes(), 6, 'no KV write once every source is cached');
 });
 
 test('a source is fetched again once its 6 hour cache expires, oldest first', async () => {

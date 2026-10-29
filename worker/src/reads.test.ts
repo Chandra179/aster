@@ -1,0 +1,79 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { serveReadsJson, READS_MAX_AGE } from './reads.ts';
+import { KEY, READS_KEY } from './ingest.ts';
+
+const reads = { items: [{ source: 'A', title: 't', link: 'https://a.example/1', date: '2026-10-20T00:00:00.000Z', summary: 's' }], sources: [] };
+
+function fakeKv(initial: Record<string, string> = {}) {
+  const store = new Map(Object.entries(initial));
+  const calls = { get: 0, put: [] as string[] };
+  const kv = {
+    get: async (key: string, type?: string) => {
+      calls.get += 1;
+      const v = store.get(key);
+      if (v === undefined) return null;
+      if (type === 'json') return JSON.parse(v);
+      if (type === 'stream') return new Response(v).body;
+      return v;
+    },
+    put: async (key: string, value: string) => void (calls.put.push(key), store.set(key, value)),
+  };
+  return { kv: kv as unknown as KVNamespace, store, calls };
+}
+
+function fakeEdge() {
+  const map = new Map<string, Response>();
+  return {
+    map,
+    match: async (r: Request) => map.get(r.url)?.clone(),
+    put: async (r: Request, res: Response) => void map.set(r.url, res),
+  };
+}
+
+const waits: Promise<unknown>[] = [];
+const ctx = { waitUntil: (p: Promise<unknown>) => void waits.push(p) };
+const req = (method = 'GET') => new Request('https://site.example/reads.json', { method });
+
+test('the ready-made body is sent as it is, with the cache header, and kept at the edge', async () => {
+  const { kv, calls } = fakeKv({ [READS_KEY]: JSON.stringify(reads) });
+  const edge = fakeEdge();
+  const res = await serveReadsJson(req(), { FEEDS: kv }, ctx, edge);
+  await Promise.all(waits);
+  assert.deepEqual(await res!.json(), reads);
+  assert.equal(res!.headers.get('cache-control'), `public, max-age=${READS_MAX_AGE}`);
+  assert.deepEqual(calls.put, [], 'nothing is written when the ready-made body exists');
+  assert.equal(edge.map.size, 1);
+});
+
+test('an edge copy is answered without touching KV', async () => {
+  const { kv, calls } = fakeKv({ [READS_KEY]: JSON.stringify(reads) });
+  const edge = fakeEdge();
+  await serveReadsJson(req(), { FEEDS: kv }, ctx, edge);
+  await Promise.all(waits);
+  const before = calls.get;
+  const again = await serveReadsJson(req(), { FEEDS: kv }, ctx, edge);
+  assert.deepEqual(await again!.json(), reads);
+  assert.equal(calls.get, before);
+});
+
+test('without the ready-made body it is built from the stored state once, and saved for the next visitor', async () => {
+  const { kv, store } = fakeKv({ [KEY]: JSON.stringify({ sources: {}, rss: '', reads }) });
+  const res = await serveReadsJson(req(), { FEEDS: kv }, ctx, fakeEdge());
+  await Promise.all(waits);
+  assert.deepEqual(await res!.json(), reads);
+  assert.deepEqual(JSON.parse(store.get(READS_KEY)!), reads);
+});
+
+test('with no state at all it returns null so the caller can ingest first', async () => {
+  const { kv } = fakeKv();
+  assert.equal(await serveReadsJson(req(), { FEEDS: kv }, ctx, fakeEdge()), null);
+});
+
+test('only GET is cached at the edge', async () => {
+  const { kv } = fakeKv({ [READS_KEY]: JSON.stringify(reads) });
+  const edge = fakeEdge();
+  await serveReadsJson(req('HEAD'), { FEEDS: kv }, ctx, edge);
+  await Promise.all(waits);
+  assert.equal(edge.map.size, 0);
+});

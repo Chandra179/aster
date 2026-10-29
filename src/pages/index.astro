@@ -244,7 +244,8 @@ const tabBtn =
   // After the page is drawn: on the first sign-in in this browser, send what was read and saved while signed
   // out, then take the server's copy (with anything still unsent on top).
   async function startSync() {
-    const { authEnabled, user } = await getMe();
+    const me = await getMe();
+    const { authEnabled, user } = me;
     syncKnown = true;
     myFeedsHint.hidden = !authEnabled || !!user;
     if (!user) return;
@@ -259,8 +260,10 @@ const tabBtn =
       for (const [link, s] of Object.entries(saved)) recordSave(savePendingMap, link, true, s.item, s.at);
       setSyncedUser(store, user.id);
     }
+    // /api/me already carried the server's copy; it is only stale if this visit just sent changes of its own.
+    const sending = hasPending();
     await flush();
-    const server = await fetchServerState();
+    const server = !sending && me.state ? me.state : await fetchServerState();
     if (!server) return;
     read = server.read;
     saved = server.saved;
