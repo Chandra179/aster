@@ -11,7 +11,7 @@ const sourceMeta = Object.fromEntries(
 const iconBtn =
   'inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800';
 const unreadBtn =
-  'min-h-11 text-sm text-zinc-600 aria-pressed:font-semibold aria-pressed:text-zinc-900 dark:text-zinc-400 dark:aria-pressed:text-zinc-100';
+  'group inline-flex min-h-11 items-center gap-2.5 text-sm text-zinc-700 dark:text-zinc-300';
 const menuItem =
   'flex min-h-11 w-full items-center gap-2 rounded px-2 text-left text-zinc-900 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-100 dark:hover:bg-zinc-800';
 const tabBtn =
@@ -27,7 +27,12 @@ const tabBtn =
       </button>
     </div>
     <div class="flex items-center gap-4">
-      <button id="show-unread" type="button" aria-pressed="false" class={unreadBtn}>Unread <span id="unread-count" class="tabular-nums text-zinc-900 dark:text-zinc-100"></span></button>
+      <button id="show-unread" type="button" role="switch" aria-checked="false" class={unreadBtn}>
+        Unread<span class="hidden sm:inline">&nbsp;only</span>
+        <span aria-hidden="true" class="relative block h-[22px] w-9 rounded-full bg-zinc-300 transition-colors group-aria-checked:bg-zinc-900 dark:bg-zinc-600 dark:group-aria-checked:bg-zinc-100">
+          <span class="absolute left-0.5 top-0.5 h-[18px] w-[18px] rounded-full bg-white transition-transform group-aria-checked:translate-x-3.5 dark:group-aria-checked:bg-zinc-900"></span>
+        </span>
+      </button>
       <div class="relative -mr-2.5">
         <button id="more" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu" aria-label="More actions" class={iconBtn}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
@@ -49,8 +54,8 @@ const tabBtn =
     </div>
   </div>
 
-  <div id="category-bar" class="mt-1">
-    <div id="category-chips" class="flex min-w-0 gap-6 overflow-x-auto [scrollbar-width:none]" role="group" aria-label="Filter by category"></div>
+  <div id="category-bar" class="mt-3">
+    <div id="category-chips" class="-mr-4 flex min-w-0 gap-2 overflow-x-auto pr-8 [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] [scrollbar-width:none] sm:mr-0 sm:pr-0 sm:[mask-image:none]" role="group" aria-label="Filter by category"></div>
   </div>
 
   <p id="reads-status" class="mt-6 text-zinc-600 dark:text-zinc-400" role="status">Loading posts…</p>
@@ -127,7 +132,6 @@ const tabBtn =
   const tabSaved = $('tab-saved');
   const savedCountEl = $('saved-count');
   const showUnreadBtn = $('show-unread');
-  const unreadCountEl = $('unread-count');
   const sortEl = $('sort');
   const moreBtn = $('more');
   const moreMenu = $('more-menu');
@@ -360,8 +364,7 @@ const tabBtn =
   function updateCounts() {
     const inView = baseItems();
     const unread = inView.filter((i) => !isRead(read, i.link)).length;
-    unreadCountEl.textContent = String(unread);
-    showUnreadBtn.setAttribute('aria-pressed', String(hideRead));
+    showUnreadBtn.setAttribute('aria-checked', String(hideRead));
     savedCountEl.textContent = Object.keys(saved).length ? String(Object.keys(saved).length) : '';
     const markAll = unread > 0 || !inView.length;
     markAllBtn.innerHTML = `${iconSvg(markAll ? 'checkCheck' : 'undo')}${markAll ? 'Mark all as read' : 'Mark all as unread'}`;
@@ -469,7 +472,7 @@ const tabBtn =
   }
 
   const chipClass =
-    'min-h-11 shrink-0 whitespace-nowrap border-b-2 border-transparent text-[15px] text-zinc-600 aria-pressed:border-zinc-900 aria-pressed:font-semibold aria-pressed:text-zinc-900 dark:text-zinc-400 dark:aria-pressed:border-zinc-100 dark:aria-pressed:text-zinc-100';
+    'h-11 shrink-0 whitespace-nowrap rounded-full bg-zinc-100 px-[18px] text-[15px] font-medium text-zinc-700 hover:bg-zinc-200 aria-pressed:bg-zinc-900 aria-pressed:text-white aria-pressed:hover:bg-zinc-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:aria-pressed:bg-zinc-100 dark:aria-pressed:text-zinc-900 dark:aria-pressed:hover:bg-zinc-100';
 
   // "All" (empty value) clears the choice; any other category toggles, so several can be combined.
   function toggleCategory(value: string) {
@@ -480,8 +483,8 @@ const tabBtn =
     render();
   }
 
-  function categoryChip(label: string, value: string, extra = '') {
-    const btn = el('button', `${chipClass} ${extra}`, label);
+  function categoryChip(label: string, value: string) {
+    const btn = el('button', chipClass, label);
     btn.setAttribute('type', 'button');
     btn.dataset.category = value;
     btn.addEventListener('click', () => toggleCategory(value));
@@ -504,7 +507,7 @@ const tabBtn =
   // The filter sheet: categories, then the sources in the chosen category (untick one to leave it out).
   function buildSheet(count: number) {
     sheetCats.replaceChildren(...[''].concat(categories).map((c) => {
-      const btn = categoryChip(c || 'All', c, 'rounded-full border border-zinc-300 px-4 aria-pressed:bg-zinc-900 aria-pressed:text-white dark:border-zinc-700 dark:aria-pressed:bg-zinc-100 dark:aria-pressed:text-zinc-900');
+      const btn = categoryChip(c || 'All', c);
       return btn;
     }));
     syncChips(sheetCats);
