@@ -1,4 +1,5 @@
 import { XMLParser } from 'fast-xml-parser';
+import { categorize } from './categories.ts';
 import { isHttpUrl } from './url.ts';
 
 export interface Source {
@@ -20,6 +21,8 @@ export interface FeedItem {
   link: string;
   date: Date;
   summary: string;
+  // One of our fixed topics, worked out from the post's tags and title (see categories.ts); the blog's label otherwise.
+  category?: string;
 }
 
 const MAX_PER_SOURCE = 100;
@@ -50,6 +53,11 @@ function summarize(html: string): string {
   return plain.length > SUMMARY_MAX ? `${plain.slice(0, SUMMARY_MAX - 1).trimEnd()}…` : plain;
 }
 
+// A post's own tags: RSS <category>text</category> or Atom <category term="text"/>, one or many.
+function tags(raw: unknown): string[] {
+  return toArray(raw as Node | Node[]).map((c) => (typeof c === 'object' && c ? text(c['@_term'] ?? c['#text']) : text(c))).filter(Boolean);
+}
+
 // Atom links are elements with an href attribute; prefer rel="alternate".
 function atomLink(links: unknown): string {
   const list = toArray(links as Node | Node[]);
@@ -64,6 +72,7 @@ function rawEntries(doc: Node): Node[] {
       link: text(i.link),
       date: text(i.pubDate ?? i['dc:date']),
       summary: text(i.description ?? i['content:encoded']),
+      tags: tags(i.category),
     }));
   }
   if (doc.feed) {
@@ -72,29 +81,34 @@ function rawEntries(doc: Node): Node[] {
       link: atomLink(e.link),
       date: text(e.published ?? e.updated),
       summary: text(e.summary ?? e.content),
+      tags: tags(e.category),
     }));
   }
   throw new Error('Unrecognized feed format (expected RSS 2.0 or Atom)');
 }
 
 // Parses one feed document into the newest items for a source.
-export function parseFeed(xml: string, source: string): FeedItem[] {
-  return parseFeedWithTitle(xml, source).items;
+export function parseFeed(xml: string, source: string, fallbackCategory?: string): FeedItem[] {
+  return parseFeedWithTitle(xml, source, fallbackCategory).items;
 }
 
 // Like parseFeed, but also returns the feed's own title (empty when it has none).
-export function parseFeedWithTitle(xml: string, source: string): { title: string; items: FeedItem[] } {
+export function parseFeedWithTitle(xml: string, source: string, fallbackCategory?: string): { title: string; items: FeedItem[] } {
   const doc = parser.parse(xml);
   const title = text(doc.rss?.channel?.title ?? doc.feed?.title);
   const items = rawEntries(doc)
     .filter((e) => e.title && isHttpUrl(e.link) && !Number.isNaN(Date.parse(e.date)))
-    .map((e) => ({
-      source,
-      title: e.title,
-      link: e.link,
-      date: new Date(e.date),
-      summary: summarize(e.summary),
-    }))
+    .map((e) => {
+      const category = categorize(e.tags, e.title, fallbackCategory);
+      return {
+        source,
+        title: e.title,
+        link: e.link,
+        date: new Date(e.date),
+        summary: summarize(e.summary),
+        ...(category && { category }),
+      };
+    })
     .sort((a, b) => b.date.valueOf() - a.date.valueOf())
     .slice(0, MAX_PER_SOURCE);
   return { title, items };
@@ -118,7 +132,7 @@ export const feedKey = (source: Source) => [source.feedUrl, ...(source.extraFeed
 export async function fetchFeed(source: Source): Promise<FeedItem[]> {
   if (!source.feedUrl) throw new FeedError('No feed URL configured', false);
   const urls = [source.feedUrl, ...(source.extraFeedUrls ?? [])];
-  const results = await Promise.allSettled(urls.map((url) => fetchOne(url, source.name)));
+  const results = await Promise.allSettled(urls.map((url) => fetchOne(url, source.name, source.category)));
   const fulfilled = results.filter((r): r is PromiseFulfilledResult<FeedItem[]> => r.status === 'fulfilled');
   if (!fulfilled.length) throw (results[0] as PromiseRejectedResult).reason;
   const byLink = new Map<string, FeedItem>();
@@ -126,7 +140,7 @@ export async function fetchFeed(source: Source): Promise<FeedItem[]> {
   return [...byLink.values()].sort((a, b) => b.date.valueOf() - a.date.valueOf()).slice(0, MAX_PER_SOURCE);
 }
 
-async function fetchOne(url: string, sourceName: string): Promise<FeedItem[]> {
+async function fetchOne(url: string, sourceName: string, category?: string): Promise<FeedItem[]> {
   let res: Response;
   try {
     res = await fetch(url, {
@@ -142,7 +156,7 @@ async function fetchOne(url: string, sourceName: string): Promise<FeedItem[]> {
   if (!res.ok) {
     throw new FeedError(`HTTP ${res.status}`, res.status === 408 || res.status === 429 || res.status >= 500);
   }
-  return parseFeed(await res.text(), sourceName);
+  return parseFeed(await res.text(), sourceName, category);
 }
 
 export interface RetryOptions {

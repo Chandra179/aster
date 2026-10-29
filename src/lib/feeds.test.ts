@@ -170,3 +170,26 @@ test('drops entries whose link is not http(s)', () => {
   </channel></rss>`;
   assert.deepEqual(parseFeed(xml, 'S').map((i) => i.title), ['Good']);
 });
+
+test('a post gets a fixed topic from its tags, then its title, then the blog label', () => {
+  const item = (title: string, extra = '') =>
+    `<item><title>${title}</title><link>https://e.com/${encodeURIComponent(title)}</link><pubDate>Tue, 01 Jan 2030 00:00:00 GMT</pubDate>${extra}</item>`;
+  const xml = `<rss><channel>${[
+    item('Our fleet moves', '<category>Kubernetes</category><category>DevOps</category>'),
+    item('How we sped up Postgres queries'),
+    item('Our engineering culture', '<category>engineering</category>'),
+    item('Tagged unknown', '<category>Misc</category>'),
+  ].join('')}</channel></rss>`;
+  const byTitle = Object.fromEntries(parseFeed(xml, 'S', 'Web and Mobile').map((i) => [i.title, i.category]));
+  assert.equal(byTitle['Our fleet moves'], 'Infrastructure');
+  assert.equal(byTitle['How we sped up Postgres queries'], 'Data');
+  assert.equal(byTitle['Our engineering culture'], 'Web and Mobile');
+  assert.equal(byTitle['Tagged unknown'], 'Web and Mobile');
+  const noLabel = parseFeed(xml, 'S').find((i) => i.title === 'Tagged unknown');
+  assert.equal(noLabel && 'category' in noLabel, false);
+});
+
+test('Atom term attributes count as tags, and the tag text is normalized', () => {
+  const xml = `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Post</title><link href="https://e.com/a"/><updated>2030-01-01T00:00:00Z</updated><category term="Machine-Learning"/></entry></feed>`;
+  assert.equal(parseFeed(xml, 'A', 'Data')[0].category, 'AI and ML');
+});
