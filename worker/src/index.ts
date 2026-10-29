@@ -14,14 +14,15 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
 
-    if (pathname === '/reads.json') {
-      const res = await serveReadsJson(request, env, ctx);
+    if (pathname === '/reads.json' || pathname === '/reads-head.json') {
+      const kind = pathname === '/reads.json' ? 'full' : 'head';
+      const res = await serveReadsJson(request, env, ctx, undefined, kind);
       if (res) return res;
       // First request after a fresh deploy: ingest one source now instead of waiting for the cron.
       if (!(await runIngest(env, sources).catch(() => null))) {
         return new Response('Feed not ready yet. Try again in a few minutes.', { status: 503, headers: { 'retry-after': '300' } });
       }
-      return (await serveReadsJson(request, env, ctx))!;
+      return (await serveReadsJson(request, env, ctx, undefined, kind))!;
     }
 
     if (pathname === '/reads.xml') {

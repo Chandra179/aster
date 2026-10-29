@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { serveReadsJson, READS_MAX_AGE } from './reads.ts';
-import { KEY, READS_KEY } from './ingest.ts';
+import { serveReadsJson, READS_MAX_AGE, READS_STALE } from './reads.ts';
+import { HEAD_ITEMS, HEAD_KEY, KEY, READS_KEY } from './ingest.ts';
 
 const reads = { items: [{ source: 'A', title: 't', link: 'https://a.example/1', date: '2026-10-20T00:00:00.000Z', summary: 's' }], sources: [] };
 
@@ -41,7 +41,7 @@ test('the ready-made body is sent as it is, with the cache header, and kept at t
   const res = await serveReadsJson(req(), { FEEDS: kv }, ctx, edge);
   await Promise.all(waits);
   assert.deepEqual(await res!.json(), reads);
-  assert.equal(res!.headers.get('cache-control'), `public, max-age=${READS_MAX_AGE}`);
+  assert.equal(res!.headers.get('cache-control'), `public, max-age=${READS_MAX_AGE}, stale-while-revalidate=${READS_STALE}`);
   assert.deepEqual(calls.put, [], 'nothing is written when the ready-made body exists');
   assert.equal(edge.map.size, 1);
 });
@@ -68,6 +68,22 @@ test('without the ready-made body it is built from the stored state once, and sa
 test('with no state at all it returns null so the caller can ingest first', async () => {
   const { kv } = fakeKv();
   assert.equal(await serveReadsJson(req(), { FEEDS: kv }, ctx, fakeEdge()), null);
+});
+
+test('the head is only the newest posts, with every source, and is built and saved the same way', async () => {
+  const many = {
+    items: Array.from({ length: HEAD_ITEMS + 20 }, (_, n) => ({ ...reads.items[0], link: `https://a.example/${n}` })),
+    sources: [{ source: 'A', ok: true, checkedAt: null, count: 1 }],
+  };
+  const { kv, store } = fakeKv({ [KEY]: JSON.stringify({ sources: {}, rss: '', reads: many }) });
+  const res = await serveReadsJson(req(), { FEEDS: kv }, ctx, fakeEdge(), 'head');
+  await Promise.all(waits);
+  const head = await res!.json();
+  assert.equal(head.items.length, HEAD_ITEMS);
+  assert.deepEqual(head.items[0], many.items[0]);
+  assert.deepEqual(head.sources, many.sources);
+  assert.equal(JSON.parse(store.get(HEAD_KEY)!).items.length, HEAD_ITEMS);
+  assert.equal(store.has(READS_KEY), false, 'the full body is not written when only the head was asked for');
 });
 
 test('only GET is cached at the edge', async () => {

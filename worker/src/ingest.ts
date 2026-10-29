@@ -4,6 +4,9 @@ import { DAILY_TOKEN_CAP, type AiClassifier } from './ai-classify.ts';
 
 export const KEY = 'aggregate';
 export const READS_KEY = 'reads-json';
+// The newest posts and the whole sources list, small enough to arrive fast so the page can draw before the full list does.
+export const HEAD_KEY = 'reads-head';
+export const HEAD_ITEMS = 100;
 // Written before a source is read. A run that runs out of CPU time dies without recording anything, so the next
 // run finds this note, sees the source was never recorded, and puts it to the back of the line instead of
 // picking the same source again forever.
@@ -77,6 +80,8 @@ export interface StoredState {
 }
 
 type SourceFetcher = (source: Source) => Promise<FeedItem[]>;
+
+export const headOf = (reads: StoredState['reads']): StoredState['reads'] => ({ ...reads, items: reads.items.slice(0, HEAD_ITEMS) });
 
 // Posts a feed no longer lists stay in the archive. A post seen again takes the fresh copy.
 function mergeItems(old: StoredItem[], fresh: StoredItem[]): StoredItem[] {
@@ -245,5 +250,6 @@ export async function runIngest(
   await env.FEEDS.put(KEY, JSON.stringify(next));
   // The finished /reads.json body, so a visitor's request can send it as it is instead of loading and parsing all of `aggregate`.
   await env.FEEDS.put(READS_KEY, JSON.stringify(next.reads));
+  await env.FEEDS.put(HEAD_KEY, JSON.stringify(headOf(next.reads)));
   return next;
 }

@@ -297,6 +297,8 @@ const tabBtn =
   // Built on the first search after the posts change, so a visitor who never searches never pays for it.
   let fullIndex: SearchIndex | null = null;
   let closeMatches = false;
+  // False while only the newest posts are on the page, so "Mark all" does not act on a partial list.
+  let fullLoaded = false;
   const meta = new Map<string, { logo?: string; color?: string; category?: string }>(
     Object.entries(JSON.parse($('source-meta').textContent ?? '{}')),
   );
@@ -425,7 +427,7 @@ const tabBtn =
     savedCountEl.textContent = Object.keys(saved).length ? String(Object.keys(saved).length) : '';
     const markAll = unread > 0 || !inView.length;
     markAllBtn.innerHTML = `${iconSvg(markAll ? 'checkCheck' : 'undo')}${markAll ? 'Mark all as read' : 'Mark all as unread'}`;
-    markAllBtn.disabled = !inView.length;
+    markAllBtn.disabled = !inView.length || !fullLoaded;
     const newest = sortDir === 'desc';
     const label = view === 'saved' ? (newest ? 'Recently saved' : 'Oldest saved') : newest ? 'Newest' : 'Oldest';
     sortEl.innerHTML = `${iconSvg(newest ? 'arrowDown' : 'arrowUp', 18)}${label}`;
@@ -776,11 +778,26 @@ const tabBtn =
     sourceList.replaceChildren(...sourceInfos.map(renderSource));
   }
 
+  async function fetchReads(url: string): Promise<Reads> {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  // Asks for the newest posts and the whole list together and draws as soon as the first of them arrives; the
+  // full list then replaces the short one. Resolves after that first draw, so signing in does not wait for the rest.
   async function load() {
-    try {
-      const res = await fetch('/reads.json');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data: Reads = await res.json();
+    const params = new URLSearchParams(location.search);
+    // The newest posts alone cannot answer a category, source or search link, so those wait for the full list.
+    const narrow = params.has('category') || params.has('source') || !!params.get('q')?.trim();
+    let drawn = false;
+    let failed = 0;
+    let firstDraw!: () => void;
+    const started = new Promise<void>((resolve) => (firstDraw = resolve));
+
+    function show(data: Reads, complete: boolean) {
+      if (fullLoaded) return;
+      fullLoaded = complete;
       curatedItems = data.items;
       curatedInfos = data.sources;
       for (const s of data.sources) {
@@ -788,21 +805,33 @@ const tabBtn =
         if (s.logo && !m.logo) meta.set(s.source, { ...m, logo: s.logo });
       }
       rebuildAll();
-
-      const params = new URLSearchParams(location.search);
-      const known = new Set(data.items.map((i) => i.source));
-      const wanted = params.get('view') ?? (params.get('unread') === '1' ? 'unread' : 'all');
-      view = tabs.find(([name]) => name === wanted)?.[0] ?? 'all';
-      chosen = new Set(params.getAll('category').filter((c) => categories.includes(c)));
-      selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n)));
-      sortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
-      query = (params.get('q') ?? '').trim().slice(0, 100);
-      searchInput.value = query;
-      searchClear.hidden = !query;
+      if (!drawn) {
+        drawn = true;
+        const known = new Set(data.items.map((i) => i.source));
+        const wanted = params.get('view') ?? (params.get('unread') === '1' ? 'unread' : 'all');
+        view = tabs.find(([name]) => name === wanted)?.[0] ?? 'all';
+        chosen = new Set(params.getAll('category').filter((c) => categories.includes(c)));
+        selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n)));
+        sortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
+        query = (params.get('q') ?? '').trim().slice(0, 100);
+        searchInput.value = query;
+        searchClear.hidden = !query;
+      }
       render();
-    } catch {
-      status.textContent = 'Posts could not be loaded. Try again later.';
+      firstDraw();
     }
+
+    const requests = [{ url: '/reads.json', complete: true }, ...(narrow ? [] : [{ url: '/reads-head.json', complete: false }])];
+    for (const { url, complete } of requests) {
+      fetchReads(url).then((data) => show(data, complete)).catch(() => {
+        failed += 1;
+        if (failed === requests.length && !drawn) {
+          status.textContent = 'Posts could not be loaded. Try again later.';
+          firstDraw();
+        }
+      });
+    }
+    return started;
   }
 
   // The visitor's own feeds. Never throws: if the endpoint is missing they are simply not shown.
