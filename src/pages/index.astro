@@ -16,7 +16,7 @@ const tabBtn =
   'relative flex min-h-12 flex-col items-center justify-center text-base font-medium after:invisible after:block after:h-0 after:overflow-hidden after:font-semibold after:content-[attr(data-label)] text-zinc-600 aria-selected:font-semibold aria-selected:text-zinc-900 dark:text-zinc-400 dark:aria-selected:text-zinc-100';
 ---
 
-<BaseLayout description={SITE_DESCRIPTION}>
+<BaseLayout description={SITE_DESCRIPTION} preload={['/reads-head.json', '/reads.json']}>
   <div class="-mt-4 flex items-center justify-between gap-4">
     <div role="tablist" aria-label="View" class="flex gap-5">
       <button id="tab-all" type="button" role="tab" data-label="All" aria-selected="true" class={tabBtn}>All</button>

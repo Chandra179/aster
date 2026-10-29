@@ -5,9 +5,11 @@ import { SITE_TITLE } from '../consts';
 interface Props {
   title?: string;
   description?: string;
+  // Files the page's script will fetch, started while the script is still loading.
+  preload?: string[];
 }
 
-const { title = SITE_TITLE, description = '' } = Astro.props;
+const { title = SITE_TITLE, description = '', preload = [] } = Astro.props;
 const year = new Date().getFullYear();
 ---
 
@@ -28,6 +30,8 @@ const year = new Date().getFullYear();
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="alternate" type="application/rss+xml" title={SITE_TITLE} href="/reads.xml" />
+    {/* crossorigin: fetch() uses CORS mode, so without it the browser would download the file twice. */}
+    {preload.map((href) => <link rel="preload" as="fetch" href={href} crossorigin="anonymous" />)}
   </head>
   <body>
     <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:rounded focus:bg-white focus:px-3 focus:py-2 dark:focus:bg-zinc-900">
