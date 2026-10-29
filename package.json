@@ -10,7 +10,6 @@
     "test": "node --disable-warning=ExperimentalWarning --test --experimental-strip-types src/lib/feeds.test.ts src/lib/read-state.test.ts src/lib/sync.test.ts worker/src/ingest.test.ts worker/src/auth.test.ts worker/src/userfeeds.test.ts"
   },
   "dependencies": {
-    "@astrojs/rss": "^4.0.19",
     "astro": "^6.4.8",
     "fast-xml-parser": "^5.11.2"
   },

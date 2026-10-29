@@ -22,7 +22,6 @@ export interface FeedItem {
   summary: string;
 }
 
-
 const MAX_PER_SOURCE = 100;
 const SUMMARY_MAX = 200;
 const FETCH_TIMEOUT_MS = 10_000;
