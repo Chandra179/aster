@@ -26,6 +26,12 @@
   },
   // Free allowance: 10,000 Neurons a day, no API key. Used only while AI_CLASSIFY is "on".
   "ai": { "binding": "AI" },
+  "observability": {
+    "logs": {
+      "enabled": false,
+      "invocation_logs": true
+    }
+  },
   // Serves the site on the custom domain. The chan179.com zone must be on Cloudflare.
   "routes": [{ "pattern": "aster.chan179.com", "custom_domain": true }]
 }
