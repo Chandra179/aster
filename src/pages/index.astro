@@ -33,10 +33,18 @@ const tabBtn =
         </button>
         <div id="more-menu" hidden class="absolute right-0 top-full z-20 mt-1 w-60 rounded-lg border border-zinc-200 bg-white p-1 text-sm shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
           <button id="sort" type="button" class={menuItem}></button>
-          <button id="filter-btn" type="button" aria-haspopup="dialog" class={menuItem}>
+          <button id="open-category" type="button" aria-haspopup="dialog" class={menuItem}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><path d="M4 17h2"/><path d="M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
-            Sources and feeds
+            Category
+          </button>
+          <button id="open-sources" type="button" aria-haspopup="dialog" class={menuItem}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg>
+            Sources
             <span id="filter-badge" hidden class="ml-auto min-w-[18px] rounded-full bg-blue-600 px-1 text-center text-[11px] font-semibold leading-[18px] text-white"></span>
+          </button>
+          <button id="open-feed" type="button" aria-haspopup="dialog" class={menuItem}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+            Add feed
           </button>
           <button id="mark-all" type="button" class={menuItem}></button>
           <a href="/reads.xml" class={`${menuItem} no-underline`}>
@@ -89,15 +97,18 @@ const tabBtn =
       </div>
     </div>
     <div class="max-h-[60vh] overflow-y-auto px-5 pb-2">
-      <h3 class="mb-2 mt-2 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Category</h3>
-      <div id="sheet-cats" class="flex flex-wrap gap-2"></div>
-      <div id="my-feeds-hint" hidden class="mt-6">
+      <div id="sheet-cats-block">
+        <h3 class="mb-2 mt-2 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Show posts about</h3>
+        <div id="sheet-cats" class="flex flex-wrap gap-2"></div>
+      </div>
+      <div id="sheet-feed-block">
+      <div id="my-feeds-hint" hidden class="mt-2">
         <div class="rounded-2xl bg-zinc-100 p-5 dark:bg-zinc-800">
           <p class="text-[15px] leading-relaxed text-zinc-700 dark:text-zinc-300">Sign in to follow your own RSS or Atom feeds. They stay private to your account.</p>
           <a href="/auth/login" class="mt-4 inline-flex h-11 items-center rounded-full bg-zinc-900 px-5 text-[15px] font-semibold text-white no-underline dark:bg-zinc-100 dark:text-zinc-900">Continue with Google</a>
         </div>
       </div>
-      <div id="my-feeds" hidden class="mt-6">
+      <div id="my-feeds" hidden class="mt-2">
         <ul id="my-feeds-list" class="mb-3 divide-y divide-zinc-100 empty:hidden dark:divide-zinc-800"></ul>
         <form id="feed-form" class="space-y-3" novalidate>
           <label for="feed-url" class="block text-sm text-zinc-600 dark:text-zinc-400">Add any RSS or Atom feed</label>
@@ -107,10 +118,13 @@ const tabBtn =
           <p id="feed-msg" role="status" class="min-h-5 text-sm text-zinc-600 dark:text-zinc-400"></p>
         </form>
       </div>
-      <h3 id="sheet-sources-title" class="mb-1 mt-6 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Sources</h3>
-      <ul id="sheet-sources" class="divide-y divide-zinc-100 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
+      </div>
+      <div id="sheet-sources-block">
+        <h3 id="sheet-sources-title" class="mb-1 mt-2 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Sources</h3>
+        <ul id="sheet-sources" class="divide-y divide-zinc-100 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
+      </div>
     </div>
-    <div class="border-t border-zinc-200 px-5 pb-6 pt-3 dark:border-zinc-800">
+    <div id="sheet-footer" class="border-t border-zinc-200 px-5 pb-6 pt-3 dark:border-zinc-800">
       <button id="sheet-done" type="button" class="h-12 w-full rounded-xl bg-zinc-900 text-base font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"></button>
     </div>
   </dialog>
@@ -140,7 +154,6 @@ const tabBtn =
   const sourcesSummary = $('sources-summary');
   const categoryBar = $('category-bar');
   const categoryChips = $('category-chips');
-  const filterBtn = $('filter-btn');
   const filterBadge = $('filter-badge');
   const tabAll = $('tab-all');
   const tabRead = $('tab-read');
@@ -829,10 +842,31 @@ const tabBtn =
     if (e.key === 'Escape') setMenu(false);
   });
 
-  filterBtn.addEventListener('click', () => { setMenu(false); sheet.showModal(); });
+  // One sheet, three jobs: the menu entry picks which part is shown.
+  type SheetMode = 'category' | 'sources' | 'feed';
+  let sheetMode: SheetMode = 'category';
+  const sheetTitle = $('sheet-title');
+  const sheetReset = $('sheet-reset');
+  function openSheet(mode: SheetMode) {
+    sheetMode = mode;
+    setMenu(false);
+    sheetTitle.textContent = mode === 'category' ? 'Category' : mode === 'sources' ? 'Sources' : 'Add feed';
+    $('sheet-cats-block').hidden = mode !== 'category';
+    $('sheet-sources-block').hidden = mode !== 'sources';
+    $('sheet-feed-block').hidden = mode !== 'feed';
+    sheetReset.hidden = mode === 'feed';
+    $('sheet-footer').hidden = mode === 'feed';
+    sheet.showModal();
+  }
+  $('open-category').addEventListener('click', () => openSheet('category'));
+  $('open-sources').addEventListener('click', () => openSheet('sources'));
+  $('open-feed').addEventListener('click', () => openSheet('feed'));
   $('sheet-close').addEventListener('click', () => sheet.close());
   sheetDone.addEventListener('click', () => sheet.close());
-  $('sheet-reset').addEventListener('click', () => toggleCategory(''));
+  sheetReset.addEventListener('click', () => {
+    if (sheetMode === 'sources') { selected.clear(); visible = PAGE_SIZE; go(); }
+    else toggleCategory('');
+  });
   sheet.addEventListener('click', (e) => {
     if (e.target === sheet) sheet.close();
   });
