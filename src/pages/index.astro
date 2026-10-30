@@ -120,12 +120,18 @@ const tabBtn =
       </div>
       </div>
       <div id="sheet-sources-block">
-        <h3 id="sheet-sources-title" class="mb-1 mt-2 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Sources</h3>
+        <div class="flex items-center gap-1 pb-1">
+          <p id="sheet-sources-count" role="status" class="flex-1 text-[15px] text-zinc-600 dark:text-zinc-400"></p>
+          <button id="sources-all" type="button" class="min-h-11 px-2.5 text-[15px] font-semibold text-blue-700 disabled:text-zinc-500 dark:text-blue-400 dark:disabled:text-zinc-500">Select all</button>
+          <button id="sources-none" type="button" class="min-h-11 px-2.5 text-[15px] font-semibold text-blue-700 disabled:text-zinc-500 dark:text-blue-400 dark:disabled:text-zinc-500">Select none</button>
+        </div>
+        <h3 id="sheet-sources-title" class="mb-1 mt-1 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Sources</h3>
         <ul id="sheet-sources" class="divide-y divide-zinc-100 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
       </div>
     </div>
     <div id="sheet-footer" class="border-t border-zinc-200 px-5 pb-6 pt-3 dark:border-zinc-800">
-      <button id="sheet-done" type="button" class="h-12 w-full rounded-xl bg-zinc-900 text-base font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"></button>
+      <p id="sheet-hint" hidden role="status" class="mb-2 text-center text-[15px] text-zinc-600 dark:text-zinc-400">Pick at least one source to see posts.</p>
+      <button id="sheet-done" type="button" class="h-12 w-full rounded-xl bg-zinc-900 text-base font-semibold text-white disabled:bg-zinc-200 disabled:text-zinc-500 dark:bg-zinc-100 dark:text-zinc-900 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500"></button>
     </div>
   </dialog>
   <script type="application/json" id="source-meta" set:html={JSON.stringify(sourceMeta).replace(/</g, "\\u003c")} />
@@ -172,7 +178,7 @@ const tabBtn =
   const sheetCats = $('sheet-cats');
   const sheetSources = $('sheet-sources');
   const sheetSourcesTitle = $('sheet-sources-title');
-  const sheetDone = $('sheet-done');
+  const sheetDone = $<HTMLButtonElement>('sheet-done');
   const myFeeds = $('my-feeds');
   const myFeedsHint = $('my-feeds-hint');
   const myFeedsList = $('my-feeds-list');
@@ -303,6 +309,8 @@ const tabBtn =
   let view: 'all' | 'read' | 'unread' | 'saved' = 'all';
   let chosen = new Set<string>();
   let selected = new Set<string>();
+  // Every source is unticked: no post matches. (An empty `selected` means all sources.)
+  let noSources = false;
   let visible = PAGE_SIZE;
   let sortDir: 'asc' | 'desc' = 'desc';
   // The search words, trimmed. While there are any, the list is ordered best match first instead of by date.
@@ -558,7 +566,7 @@ const tabBtn =
     i.categories ?? [i.category ?? meta.get(i.source)?.category ?? ''];
 
   const matches = (i: { source: string; categories?: string[]; category?: string }) =>
-    (!chosen.size || itemCategories(i).some((c) => chosen.has(c))) && (!selected.size || selected.has(i.source));
+    !noSources && (!chosen.size || itemCategories(i).some((c) => chosen.has(c))) && (!selected.size || selected.has(i.source));
 
   // What the current tab lists, before the read/unread split: the feed under its filters, or saved posts.
   function baseItems(): Item[] {
@@ -596,8 +604,8 @@ const tabBtn =
     const label = view === 'saved' ? (newest ? 'Recently saved' : 'Oldest saved') : newest ? 'Newest' : 'Oldest';
     sortEl.innerHTML = `${iconSvg(newest ? 'arrowDown' : 'arrowUp', 18)}${label}`;
     sortEl.setAttribute('aria-label', `Sorted ${label.toLowerCase()} first (tap to reverse)`);
-    filterBadge.hidden = !selected.size;
-    filterBadge.textContent = String(selected.size);
+    filterBadge.hidden = !selected.size && !noSources;
+    filterBadge.textContent = String(noSources ? 0 : selected.size);
   }
 
   function renderItem(item: Item) {
@@ -662,7 +670,8 @@ const tabBtn =
     const params = new URLSearchParams();
     if (view !== 'all') params.set('view', view);
     for (const c of chosen) params.append('category', c);
-    if (selected.size) params.set('source', [...selected].join(','));
+    if (noSources) params.set('source', 'none');
+    else if (selected.size) params.set('source', [...selected].join(','));
     if (sortDir === 'asc') params.set('sort', 'asc');
     if (query) params.set('q', query);
     const qs = params.toString();
@@ -692,6 +701,8 @@ const tabBtn =
       : '';
     status.textContent = filtered.length || searchOn
       ? ''
+      : noSources && view !== 'saved'
+        ? 'No sources selected.\nOpen Sources in the menu and pick at least one.'
       : view === 'saved' && !Object.keys(saved).length
         ? 'Nothing saved yet.\nTap the bookmark on a post to keep it here.'
         : view === 'read' && base.length
@@ -722,6 +733,7 @@ const tabBtn =
     if (!value) chosen.clear();
     else if (!chosen.delete(value)) chosen.add(value);
     selected.clear();
+    noSources = false;
     visible = PAGE_SIZE;
     go();
   }
@@ -772,15 +784,16 @@ const tabBtn =
       const box = document.createElement('input');
       box.type = 'checkbox';
       box.className = 'h-[22px] w-[22px] shrink-0 accent-zinc-900 dark:accent-zinc-100';
-      box.checked = s.count > 0 && (!selected.size || selected.has(s.source));
+      box.checked = !noSources && s.count > 0 && (!selected.size || selected.has(s.source));
       box.disabled = s.count === 0;
       box.addEventListener('change', () => {
         const names = inCat.filter((x) => x.count > 0).map((x) => x.source);
-        if (!selected.size) for (const n of names) selected.add(n);
+        if (noSources) { noSources = false; selected.clear(); }
+        else if (!selected.size) for (const n of names) selected.add(n);
         if (box.checked) selected.add(s.source);
         else selected.delete(s.source);
-        if (!selected.size) selected = new Set([s.source]); // at least one source stays on
-        if (selected.size === names.length) selected.clear(); // all on means no source filter
+        if (!selected.size) noSources = true; // the last one unticked: nothing is shown
+        else if (selected.size === names.length) selected.clear(); // all on means no source filter
         visible = PAGE_SIZE;
         go();
       });
@@ -792,6 +805,13 @@ const tabBtn =
       li.append(label);
       return li;
     }));
+    const usable = inCat.filter((x) => x.count > 0).length;
+    const on = noSources ? 0 : selected.size || usable;
+    $('sheet-sources-count').textContent = noSources ? 'None selected' : on === usable ? `All ${usable} selected` : `${on} of ${usable} selected`;
+    $<HTMLButtonElement>('sources-all').disabled = !noSources && !selected.size;
+    $<HTMLButtonElement>('sources-none').disabled = noSources;
+    $('sheet-hint').hidden = !noSources;
+    sheetDone.disabled = noSources;
     sheetDone.textContent = `Show ${count} post${count === 1 ? '' : 's'}`;
   }
 
@@ -844,17 +864,15 @@ const tabBtn =
 
   // One sheet, three jobs: the menu entry picks which part is shown.
   type SheetMode = 'category' | 'sources' | 'feed';
-  let sheetMode: SheetMode = 'category';
   const sheetTitle = $('sheet-title');
   const sheetReset = $('sheet-reset');
   function openSheet(mode: SheetMode) {
-    sheetMode = mode;
     setMenu(false);
     sheetTitle.textContent = mode === 'category' ? 'Category' : mode === 'sources' ? 'Sources' : 'Add feed';
     $('sheet-cats-block').hidden = mode !== 'category';
     $('sheet-sources-block').hidden = mode !== 'sources';
     $('sheet-feed-block').hidden = mode !== 'feed';
-    sheetReset.hidden = mode === 'feed';
+    sheetReset.hidden = mode !== 'category';
     $('sheet-footer').hidden = mode === 'feed';
     sheet.showModal();
   }
@@ -863,10 +881,9 @@ const tabBtn =
   $('open-feed').addEventListener('click', () => openSheet('feed'));
   $('sheet-close').addEventListener('click', () => sheet.close());
   sheetDone.addEventListener('click', () => sheet.close());
-  sheetReset.addEventListener('click', () => {
-    if (sheetMode === 'sources') { selected.clear(); visible = PAGE_SIZE; go(); }
-    else toggleCategory('');
-  });
+  sheetReset.addEventListener('click', () => toggleCategory(''));
+  $('sources-all').addEventListener('click', () => { noSources = false; selected.clear(); visible = PAGE_SIZE; go(); });
+  $('sources-none').addEventListener('click', () => { noSources = true; selected.clear(); visible = PAGE_SIZE; go(); });
   sheet.addEventListener('click', (e) => {
     if (e.target === sheet) sheet.close();
   });
@@ -991,6 +1008,7 @@ const tabBtn =
     const wanted = params.get('view') ?? (params.get('unread') === '1' ? 'unread' : 'all');
     view = tabs.find(([name]) => name === wanted)?.[0] ?? 'all';
     chosen = new Set(params.getAll('category').filter((c) => categories.includes(c)));
+    noSources = params.get('source') === 'none';
     selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n)));
     sortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
     query = (params.get('q') ?? '').trim().slice(0, 100);
