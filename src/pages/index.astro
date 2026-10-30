@@ -50,7 +50,7 @@ const tabBtn =
 
   <div role="search" class="relative mt-1">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" class="pointer-events-none absolute left-3.5 top-3.5 text-zinc-500 dark:text-zinc-400"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input id="search" type="search" aria-label="Search posts" placeholder="Search posts" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" class="h-12 w-full rounded-xl border border-zinc-300 bg-white pl-11 pr-11 text-base text-zinc-900 placeholder:text-zinc-500 [&::-webkit-search-cancel-button]:hidden dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-400" />
+    <input id="search" type="search" maxlength="100" aria-label="Search posts" placeholder="Search posts" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" class="h-12 w-full rounded-xl border border-zinc-300 bg-white pl-11 pr-11 text-base text-zinc-900 placeholder:text-zinc-500 [&::-webkit-search-cancel-button]:hidden dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-400" />
     <button id="search-clear" type="button" hidden aria-label="Clear search" class="absolute right-0.5 top-0.5 inline-flex h-11 w-11 items-center justify-center rounded-lg text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>
     </button>
@@ -640,6 +640,11 @@ const tabBtn =
     return li;
   }
 
+  // Set by the handlers of a tab, category, source or sort change: the next render then adds a history entry, so Back
+  // steps through them. Typing in search and every other redraw only replace the current one.
+  let pushNext = false;
+  const go = () => { pushNext = true; render(); };
+
   function syncUrl() {
     const params = new URLSearchParams();
     if (view !== 'all') params.set('view', view);
@@ -648,7 +653,10 @@ const tabBtn =
     if (sortDir === 'asc') params.set('sort', 'asc');
     if (query) params.set('q', query);
     const qs = params.toString();
-    history.replaceState(null, '', qs ? `?${qs}` : location.pathname);
+    const next = qs ? `?${qs}` : location.pathname;
+    if (pushNext && next !== (location.search || location.pathname)) history.pushState(null, '', next);
+    else history.replaceState(null, '', next);
+    pushNext = false;
   }
 
   const sourcesInCategory = () =>
@@ -702,7 +710,7 @@ const tabBtn =
     else if (!chosen.delete(value)) chosen.add(value);
     selected.clear();
     visible = PAGE_SIZE;
-    render();
+    go();
   }
 
   function categoryChip(label: string, value: string) {
@@ -761,7 +769,7 @@ const tabBtn =
         if (!selected.size) selected = new Set([s.source]); // at least one source stays on
         if (selected.size === names.length) selected.clear(); // all on means no source filter
         visible = PAGE_SIZE;
-        render();
+        go();
       });
       const name = el('span', 'min-w-0 flex-1 truncate', s.source);
       const note = s.count === 0 && !s.ok
@@ -774,8 +782,8 @@ const tabBtn =
     sheetDone.textContent = `Show ${count} post${count === 1 ? '' : 's'}`;
   }
 
-  for (const [name, tab] of tabs) tab.addEventListener('click', () => { view = name; visible = PAGE_SIZE; render(); });
-  sortEl.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; visible = PAGE_SIZE; setMenu(false); render(); });
+  for (const [name, tab] of tabs) tab.addEventListener('click', () => { view = name; visible = PAGE_SIZE; go(); });
+  sortEl.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; visible = PAGE_SIZE; setMenu(false); go(); });
   loadMoreBtn.addEventListener('click', () => { visible += PAGE_SIZE; render(); });
 
   // Typing waits a moment so the list is not redrawn on every key.
@@ -944,6 +952,26 @@ const tabBtn =
     sourceList.replaceChildren(...sourceInfos.map(renderSource));
   }
 
+  // The filters, tab, sort and search the address describes. Used for the first draw and when Back or Forward is pressed.
+  function applyUrl(params: URLSearchParams, known: Set<string>) {
+    const wanted = params.get('view') ?? (params.get('unread') === '1' ? 'unread' : 'all');
+    view = tabs.find(([name]) => name === wanted)?.[0] ?? 'all';
+    chosen = new Set(params.getAll('category').filter((c) => categories.includes(c)));
+    selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n)));
+    sortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
+    query = (params.get('q') ?? '').trim().slice(0, 100);
+    searchInput.value = query;
+    searchClear.hidden = !query;
+  }
+
+  let firstDrawn = false;
+  window.addEventListener('popstate', () => {
+    if (!firstDrawn) return;
+    applyUrl(new URLSearchParams(location.search), new Set(allItems.map((i) => i.source)));
+    visible = PAGE_SIZE;
+    render();
+  });
+
   async function fetchReads(url: string): Promise<Reads> {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -973,17 +1001,10 @@ const tabBtn =
       rebuildAll();
       if (!drawn) {
         drawn = true;
-        const known = new Set(data.items.map((i) => i.source));
-        const wanted = params.get('view') ?? (params.get('unread') === '1' ? 'unread' : 'all');
-        view = tabs.find(([name]) => name === wanted)?.[0] ?? 'all';
-        chosen = new Set(params.getAll('category').filter((c) => categories.includes(c)));
-        selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n)));
-        sortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
-        query = (params.get('q') ?? '').trim().slice(0, 100);
-        searchInput.value = query;
-        searchClear.hidden = !query;
+        applyUrl(params, new Set(data.items.map((i) => i.source)));
       }
       render();
+      firstDrawn = true;
       firstDraw();
     }
 

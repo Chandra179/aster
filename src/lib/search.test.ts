@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildIndex, highlight, queryTerms, searchLinks } from './search.ts';
+import { buildIndex, highlight, MAX_QUERY_TERMS, queryTerms, searchLinks } from './search.ts';
 
 const posts = [
   { link: 'a', source: 'Cloudflare', title: 'Scaling Postgres connections', summary: 'A pooler keeps latency flat.', topics: ['Data'] },
@@ -85,4 +85,10 @@ test('highlight returns the text unchanged when nothing matches', () => {
 test('duplicate links are indexed once', () => {
   const dup = buildIndex([posts[0], posts[0]], (p) => p.topics);
   assert.deepEqual(searchLinks(dup, 'postgres').links, ['a']);
+});
+
+test('only the first words of a very long query are used', () => {
+  const filler = Array.from({ length: MAX_QUERY_TERMS }, () => 'postgres').join(' ');
+  assert.deepEqual(links(`${filler} zzzzzz`), ['a', 'b'], 'words past the limit are ignored');
+  assert.deepEqual(links(`zzzzzz ${filler}`), [], 'a word inside the limit still has to match');
 });

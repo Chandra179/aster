@@ -14,6 +14,8 @@ export type SearchIndex = MiniSearch;
 
 export const BOOST = { title: 3, source: 2, topics: 2, summary: 1 };
 export const MIN_TYPO_LENGTH = 5;
+// Words of a query that are used; the rest are ignored so a pasted paragraph cannot make the typo-tolerant retry slow.
+export const MAX_QUERY_TERMS = 8;
 
 const WORD = /[\p{L}\p{N}]+/gu;
 
@@ -37,10 +39,12 @@ export function buildIndex<T extends Searchable>(items: T[], topicsOf: (item: T)
 
 // Links of the matching posts, best match first. `fuzzy` is true when only the typo-tolerant retry found anything.
 export function searchLinks(index: SearchIndex, query: string): { links: string[]; fuzzy: boolean } {
-  if (!queryTerms(query).length) return { links: [], fuzzy: false };
-  const exact = index.search(query, { prefix: true, combineWith: 'AND' });
+  const terms = queryTerms(query).slice(0, MAX_QUERY_TERMS);
+  if (!terms.length) return { links: [], fuzzy: false };
+  const text = terms.join(' ');
+  const exact = index.search(text, { prefix: true, combineWith: 'AND' });
   if (exact.length) return { links: exact.map((r) => r.id as string), fuzzy: false };
-  const close = index.search(query, {
+  const close = index.search(text, {
     prefix: true,
     combineWith: 'AND',
     fuzzy: (term) => (term.length >= MIN_TYPO_LENGTH ? 1 : false),
