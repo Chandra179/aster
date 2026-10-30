@@ -4,7 +4,7 @@ Status: built, behind the `AI_CLASSIFY` flag (off by default). Where the text be
 
 ## 1. Goal
 
-Today each post gets up to two of five fixed topics (AI and ML, Infrastructure, Data, Languages, Web and Mobile) from word lists, scored over the post's tags, title and summary (`src/lib/categories.ts`). When no word matches, or only one weak word does, the post falls back to its blog's label, which is often wrong.
+Today each post gets up to two of seven fixed topics (AI and ML, Infrastructure, Security, Data, Languages, Web and Mobile, Product and Business) from word lists, scored over the post's tags, title and summary (`src/lib/categories.ts`). When no word matches, or only one weak word does, the post falls back to its blog's label, which is often wrong.
 
 Add a second stage: for those low-confidence posts only, ask a small Workers AI embedding model which topic the post is closest to. The rules stay the first and the fallback path.
 
@@ -45,7 +45,7 @@ The page and `/reads.json` do not change shape beyond one new optional field.
 ### 4.2 Topic centres (`worker/src/ai-topics.ts`, `worker/src/ai-classify.ts`)
 Instead of hand-written descriptions, each topic's "centre" is the average embedding of real example posts.
 - Examples: stored posts the rules were sure about (`by: 'rules'`) that have exactly one topic, newest first, at most 8 per blog and 40 per topic, so one blog cannot dominate. A topic needs at least 8 examples to get a centre.
-- Built by the cron once enough examples exist (`ensureTopics`), with one batched AI call per 50 texts, and cached in KV under `topics:v1`. It makes no AI call while examples are too few. It is rebuilt after 14 days or when the model changes; a failed build is retried after an hour.
+- Built by the cron once enough examples exist (`ensureTopics`), with one batched AI call per 50 texts, and cached in KV under `topics:v2`. It makes no AI call while examples are too few. It is rebuilt after 14 days or when the model changes; a failed build is retried after an hour. A topic that had too few examples at build time is added by a rebuild at most once an hour.
 - Quality check, automatic: each example is tested against centres that do not include itself ("leave one out"). `agreement` is the share that land on their own topic. If it is below 0.6, or fewer than two topics have centres, `ready` is false and the AI stage stays off.
 - `minSim` is the lowest own-topic similarity among the best 95% of examples. A post below it for every topic keeps its blog label.
 
@@ -111,3 +111,8 @@ The page never waits on the AI: classification happens in the cron, and the page
 4. **English only:** `bge-small-en` is English. Posts in other languages would mostly fall below `MIN_SIM` and keep the blog label. Acceptable?
 5. **Descriptions:** are five one-sentence topic descriptions enough, or should each topic have several example phrases averaged together?
 6. **Alternative:** a small text-classification or zero-shot model instead of embeddings. Simpler wording, but heavier per call and less predictable. Embeddings are recommended.
+
+## Priors and measuring (added after auditing live data)
+The AI used to replace the rules' weak answer and ignore the blog's own topic, which gave wrong answers ("Gemini 3.7 Flash" as Infrastructure, Go posts as Web). `decide` now adds a small bonus (`TUNING` in `ai-topics.ts`) to the topics the rules found for a weak post and to the blog's `category`, so the AI overrides them only when clearly better, and "AI and ML" (the hub topic) is only added as a second topic when a prior names it. Strong words in `categories.ts` make a single unmistakable title word a clear rules match.
+
+`GET /api/ai-eval` (only while the `AI_EVAL` var is `"on"`) embeds the hand-labelled posts in `worker/eval/labels.json` and scores variants of the method: share with a correct main topic and share with exactly the right topics. Labels were written by Claude from live posts and should be spot-checked; summaries are shortened. Remove `AI_EVAL` after measuring.

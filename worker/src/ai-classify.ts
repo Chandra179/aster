@@ -1,9 +1,10 @@
 import { TOPICS, type CategoryBy } from '../../src/lib/categories.ts';
 import type { FeedItem } from '../../src/lib/feeds.ts';
-import { buildTopics, decide, MAX_EXAMPLES_PER_SOURCE, MAX_EXAMPLES_PER_TOPIC, MIN_EXAMPLES, type Topics } from './ai-topics.ts';
+import { buildTopics, decide, type Prior, MAX_EXAMPLES_PER_SOURCE, MAX_EXAMPLES_PER_TOPIC, MIN_EXAMPLES, type Topics } from './ai-topics.ts';
 
 export const DEFAULT_MODEL = '@cf/baai/bge-small-en-v1.5';
-export const TOPICS_KEY = 'topics:v1';
+// v2: the topic list grew (Security, Product and Business), so the old centres are not reused.
+export const TOPICS_KEY = 'topics:v2';
 // Posts embedded in one run (one batched AI call) and the text sent per post.
 export const AI_BATCH = 20;
 const TEXT_CHARS = 500;
@@ -36,7 +37,7 @@ export const postText = (i: { title: string; summary: string }) => `${i.title}. 
 export const estimateTokens = (texts: string[]) => Math.ceil(texts.reduce((n, t) => n + t.length, 0) / 4);
 
 // One call per chunk of texts; every vector must come back, or the whole thing counts as failed.
-async function embed(env: AiEnv, texts: string[]): Promise<number[][]> {
+export async function embed(env: AiEnv, texts: string[]): Promise<number[][]> {
   const out: number[][] = [];
   for (let i = 0; i < texts.length; i += EMBED_CHUNK) {
     const chunk = texts.slice(i, i + EMBED_CHUNK);
@@ -81,11 +82,19 @@ export async function ensureTopics(env: AiEnv, stored: ExampleItem[] | (() => Ex
   if (!aiOn(env)) return null;
   const current = await loadTopics(env);
   const age = current ? now.getTime() - Date.parse(current.builtAt) : Infinity;
-  if (current && current.model === modelOf(env) && age < (current.ready ? REBUILD_AFTER_MS : RETRY_FAILED_AFTER_MS)) return current;
+  // A topic that had too few examples when the centres were built (a new topic, or posts not yet re-read) is picked up
+  // by a rebuild at most once an hour, instead of waiting two weeks.
+  const missingTopic = !!current?.ready && TOPICS.some((t) => !(t in current.examples)) && now.getTime() - Date.parse(current.triedAt ?? current.builtAt) >= RETRY_FAILED_AFTER_MS;
+  if (current && current.model === modelOf(env) && !missingTopic && age < (current.ready ? REBUILD_AFTER_MS : RETRY_FAILED_AFTER_MS)) return current;
 
   const picked = pickExamples(typeof stored === 'function' ? stored() : stored);
   const topics = TOPICS.filter((t) => picked[t].length > 0);
   if (!topics.some((t) => picked[t].length >= MIN_EXAMPLES)) return current;
+  // Nothing new to learn: the same topics are already there, so keep the old centres (and try again in an hour).
+  if (missingTopic && !TOPICS.some((t) => !(t in current!.examples) && picked[t].length >= MIN_EXAMPLES)) {
+    await env.FEEDS.put(TOPICS_KEY, JSON.stringify({ ...current, triedAt: now.toISOString() }));
+    return current;
+  }
   try {
     const texts = topics.flatMap((t) => picked[t].map(postText));
     const vectors = await embed(env, texts);
@@ -114,7 +123,8 @@ export type AiClassifier = (items: FeedItem[], budgetTokens: number) => Promise<
 
 // Classifies up to AI_BATCH posts with one embedding call. Never throws: on any problem it returns nothing, and
 // the caller keeps the rules' answer.
-export function makeClassifier(env: AiEnv): AiClassifier {
+// `sourceTopics` maps a blog's name to its own topic, which counts as a prior.
+export function makeClassifier(env: AiEnv, sourceTopics: Map<string, string> = new Map()): AiClassifier {
   return async (items, budgetTokens) => {
     const none = { topics: new Map<string, string[]>(), tokens: 0 };
     if (!aiOn(env) || !items.length) return none;
@@ -128,7 +138,8 @@ export function makeClassifier(env: AiEnv): AiClassifier {
       const vectors = await embed(env, texts);
       const out = new Map<string, string[]>();
       batch.forEach((item, i) => {
-        const picked = decide(vectors[i], topics);
+        const prior: Prior = { rules: item.by === 'weak' ? item.categories : undefined, source: sourceTopics.get(item.source) };
+        const picked = decide(vectors[i], topics, prior);
         if (picked) out.set(item.link, picked);
       });
       return { topics: out, tokens };

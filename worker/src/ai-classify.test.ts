@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTopics, decide, MARGIN, MIN_EXAMPLES } from './ai-topics.ts';
 import { ensureTopics, makeClassifier, pickExamples, TOPICS_KEY, AI_BATCH, type AiEnv, type ExampleItem } from './ai-classify.ts';
+import { evaluate } from './ai-eval.ts';
 import { runIngest, KEY, type Env } from './ingest.ts';
 import type { FeedItem, Source } from '../../src/lib/feeds.ts';
 
@@ -29,6 +30,23 @@ test('decide adds the runner-up only when it is nearly as close', () => {
   assert.deepEqual(decide([0.98, 0.14, 0], topics), ['A', 'B']);
   assert.deepEqual(decide([1, 0, 0], topics), ['A'], 'B is further than the margin away');
   assert.ok(MARGIN > 0);
+});
+
+test('decide lets a prior keep a close call, but a clear AI win still overrides it', () => {
+  const topics = { centres: { A: [1, 0, 0], B: [0.96, 0.28, 0], C: [0, 1, 0] }, minSim: 0.5 } as never;
+  const v = [0.93, 0.37, 0]; // a little nearer B than A
+  assert.deepEqual(decide([0.985, 0.17, 0], topics, {})?.[0], 'B');
+  assert.equal(decide([0.985, 0.17, 0], topics, { rules: ['A'] })?.[0], 'A', 'the rules\' topic wins a close call');
+  assert.equal(decide([0.985, 0.17, 0], topics, { source: 'A' })?.[0], 'A', 'so does the blog\'s own topic');
+  assert.equal(decide([0, 1, 0], topics, { rules: ['A'], source: 'A' })?.[0], 'C', 'a clear AI win is not blocked');
+  assert.ok(v.length);
+});
+
+test('the hub topic is only added as a second topic when a prior names it', () => {
+  const topics = { centres: { A: [1, 0, 0], Hub: [0.99, 0.14, 0] }, minSim: 0.5 } as never;
+  const tuning = { rulesBonus: 0.03, sourceBonus: 0.03, margin: 0.04, hub: 'Hub' };
+  assert.deepEqual(decide([1, 0.05, 0], topics, {}, tuning), ['A']);
+  assert.deepEqual(decide([1, 0.05, 0], topics, { source: 'Hub' }, tuning)?.sort(), ['A', 'Hub']);
 });
 
 test('buildTopics stays off with too few examples or topics that overlap', () => {
@@ -91,6 +109,22 @@ test('ensureTopics does nothing when off or without enough examples, and builds 
   assert.equal(calls.length, before, 'built topics are reused');
 });
 
+test('a topic that had too few examples is added by a rebuild after an hour, and not before', async () => {
+  const { ai, calls } = fakeAi();
+  const { kv } = fakeKv();
+  const env: AiEnv = { FEEDS: kv, AI: ai, AI_CLASSIFY: 'on' };
+  await ensureTopics(env, stored(20), NOW);
+  const built = calls.length;
+  const withSecurity = [...stored(20), ...Array.from({ length: 10 }, (_, i) => ({ source: `Sec${i}`, title: `Security post ${i}`, summary: 'Security', date: '2026-10-20T00:00:00Z', categories: ['Security'], by: 'rules' as const }))];
+  await ensureTopics(env, withSecurity, new Date(NOW.getTime() + 10 * 60_000));
+  assert.equal(calls.length, built, 'too soon');
+  const later = await ensureTopics(env, withSecurity, new Date(NOW.getTime() + 61 * 60_000));
+  assert.ok((later?.examples.Security ?? 0) >= MIN_EXAMPLES);
+  const after = calls.length;
+  await ensureTopics(env, stored(20), new Date(NOW.getTime() + 2 * 3_600_000));
+  assert.equal(calls.length, after, 'a topic that still has no examples does not trigger a rebuild every hour');
+});
+
 test('a failing AI is recorded and not retried for an hour', async () => {
   const { kv } = fakeKv();
   let n = 0;
@@ -122,6 +156,17 @@ test('the classifier labels uncertain posts, leaves unknown ones, and respects t
   assert.equal(calls.length, seen);
   const many = Array.from({ length: AI_BATCH + 5 }, (_, i) => feedItem('S', `Data ${i}`, 'label'));
   assert.equal((await classify(many, 1_000_000)).topics.size, AI_BATCH);
+});
+
+test('the classifier hands the rules\' topics and the blog\'s topic to decide as priors', async () => {
+  const kv = fakeKv().kv;
+  const embedded = { run: async (_m: string, input: { text: string[] }) => ({ data: input.text.map(() => [1, 0.2, 0.1]) }) } as unknown as Ai;
+  const env: AiEnv = { FEEDS: kv, AI: embedded, AI_CLASSIFY: 'on' };
+  await kv.put(TOPICS_KEY, JSON.stringify({ model: '@cf/baai/bge-small-en-v1.5', builtAt: NOW.toISOString(), ready: true, centres: { A: [1, 0.25, 0.1], B: [1, 0.15, 0.1] }, examples: {}, agreement: 1, minSim: 0.5 }));
+  const none = await makeClassifier(env)([feedItem('S', 'x', 'weak', ['A'])], 1_000_000);
+  const withPrior = await makeClassifier(env, new Map([['S', 'B']]))([feedItem('S', 'y', 'label')], 1_000_000);
+  const weak = await makeClassifier(env)([feedItem('S', 'z', 'weak', ['B'])], 1_000_000);
+  assert.ok(none.topics.size === 1 && withPrior.topics.get('https://x.example/y')?.[0] === 'B' && weak.topics.get('https://x.example/z')?.[0] === 'B');
 });
 
 test('the classifier returns nothing instead of throwing when the AI breaks', async () => {
@@ -161,4 +206,21 @@ test('runIngest stores the AI answer, keeps it on later fetches, and works witho
   const plain = await runIngest(env, sources, fetcher, NOW);
   assert.deepEqual(byTitle(plain).Uncertain.categories, ['Infrastructure'], 'no AI stage: the rules answer stays');
   assert.equal(plain.aiUsage, undefined);
+});
+
+test('evaluate scores every variant on labelled posts and reports misses', async () => {
+  const { ai } = fakeAi();
+  const { kv } = fakeKv();
+  const env: AiEnv = { FEEDS: kv, AI: ai, AI_CLASSIFY: 'on' };
+  assert.ok('error' in (await evaluate(env, [], new Map())), 'no topics yet');
+  await ensureTopics(env, stored(20), NOW);
+  const labels = [
+    { source: 'S', title: 'Infrastructure story', summary: '', topics: ['Infrastructure'] },
+    { source: 'S', title: 'Data story', summary: '', topics: ['Data'] },
+    { source: 'S', title: 'Something else', summary: '', topics: ['Data'] },
+  ];
+  const out = (await evaluate(env, labels, new Map([['S', 'Data']]))) as { posts: number; results: { variant: string; mainShare: number; misses: unknown[] }[] };
+  assert.equal(out.posts, 3);
+  assert.ok(out.results.length >= 5);
+  assert.ok(out.results.every((r) => r.mainShare >= 0 && r.mainShare <= 1));
 });

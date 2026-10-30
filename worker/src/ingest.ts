@@ -36,7 +36,7 @@ export const SOURCES_PER_RUN = 1;
 export const RSS_ITEMS = 50;
 // Bump when fetching or parsing changes (caps, summary length): cached sources from an older version
 // are fetched again instead of waiting out the cache time.
-export const CACHE_VERSION = 5;
+export const CACHE_VERSION = 6;
 // A source that fetched fine, or failed for good (404, 406, bad body), is cached for 6 hours; one that failed for a
 // transient reason is tried again after an hour. Every retry costs KV writes, and the free plan allows 1,000 a day.
 export const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -54,6 +54,8 @@ export interface Env {
   AI?: Ai;
   AI_CLASSIFY?: string;
   AI_MODEL?: string;
+  // "on" only while measuring topic quality: opens /api/ai-eval (see ai-eval.ts).
+  AI_EVAL?: string;
 }
 
 // What a run reports. The posts are parsed only when asked for: only the AI topic builder and tests need them.
@@ -190,7 +192,8 @@ export async function runIngest(
   // the AI already placed them on an earlier fetch (that answer is kept, so a post is never embedded twice).
   const today = checkedAt.slice(0, 10);
   const usedToday = prev?.header.aiUsage?.day === today ? prev.header.aiUsage.tokens : 0;
-  const stored = new Map([...old.values()].flat().map((i) => [i.link, i]));
+  // An AI answer from an older code version is not kept: the topic list or the rules changed, so the post is decided again.
+  const stored = new Map(picks.flatMap((s) => (before.get(s.name)?.meta.version === CACHE_VERSION ? old.get(s.name)! : [])).map((i) => [i.link, i]));
   let aiTopics = new Map<string, string[]>();
   let aiTokens = 0;
   if (ai) {

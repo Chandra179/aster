@@ -4,6 +4,8 @@
 export interface Topics {
   model: string;
   builtAt: string;
+  // Last time a rebuild looked for missing topics and found nothing to add; keeps that check to once an hour.
+  triedAt?: string;
   // false when the examples were too few or too inconsistent to trust; the AI stage then stays off.
   ready: boolean;
   error?: string;
@@ -69,15 +71,38 @@ export function buildTopics(examples: Record<string, number[][]>, model: string,
   };
 }
 
-// The post's topics from its embedding: the nearest centre, plus the second when it is just as close.
-// null when the post is too far from every centre, so the caller keeps the blog's label.
-export function decide(vector: number[], topics: Topics): string[] | null {
+// What is already known about a post before the AI looks at it: the topics the word rules found (only handed over for a
+// weak match) and the blog's own topic. Each gets a small bonus, so the AI overrides them only when it is clearly better.
+export interface Prior {
+  rules?: string[];
+  source?: string;
+}
+
+export interface Tuning {
+  rulesBonus: number;
+  sourceBonus: number;
+  margin: number;
+  // A topic that is close to many posts. It is only added as a second topic when a prior also names it.
+  hub: string | null;
+}
+
+export const TUNING: Tuning = { rulesBonus: 0.03, sourceBonus: 0.03, margin: MARGIN, hub: 'AI and ML' };
+
+// The post's topics from its embedding: the nearest centre (after the prior's bonuses), plus the second when it is just
+// as close. null when the post is too far from every centre, so the caller keeps the rules' answer.
+export function decide(vector: number[], topics: Topics, prior: Prior = {}, tuning: Tuning = TUNING): string[] | null {
   const v = unit(vector);
+  const bonus = (topic: string) => (prior.rules?.includes(topic) ? tuning.rulesBonus : 0) + (prior.source === topic ? tuning.sourceBonus : 0);
   const sims = Object.entries(topics.centres)
-    .map(([topic, centre]) => ({ topic, sim: dot(v, centre) }))
-    .sort((a, b) => b.sim - a.sim);
+    .map(([topic, centre]) => {
+      const sim = dot(v, centre);
+      return { topic, sim, score: sim + bonus(topic) };
+    })
+    .sort((a, b) => b.score - a.score);
   if (!sims.length || sims[0].sim < topics.minSim) return null;
   const picked = [sims[0].topic];
-  if (sims[1] && sims[1].sim >= topics.minSim && sims[0].sim - sims[1].sim <= MARGIN) picked.push(sims[1].topic);
+  const second = sims[1];
+  const supported = second && (second.topic !== tuning.hub || bonus(second.topic) > 0);
+  if (second && supported && second.sim >= topics.minSim && sims[0].score - second.score <= tuning.margin) picked.push(second.topic);
   return picked;
 }

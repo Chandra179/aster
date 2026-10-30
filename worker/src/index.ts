@@ -8,6 +8,8 @@ import { json } from './http.ts';
 import { aiOn, aiStatus, ensureTopics, makeClassifier } from './ai-classify.ts';
 import { HEAD_KEY, RSS_ITEMS, renderRss, runIngest, type Env, type Reads } from './ingest.ts';
 import { newestFirst } from './store.ts';
+import { evaluate, type Label } from './ai-eval.ts';
+import labels from '../eval/labels.json';
 
 const CACHE = 'public, max-age=300';
 
@@ -57,6 +59,14 @@ export default {
 
     if (pathname === '/api/ai-status') return Response.json(await aiStatus(env), { headers: { 'cache-control': 'no-store' } });
 
+    // Temporary: scores the topic method on the hand-labelled posts. Spends a few thousand AI tokens, so it is cached for
+    // ten minutes and only exists while AI_EVAL is "on".
+    if (pathname === '/api/ai-eval' && env.AI_EVAL === 'on' && aiOn(env)) {
+      const topics = new Map(sources.flatMap((s) => (s.category ? [[s.name, s.category] as [string, string]] : [])));
+      const body = await evaluate(env, labels as Label[], topics);
+      return Response.json(body, { headers: { 'cache-control': 'private, max-age=600' } });
+    }
+
     if (pathname === '/api/feeds') return handleFeeds(request, env);
 
     // Everything else is the static Astro site.
@@ -72,7 +82,7 @@ export default {
     // Only the cron path retries: it can wait minutes, a visitor's request cannot.
     ctx.waitUntil(
       (async () => {
-        const state = await runIngest(env, sources, (s, previous) => fetchWithRetry(s, {}, (src) => fetchFeedConditional(src, previous)), new Date(), aiOn(env) ? makeClassifier(env) : undefined);
+        const state = await runIngest(env, sources, (s, previous) => fetchWithRetry(s, {}, (src) => fetchFeedConditional(src, previous)), new Date(), aiOn(env) ? makeClassifier(env, new Map(sources.flatMap((s) => (s.category ? [[s.name, s.category] as [string, string]] : [])))) : undefined);
         // Builds the AI stage's topic centres from posts the rules were sure about, once enough exist.
         await ensureTopics(env, state.posts).catch(() => null);
       })(),
