@@ -10,25 +10,32 @@ export interface Label {
   topics: string[];
 }
 
+// Which posts the AI may decide: none, every post, only those the rules were unsure about (what the cron does), or only
+// those the rules found nothing for.
+type Scope = 'none' | 'all' | 'unsure' | 'label';
+
 interface Variant {
   name: string;
+  scope: Scope;
   rules: boolean;
   source: boolean;
   tuning: Tuning;
 }
 
+const inScope = (scope: Scope, by: string) => scope === 'all' || (scope === 'unsure' && by !== 'rules') || (scope === 'label' && by === 'label');
+
 const withBonus = (bonus: number, extra: Partial<Tuning> = {}): Tuning => ({ ...TUNING, rulesBonus: bonus, sourceBonus: bonus, ...extra });
+// A margin below zero is never met, so only the nearest topic is kept.
+const ONE_TOPIC = -1;
 const VARIANTS: Variant[] = [
-  { name: 'no AI (rules only)', rules: false, source: false, tuning: TUNING },
-  { name: 'AI, no prior (before)', rules: false, source: false, tuning: withBonus(0, { hub: null }) },
-  { name: 'AI + rules prior 0.03', rules: true, source: false, tuning: withBonus(0.03, { hub: null }) },
-  { name: 'AI + blog topic 0.03', rules: false, source: true, tuning: withBonus(0.03, { hub: null }) },
-  { name: 'AI + both 0.02', rules: true, source: true, tuning: withBonus(0.02, { hub: null }) },
-  { name: 'AI + both 0.03', rules: true, source: true, tuning: withBonus(0.03, { hub: null }) },
-  { name: 'AI + both 0.05', rules: true, source: true, tuning: withBonus(0.05, { hub: null }) },
-  { name: 'AI + both 0.03 + hub guard', rules: true, source: true, tuning: withBonus(0.03) },
-  { name: 'AI + both 0.05 + hub guard', rules: true, source: true, tuning: withBonus(0.05) },
-  { name: 'AI + both 0.03 + hub guard, margin 0.02', rules: true, source: true, tuning: withBonus(0.03, { margin: 0.02 }) },
+  { name: 'no AI (rules only)', scope: 'none', rules: false, source: false, tuning: TUNING },
+  { name: 'AI on every post, both 0.03 + hub guard (the old test)', scope: 'all', rules: true, source: true, tuning: withBonus(0.03) },
+  { name: 'unsure posts only, both 0.03 + hub guard (what runs now)', scope: 'unsure', rules: true, source: true, tuning: withBonus(0.03) },
+  { name: 'unsure posts only, margin 0.02', scope: 'unsure', rules: true, source: true, tuning: withBonus(0.03, { margin: 0.02 }) },
+  { name: 'unsure posts only, one topic', scope: 'unsure', rules: true, source: true, tuning: withBonus(0.03, { margin: ONE_TOPIC }) },
+  { name: 'unsure posts only, 0.05, margin 0.02', scope: 'unsure', rules: true, source: true, tuning: withBonus(0.05, { margin: 0.02 }) },
+  { name: 'only posts with no rule match, margin 0.02', scope: 'label', rules: true, source: true, tuning: withBonus(0.03, { margin: 0.02 }) },
+  { name: 'only posts with no rule match, one topic', scope: 'label', rules: true, source: true, tuning: withBonus(0.03, { margin: ONE_TOPIC }) },
 ];
 
 // Embeds the labelled posts once and scores every variant: how often the main topic is one a person gave (main), and how
@@ -48,12 +55,12 @@ export async function evaluate(env: AiEnv, labels: Label[], sourceTopics: Map<st
     const misses: { source: string; title: string; expected: string[]; got: string[] }[] = [];
     rows.forEach((r, i) => {
       const prior: Prior = { rules: v.rules && r.rules.by === 'weak' ? r.rules.categories : undefined, source: v.source ? sourceTopics.get(r.l.source) : undefined };
-      const got = v.name.startsWith('no AI') ? r.rules.categories : decide(vectors[i], topics, prior, v.tuning) ?? r.rules.categories;
+      const got = inScope(v.scope, r.rules.by) ? decide(vectors[i], topics, prior, v.tuning) ?? r.rules.categories : r.rules.categories;
       if (got[0] && r.l.topics.includes(got[0])) main += 1;
       if (got.length === r.l.topics.length && got.every((t) => r.l.topics.includes(t))) exact += 1;
       else misses.push({ source: r.l.source, title: r.l.title, expected: r.l.topics, got });
     });
-    return { variant: v.name, main: `${main}/${rows.length}`, mainShare: Number((main / rows.length).toFixed(3)), exactShare: Number((exact / rows.length).toFixed(3)), misses: misses.slice(0, 12) };
+    return { variant: v.name, main: `${main}/${rows.length}`, mainShare: Number((main / rows.length).toFixed(3)), exactShare: Number((exact / rows.length).toFixed(3)), misses: misses.slice(0, 10) };
   });
   return { posts: rows.length, topicsInUse: topics.examples, results };
 }
