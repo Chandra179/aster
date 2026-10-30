@@ -788,9 +788,11 @@ const tabBtn =
     fadeChips();
   }
 
-  // The source rail under the topic chips: one row of logos, opened into a grid of logo and name tiles. It lists the
-  // sources of the chosen topics and shares `selected` with the sheet, so the two always agree.
+  // The source rail under the topic chips: one row of chips, each a round logo with the name beside it, opened into a few
+  // rows that scroll sideways together. It lists the sources of the chosen topics and shares `selected` with the sheet,
+  // so the two always agree.
   const wideRow = matchMedia('(min-width: 640px)');
+  const SOURCE_ROWS = 3;
   let sourcesOpen = false;
   // Whether the closed row has more sources than fit, which is when it gets a More button.
   let railOverflows = false;
@@ -803,8 +805,12 @@ const tabBtn =
     btn.dataset.source = source;
     btn.setAttribute('aria-label', source || 'All sources');
     btn.title = source || 'All sources';
-    if (source) btn.append(logoEl(source, 'h-5 w-5'), el('span', 'src-name', source));
-    else btn.textContent = 'All';
+    if (source) {
+      const disc = el('span', 'src-disc');
+      disc.setAttribute('aria-hidden', 'true');
+      disc.append(logoEl(source, 'h-5 w-5'));
+      btn.append(disc, el('span', 'src-name', source));
+    } else btn.append('All', el('span', 'src-all-more', ' sources'));
     return btn;
   }
 
@@ -821,9 +827,17 @@ const tabBtn =
       railSig = sig;
       const lead = sourcesOpen ? [] : infos.filter((s) => selected.has(s.source));
       const ordered = [...lead, ...infos.filter((s) => !lead.includes(s))];
-      sourceChips.replaceChildren(sourceChip(''), ...ordered.map((s) => sourceChip(s.source)));
+      const chips = [sourceChip(''), ...ordered.map((s) => sourceChip(s.source))];
+      // Open, the chips are dealt out across the rows so the rows come out about the same length.
+      if (sourcesOpen) {
+        sourceChips.replaceChildren(...Array.from({ length: SOURCE_ROWS }, (_, r) => {
+          const row = el('div', 'src-row');
+          row.append(...chips.filter((_c, i) => i % SOURCE_ROWS === r));
+          return row;
+        }));
+      } else sourceChips.replaceChildren(...chips);
     }
-    sourceChips.className = `min-w-0 flex-1 src-list ${sourcesOpen ? 'src-open' : 'src-closed'}`;
+    sourceChips.className = `min-w-0 flex-1 ${sourcesOpen ? 'src-rows' : 'src-list src-closed'}`;
     for (const btn of sourceChips.querySelectorAll('button')) {
       const name = btn.dataset.source ?? '';
       btn.setAttribute('aria-pressed', String(!noSources && (name ? selected.has(name) : !selected.size)));
@@ -836,7 +850,7 @@ const tabBtn =
   // scrolls sideways like the topic row.
   function fitSourceRail() {
     if (sourceBar.hidden) return;
-    const chips = [...sourceChips.children] as HTMLElement[];
+    const chips = [...sourceChips.querySelectorAll('button')];
     if (!sourcesOpen && chips.length) {
       const top = chips[0].offsetTop;
       const clipped = (c: HTMLElement) => wideRow.matches && c.offsetTop > top + 4;
@@ -1254,29 +1268,32 @@ const tabBtn =
 </script>
 
 <style is:global>
-  /* The source rail's chips are built by the script, so these cannot be scoped. Rings and the tick badge sit in the
-     list's padding, which is cancelled by the negative margin. */
+  /* The source rail's chips are built by the script, so these cannot be scoped. Rings sit in the list's padding, which
+     the negative margin cancels. */
   .src-list { display: flex; flex-wrap: wrap; gap: 10px 8px; padding: 5px; margin: -5px; }
   .src-closed { max-height: 54px; overflow: hidden; }
-  .src-open { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 290px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-  .src-chip { position: relative; display: inline-flex; align-items: center; gap: 10px; flex: none; min-width: 0; height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--color-zinc-200, #e4e4e7); border-radius: 9999px; background: #fff; color: var(--color-zinc-700, #3f3f46); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .src-rows { display: flex; flex-direction: column; gap: 8px; overflow-x: auto; padding: 5px 5px 12px; margin: -5px; scrollbar-width: thin; mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+  .src-row { display: flex; gap: 8px; width: max-content; min-width: 100%; }
+  .src-chip { display: inline-flex; align-items: center; gap: 10px; flex: none; height: 2.75rem; padding: 0 1rem 0 5px; border: 1px solid var(--color-zinc-200, #e4e4e7); border-radius: 9999px; background: #fff; color: var(--color-zinc-700, #3f3f46); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
   .src-chip:hover { background: var(--color-zinc-100, #f4f4f5); }
-  .src-chip[aria-pressed='true'] { border-color: var(--color-accent, #4f46e5); box-shadow: 0 0 0 1px var(--color-accent, #4f46e5); background: color-mix(in oklch, var(--color-accent, #4f46e5) 10%, #fff); }
-  .src-all { padding: 0 1.125rem; font-size: 15px; }
-  .src-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .src-closed .src-name { display: none; }
-  .src-closed .src-chip:not(.src-all) { width: 2.75rem; padding: 0; justify-content: center; }
-  .src-open .src-chip { justify-content: flex-start; padding: 0 0.75rem; border-radius: 0.75rem; }
-  .src-closed .src-chip[aria-pressed='true']:not(.src-all)::before { content: ''; position: absolute; right: -4px; top: -4px; width: 16px; height: 16px; border-radius: 50%; background: var(--color-accent, #4f46e5); }
-  .src-closed .src-chip[aria-pressed='true']:not(.src-all)::after { content: ''; position: absolute; box-sizing: border-box; right: 2px; top: -1px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .src-all { padding: 0 1.25rem; font-size: 15px; }
+  .src-disc { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px; border-radius: 9999px; background: var(--color-zinc-100, #f4f4f5); }
+  .src-chip:hover .src-disc { background: #fff; }
+  .src-chip[aria-pressed='true'] { border-color: var(--color-accent, #4f46e5); box-shadow: 0 0 0 1px var(--color-accent, #4f46e5); background: color-mix(in oklch, var(--color-accent, #4f46e5) 10%, #fff); color: #312e81; font-weight: 600; }
+  .src-chip[aria-pressed='true'] .src-disc { background: #fff; }
   .dark .src-chip { border-color: var(--color-zinc-700, #3f3f46); background: var(--color-zinc-900, #18181b); color: var(--color-zinc-300, #d4d4d8); }
   .dark .src-chip:hover { background: var(--color-zinc-800, #27272a); }
-  .dark .src-chip[aria-pressed='true'] { border-color: var(--color-accent-dark, #a5b4fc); box-shadow: 0 0 0 1px var(--color-accent-dark, #a5b4fc); background: color-mix(in oklch, var(--color-accent-dark, #a5b4fc) 15%, #09090b); }
-  .dark .src-closed .src-chip[aria-pressed='true']:not(.src-all)::before { background: var(--color-accent-dark, #a5b4fc); }
-  .dark .src-closed .src-chip[aria-pressed='true']:not(.src-all)::after { border-color: #18181b; }
+  .dark .src-disc, .dark .src-chip:hover .src-disc { background: var(--color-zinc-800, #27272a); }
+  .dark .src-chip[aria-pressed='true'] { border-color: var(--color-accent-dark, #a5b4fc); box-shadow: 0 0 0 1px var(--color-accent-dark, #a5b4fc); background: color-mix(in oklch, var(--color-accent-dark, #a5b4fc) 15%, #09090b); color: #e0e7ff; }
+  .dark .src-chip[aria-pressed='true'] .src-disc { background: var(--color-zinc-700, #3f3f46); }
+  /* Phones: the closed row scrolls sideways like the topic row, and only a chosen source keeps its name, so more fit. */
   @media (max-width: 639.98px) {
-    .src-closed { flex-wrap: nowrap; max-height: none; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+    .src-closed { flex-wrap: nowrap; max-height: none; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; margin-left: -16px; padding-left: 16px; mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
     .src-closed::-webkit-scrollbar { display: none; }
+    .src-closed .src-all { padding: 0 1rem; }
+    .src-closed .src-all-more { display: none; }
+    .src-closed .src-chip:not(.src-all):not([aria-pressed='true']) { gap: 0; padding: 0 4px; }
+    .src-closed .src-chip:not(.src-all):not([aria-pressed='true']) .src-name { display: none; }
   }
 </style>
 
