@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sha256Hex } from './http.ts';
 import { fakeD1, skip } from './test-db.ts';
-import { allowedHosts, buildMessages, fetchPageText, handleSummary, hostAllowed, parseBullets, Unreadable, type SummaryDeps, type SummaryEnv } from './summary.ts';
+import { allowedHosts, buildMessages, extractText, fetchPageText, handleSummary, hostAllowed, parseBullets, Unreadable, type SummaryDeps, type SummaryEnv } from './summary.ts';
 
 const ORIGIN = 'https://site.example';
 const NOW = Date.UTC(2026, 9, 30, 12);
@@ -188,4 +188,37 @@ test('fetchPageText says which HTTP status the site answered', async () => {
 test('fetchPageText gives up after too many redirects', async () => {
   const fetcher = (async () => new Response(null, { status: 302, headers: { location: LINK } })) as unknown as typeof fetch;
   await assert.rejects(fetchPageText(LINK, HOSTS, fetcher), /too many redirects/);
+});
+
+test('a NO_SUMMARY reply means the page text was not the article: 422 and not charged', { skip }, async () => {
+  const { env, db, user, deps } = await setup();
+  deps.ask = async () => 'NO_SUMMARY';
+  const res = await handleSummary(post({ link: LINK }, await user('u')), env, HOSTS, deps, NOW);
+  assert.equal(res.status, 422);
+  assert.equal(((await res.json()) as { error: string }).error, 'unreadable');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM summaries').get()!.n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM summary_usage').get()!.n, 0);
+});
+
+// extractText needs HTMLRewriter, which only exists in the Workers runtime (workerd), not in Node.
+const noRewriter = typeof HTMLRewriter === 'undefined' && 'HTMLRewriter is only available in the Workers runtime';
+const page = (html: string) => new TextEncoder().encode(`<html><body>${html}</body></html>`);
+const LONG = 'This paragraph explains how the team rebuilt the deployment pipeline and what they learned. '.repeat(4);
+
+test('extractText reads arXiv\'s abstract and leaves the footer out', { skip: noRewriter }, async () => {
+  const text = await extractText(page(`<blockquote class="abstract"><span>Abstract:</span>${LONG}</blockquote><footer><p>arXivLabs is a framework for features.</p></footer>`));
+  assert.ok(text.startsWith('This paragraph'));
+  assert.ok(!text.includes('arXivLabs'));
+});
+
+test('extractText keeps the article and drops banners, sidebars and footers', { skip: noRewriter }, async () => {
+  const text = await extractText(
+    page(`<div class="cookie-banner"><p>We use cookies to improve your experience here.</p></div><article><p>${LONG}</p><p>${LONG}</p></article><aside><p>${LONG}</p></aside>`),
+  );
+  assert.equal(text, `${LONG.trim()} ${LONG.trim()}`);
+});
+
+test('extractText refuses a page whose only text is furniture', { skip: noRewriter }, async () => {
+  await assert.rejects(extractText(page(`<footer><p>${LONG}</p></footer>`)), Unreadable);
+  await assert.rejects(extractText(page('<div id="app"></div>')), Unreadable);
 });
