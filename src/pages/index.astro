@@ -353,9 +353,144 @@ const tabBtn =
     circleCheckFilled: '<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="m8 12.5 3 3 5-6" class="stroke-white dark:stroke-zinc-900"/>',
     bookmark: '<path d="M6 4h12v17l-6-4-6 4z"/>',
     bookmarkFilled: '<path d="M6 4h12v17l-6-4-6 4z" fill="currentColor"/>',
+    sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/>',
   };
   const iconSvg = (name: string, size = 20) =>
     `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+
+  // AI summaries (POST /api/summary). `summaries` keeps every summary fetched in this visit, so opening one again costs
+  // nothing; `panels` is what each post's card currently shows. Cards are built from text nodes, never from HTML.
+  type Panel = { kind: 'loading' } | { kind: 'bullets'; bullets: string[] } | { kind: 'error' | 'limit' | 'site-limit' | 'signin' };
+  const summaries = new Map<string, string[]>();
+  const panels = new Map<string, Panel>();
+  let summariesPaused = false;
+
+  const panelClass = (tone: 'info' | 'error' | 'warn' | 'plain') =>
+    'mt-3 rounded-xl border px-4 py-3.5 text-[15px] leading-relaxed ' +
+    {
+      info: 'border-indigo-200 bg-indigo-50 text-zinc-800 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-zinc-200',
+      error: 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200',
+      warn: 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200',
+      plain: 'border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200',
+    }[tone];
+  const panelButton = (attr: string, label: string, tone = 'text-indigo-700 dark:text-indigo-300') => {
+    const b = el('button', `min-h-11 text-sm font-semibold ${tone}`, label);
+    b.setAttribute('type', 'button');
+    b.setAttribute(attr, '');
+    return b;
+  };
+
+  function renderPanel(item: Item, panel: Panel): HTMLElement {
+    if (panel.kind === 'loading') {
+      const box = el('div', panelClass('info'));
+      box.setAttribute('role', 'status');
+      const label = el('p', 'text-[13px] font-semibold text-indigo-700 dark:text-indigo-300', 'Summarising…');
+      const bars = el('div', 'mt-2.5 space-y-2.5');
+      for (const w of ['w-full', 'w-11/12', 'w-2/3']) bars.append(el('div', `h-2.5 animate-pulse rounded-full bg-indigo-200 dark:bg-indigo-900 ${w}`));
+      box.append(label, bars);
+      return box;
+    }
+    if (panel.kind === 'bullets') {
+      const box = el('div', panelClass('info'));
+      const head = el('div', 'flex items-center justify-between gap-2 text-[13px]');
+      head.append(el('span', 'font-semibold text-indigo-700 dark:text-indigo-300', 'AI summary'), el('span', 'text-zinc-600 dark:text-zinc-400', 'May contain mistakes'));
+      const ul = el('ul', 'mt-2.5 list-disc space-y-1.5 pl-[18px]');
+      for (const b of panel.bullets) ul.append(el('li', '', b));
+      const foot = el('div', 'mt-1 flex items-center gap-5');
+      const open = document.createElement('a');
+      open.className = 'inline-flex min-h-11 items-center text-sm font-semibold text-indigo-700 no-underline hover:underline dark:text-indigo-300';
+      open.textContent = 'Read the full post';
+      if (isHttpUrl(item.link)) open.href = item.link;
+      open.target = '_blank';
+      open.rel = 'noopener noreferrer';
+      foot.append(panelButton('data-summary-hide', 'Hide summary'), open);
+      box.append(head, ul, foot);
+      return box;
+    }
+    const text = {
+      error: ["Couldn't summarise this post. The AI service didn't answer, or the page has no readable text.", 'warn'],
+      limit: ["You've used today's summaries. They reset at midnight UTC.", 'warn'],
+      'site-limit': ["Today's AI allowance is used up. Summaries are back after midnight UTC. Posts already summarised stay available.", 'warn'],
+      signin: ['Summaries use a shared daily AI allowance, so they are for signed-in readers.', 'plain'],
+    }[panel.kind] as [string, 'warn' | 'plain'];
+    const box = el('div', panelClass(panel.kind === 'error' ? 'error' : text[1]));
+    box.setAttribute('role', panel.kind === 'error' ? 'alert' : 'status');
+    if (panel.kind === 'signin') box.append(el('p', 'font-semibold', 'Sign in to summarise posts'));
+    box.append(el('p', panel.kind === 'signin' ? 'text-zinc-600 dark:text-zinc-400' : '', text[0]));
+    if (panel.kind === 'error') box.append(panelButton('data-summary-retry', 'Try again', 'text-red-800 underline dark:text-red-200'));
+    if (panel.kind === 'signin') {
+      const b = el('button', 'mt-3 inline-flex h-11 items-center rounded-full bg-zinc-900 px-5 text-sm font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300', 'Sign in with Google');
+      b.setAttribute('type', 'button');
+      b.setAttribute('data-summary-signin', '');
+      box.append(b);
+    }
+    return box;
+  }
+
+  const itemFor = (link: string): Item | undefined => byLink.get(link) ?? (saved[link] ? { source: saved[link].item.source, title: saved[link].item.title, date: saved[link].item.date, link, summary: '' } : undefined);
+
+  // Redraws one post's row (its card and button), and keeps the keyboard focus on its Summarise button.
+  function refreshRow(link: string) {
+    const old = [...list.querySelectorAll<HTMLElement>('li[data-link]')].find((li) => li.dataset.link === link);
+    const item = itemFor(link);
+    if (!old || !item) return;
+    const hadFocus = old.contains(document.activeElement);
+    const fresh = renderItem(item);
+    old.replaceWith(fresh);
+    if (hadFocus) (fresh.querySelector('[data-summarise], [data-summary-hide], [data-summary-retry]') as HTMLElement | null)?.focus();
+  }
+
+  async function summarise(link: string) {
+    const item = itemFor(link);
+    if (!item) return;
+    const known = summaries.get(link);
+    if (known) {
+      panels.set(link, { kind: 'bullets', bullets: known });
+      refreshRow(link);
+      return;
+    }
+    if (!signedIn) {
+      panels.set(link, { kind: 'signin' });
+      refreshRow(link);
+      return;
+    }
+    panels.set(link, { kind: 'loading' });
+    refreshRow(link);
+    let panel: Panel = { kind: 'error' };
+    try {
+      const res = await fetch('/api/summary', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ link, title: item.title }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { bullets?: string[]; error?: string };
+      if (res.ok && Array.isArray(body.bullets) && body.bullets.length) {
+        summaries.set(link, body.bullets);
+        panel = { kind: 'bullets', bullets: body.bullets };
+      } else if (res.status === 401) panel = { kind: 'signin' };
+      else if (body.error === 'limit') panel = { kind: 'limit' };
+      else if (body.error === 'site-limit') {
+        panel = { kind: 'site-limit' };
+        summariesPaused = true;
+      }
+    } catch {
+      // The offline or failed request shows the same "try again" card.
+    }
+    panels.set(link, panel);
+    if (summariesPaused) render();
+    else refreshRow(link);
+  }
+
+  function onSummariseClick(link: string) {
+    const panel = panels.get(link);
+    if (panel?.kind === 'loading') return;
+    if (panel?.kind === 'bullets') {
+      panels.delete(link);
+      refreshRow(link);
+    } else if (!(summariesPaused && !summaries.has(link))) {
+      void summarise(link);
+    }
+  }
 
   const BLUE = ['text-blue-700', 'dark:text-blue-400'];
   const GREY = ['text-zinc-600', 'dark:text-zinc-400'];
@@ -387,6 +522,21 @@ const tabBtn =
     save.title = isSaved ? 'Remove from saved' : 'Save for later';
     save.setAttribute('aria-pressed', String(isSaved));
     setTint(save, isSaved);
+    const sum = li.querySelector('[data-summarise]') as HTMLButtonElement;
+    const panel = panels.get(link);
+    const shown = panel?.kind === 'bullets';
+    const busy = panel?.kind === 'loading';
+    const blocked = summariesPaused && !summaries.has(link);
+    const label = busy ? 'Summarising, please wait' : shown ? 'Hide summary' : blocked ? 'Summaries are unavailable until tomorrow' : 'Summarise this post';
+    sum.innerHTML = `${iconSvg('sparkle', 20)}<span class="hidden sm:inline">${shown ? 'Summary' : 'Summarise'}</span>`;
+    sum.setAttribute('aria-label', label);
+    sum.title = label;
+    sum.setAttribute('aria-pressed', String(shown));
+    sum.setAttribute('aria-busy', String(busy));
+    sum.setAttribute('aria-disabled', String(blocked));
+    sum.classList.toggle('opacity-60', blocked);
+    for (const c of ['bg-indigo-100', 'dark:bg-indigo-950']) sum.classList.toggle(c, shown || busy);
+    setTint(sum, shown || busy);
   }
 
   // A post's own topics, or its blog's label when it has none (older stored posts, and the visitor's own feeds).
@@ -446,8 +596,8 @@ const tabBtn =
     setMarked(name, item.source);
     meta1.append(logoEl(item.source), name, el('span', '', when));
     const buttons = el('div', '-my-1 -mr-2 flex shrink-0');
-    for (const attr of ['save', 'toggle']) {
-      const b = el('button', 'inline-flex h-10 w-10 items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800');
+    for (const attr of ['summarise', 'save', 'toggle']) {
+      const b = el('button', `inline-flex h-10 items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 ${attr === 'summarise' ? 'min-w-10 gap-1.5 px-2.5 text-sm font-semibold' : 'w-10'}`);
       b.setAttribute('type', 'button');
       b.setAttribute(`data-${attr}`, '');
       buttons.append(b);
@@ -463,12 +613,14 @@ const tabBtn =
     link.rel = 'noopener noreferrer';
     heading.append(link);
     article.append(metaRow, heading);
-    if (item.summary && view !== 'saved') {
+    const panel = panels.get(item.link);
+    if (item.summary && view !== 'saved' && !panel) {
       const p = el('p', 'line-clamp-2 text-[15px] text-zinc-600 dark:text-zinc-400');
       setMarked(p, item.summary);
       p.dataset.summary = '';
       article.append(p);
     }
+    if (panel) article.append(renderPanel(item, panel));
     li.append(article);
     applyRowState(li);
     return li;
@@ -726,6 +878,14 @@ const tabBtn =
       if (e.type === 'click') setRead(li, !isRead(read, li.dataset.link!));
     } else if (target.closest('[data-save]')) {
       if (e.type === 'click') toggleSaved(li);
+    } else if (target.closest('[data-summarise]')) {
+      if (e.type === 'click') onSummariseClick(li.dataset.link!);
+    } else if (target.closest('[data-summary-hide]')) {
+      if (e.type === 'click') onSummariseClick(li.dataset.link!);
+    } else if (target.closest('[data-summary-retry]')) {
+      if (e.type === 'click') void summarise(li.dataset.link!);
+    } else if (target.closest('[data-summary-signin]')) {
+      if (e.type === 'click') (document.getElementById('signin-dialog') as HTMLDialogElement | null)?.showModal();
     } else if (target.closest('a') && (e.type === 'click' || e.button === 1)) {
       setRead(li, true);
     }

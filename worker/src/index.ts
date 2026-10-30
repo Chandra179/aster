@@ -8,10 +8,12 @@ import { json } from './http.ts';
 import { aiOn, aiStatus, ensureTopics, makeClassifier } from './ai-classify.ts';
 import { HEAD_KEY, RSS_ITEMS, renderRss, runIngest, type Env, type Reads } from './ingest.ts';
 import { newestFirst } from './store.ts';
+import { allowedHosts, handleSummary } from './summary.ts';
 import { evaluate, type Label } from './ai-eval.ts';
 import labels from '../eval/labels.json';
 
 const CACHE = 'public, max-age=300';
+const summaryHosts = allowedHosts(sources);
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -55,6 +57,11 @@ export default {
       if (request.method === 'GET') return handleGetState(request, env);
       if (request.method === 'POST') return handlePostState(request, env);
       return json({ error: 'Method not allowed' }, 405, { allow: 'GET, POST' });
+    }
+
+    if (pathname === '/api/summary') {
+      if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, { allow: 'POST' });
+      return handleSummary(request, env, summaryHosts);
     }
 
     if (pathname === '/api/ai-status') return Response.json(await aiStatus(env), { headers: { 'cache-control': 'no-store' } });

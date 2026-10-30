@@ -97,3 +97,12 @@ curl http://127.0.0.1:8787/reads.json
 - Free plan: 10 ms of CPU per invocation, so one feed per cron run (`SOURCES_PER_RUN` in `worker/src/ingest.ts`).
 - Runs with nothing due write nothing to KV.
 - Free plan: 1,000 KV writes per day. At most one write per run is 288 a day.
+
+## AI summaries
+
+The Summarise button on a post calls `POST /api/summary` (`src/summary.ts`). It is for signed-in readers, needs the
+database (migration `0004_summaries.sql`) and the Workers AI binding, and is on while `SUMMARY` is `"on"` in
+`wrangler.jsonc`. The Worker fetches the post page (only on the hosts of the sources in `src/data/sources.json`),
+sends up to 6,000 characters to `SUMMARY_MODEL`, and keeps the 3 bullets in D1, so a post is summarised once. Each UTC
+day it makes at most `SUMMARY_PER_USER_DAY` (10) summaries per reader and `SUMMARY_SITE_DAY` (300) in total, so the free
+10,000-neuron allowance is shared safely with the topic stage. Cached summaries are always free to read.

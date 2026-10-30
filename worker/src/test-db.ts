@@ -6,7 +6,7 @@ export const skip = !sqlite && 'node:sqlite is not available';
 
 export function fakeD1() {
   const db = new sqlite!.DatabaseSync(':memory:');
-  for (const file of ['0001_init.sql', '0002_saved.sql', '0003_user_feeds.sql']) {
+  for (const file of ['0001_init.sql', '0002_saved.sql', '0003_user_feeds.sql', '0004_summaries.sql']) {
     db.exec(readFileSync(new URL(`../../migrations/${file}`, import.meta.url), 'utf8'));
   }
   const stmt = (sql: string, params: unknown[] = []) => ({

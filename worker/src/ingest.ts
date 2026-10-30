@@ -56,6 +56,11 @@ export interface Env {
   AI_MODEL?: string;
   // "on" only while measuring topic quality: opens /api/ai-eval (see ai-eval.ts).
   AI_EVAL?: string;
+  // "on" opens POST /api/summary (see summary.ts); the model and the daily limits are optional.
+  SUMMARY?: string;
+  SUMMARY_MODEL?: string;
+  SUMMARY_PER_USER_DAY?: string;
+  SUMMARY_SITE_DAY?: string;
 }
 
 // What a run reports. The posts are parsed only when asked for: only the AI topic builder and tests need them.
