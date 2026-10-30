@@ -64,8 +64,8 @@ public/                  logos, favicon, _headers (cache + security headers)
 3. **Parse** – `fast-xml-parser` handles RSS and Atom; text is stripped to a ≤200-char summary, ≤100 items per source, feed text capped at 100 KB.
 4. **Categorize** – `categorize()` (`src/lib/categories.ts`) scores tags/title/summary against keyword rules for 7 fixed topics and returns up to 2 topics plus a confidence (`by: rules | weak | label | ai`).
 5. **AI fallback** – for low-confidence *new* posts only, if `AI_CLASSIFY=on`, the classifier assigns a topic via embeddings (see §5).
-6. **Merge** – fresh posts merge into that source's archive (50 kept per source; posts that fall out of the feed stay).
-7. **Write** – the `aggregate` KV key, plus derived `reads-json` (full) and `reads-head` (newest posts, small) copies. Runs with nothing due write nothing (KV write budget: ≤288/day from this cron).
+6. **Merge** – fresh posts merge into that source's archive (`MAX_ITEMS_PER_SOURCE` = 30 listed + 20 older kept; posts that fall out of the feed stay).
+7. **Write** – the `aggregate` KV key, plus derived `reads-json` (full) and `reads-head` (the 3 newest posts per source, `HEAD_PER_SOURCE`, small) copies. Runs with nothing due write nothing (KV write budget: ≤288/day from this cron).
 
 **Storage format** (`store.ts`): `aggregate` is a *text* blob with one line per source (header + per-source lines). A run parses only the line it is updating and copies the other lines verbatim, because deserialising ~1,000 posts alone would exceed the CPU budget.
 
@@ -73,7 +73,7 @@ public/                  logos, favicon, _headers (cache + security headers)
 
 - `/reads.json` and `/reads-head.json` (`reads.ts`): served from KV with `Cache-Control: max-age=300` and a long stale window; if absent (fresh deploy) the request itself triggers one `runIngest`, else `503` with `Retry-After`.
 - The page loads the small **head** list first so it can paint quickly, then the full list.
-- `/reads.xml`: RSS of the newest 50 posts, rendered from the head copy.
+- `/reads.xml`: RSS of the 50 newest posts *among the head copy* (about 3 per source, ~100 posts), so changing `HEAD_PER_SOURCE` or `RSS_ITEMS` changes what feed readers see.
 
 ### 3.3 Accounts and sync (optional)
 
@@ -113,7 +113,7 @@ Detailed in [`docs/ai-classification-design.md`](docs/ai-classification-design.m
 1. **Rules first** (`categories.ts`): weighted keyword match (tags 3, title 2, summary 1) over 7 topics: AI and ML, Infrastructure, Security, Data, Languages, Web and Mobile, Product and Business. Max 2 topics. Below `LOW_SCORE` the post is low-confidence and falls back to the source's label.
 2. **Embedding fallback** (`ai-classify.ts`, `ai-topics.ts`): topic "centres" are the mean embeddings (`bge-small-en-v1.5`) of real posts the rules were sure about (≤8 per blog, ≤40 per topic), cached in KV (`topics:v2`), rebuilt every 14 days. A leave-one-out `agreement` ≥ 0.6 gates the stage (`ready`). Posts are embedded ≤20 per run in one batched call; nearest centre by cosine similarity wins, with a second topic if within 0.04, and posts below `minSim` keep the label.
 3. **Budget guard**: estimated tokens per UTC day capped at 3 M (`DAILY_TOKEN_CAP`, ≈60% of the free allowance); the classifier never throws – on any failure the rules' answer stands.
-4. `/api/ai-status` reports readiness/agreement; `/api/ai-eval` (temporary, `AI_EVAL=on`) scores the method against `worker/eval/labels.json`.
+4. `/api/ai-status` reports readiness/agreement; `/api/ai-eval` (temporary, unauthenticated, and currently left `AI_EVAL=on` in `wrangler.jsonc`, so live in production; it should be removed) scores the method against `worker/eval/labels.json`.
 
 ## 6. Data model
 
