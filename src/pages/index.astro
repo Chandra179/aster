@@ -360,7 +360,7 @@ const tabBtn =
 
   // AI summaries (POST /api/summary). `summaries` keeps every summary fetched in this visit, so opening one again costs
   // nothing; `panels` is what each post's card currently shows. Cards are built from text nodes, never from HTML.
-  type Panel = { kind: 'loading' } | { kind: 'bullets'; bullets: string[] } | { kind: 'error' | 'limit' | 'site-limit' | 'signin' };
+  type Panel = { kind: 'loading' } | { kind: 'bullets'; bullets: string[] } | { kind: 'error'; reason?: string } | { kind: 'limit' | 'site-limit' | 'signin' };
   const summaries = new Map<string, string[]>();
   const panels = new Map<string, Panel>();
   let summariesPaused = false;
@@ -416,7 +416,7 @@ const tabBtn =
     const box = el('div', panelClass(panel.kind === 'error' ? 'error' : text[1]));
     box.setAttribute('role', panel.kind === 'error' ? 'alert' : 'status');
     if (panel.kind === 'signin') box.append(el('p', 'font-semibold', 'Sign in to summarise posts'));
-    box.append(el('p', panel.kind === 'signin' ? 'text-zinc-600 dark:text-zinc-400' : '', text[0]));
+    box.append(el('p', panel.kind === 'signin' ? 'text-zinc-600 dark:text-zinc-400' : '', panel.kind === 'error' && panel.reason ? `${text[0]} (${panel.reason})` : text[0]));
     if (panel.kind === 'error') box.append(panelButton('data-summary-retry', 'Try again', 'text-red-800 underline dark:text-red-200'));
     if (panel.kind === 'signin') {
       const b = el('button', 'mt-3 inline-flex h-11 items-center rounded-full bg-zinc-900 px-5 text-sm font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300', 'Sign in with Google');
@@ -463,12 +463,13 @@ const tabBtn =
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ link, title: item.title }),
       });
-      const body = (await res.json().catch(() => ({}))) as { bullets?: string[]; error?: string };
+      const body = (await res.json().catch(() => ({}))) as { bullets?: string[]; error?: string; reason?: string };
       if (res.ok && Array.isArray(body.bullets) && body.bullets.length) {
         summaries.set(link, body.bullets);
         panel = { kind: 'bullets', bullets: body.bullets };
       } else if (res.status === 401) panel = { kind: 'signin' };
       else if (body.error === 'limit') panel = { kind: 'limit' };
+      else if (body.reason) panel = { kind: 'error', reason: body.reason };
       else if (body.error === 'site-limit') {
         panel = { kind: 'site-limit' };
         summariesPaused = true;

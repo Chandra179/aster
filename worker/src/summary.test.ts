@@ -168,7 +168,7 @@ test('a page with too little text is 422 and not charged', { skip }, async () =>
   };
   const res = await handleSummary(post({ link: LINK }, await user('u')), env, HOSTS, deps, NOW);
   assert.equal(res.status, 422);
-  assert.deepEqual(await res.json(), { error: 'unreadable' });
+  assert.deepEqual(await res.json(), { error: 'unreadable', reason: 'not enough text' });
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM summary_usage').get()!.n, 0);
 });
 
@@ -178,6 +178,11 @@ test('fetchPageText refuses a redirect to a host that is not allowed', async () 
     return new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/x' } });
   }) as unknown as typeof fetch;
   await assert.rejects(fetchPageText(LINK, HOSTS, fetcher), /address not allowed/);
+});
+
+test('fetchPageText says which HTTP status the site answered', async () => {
+  const fetcher = (async () => new Response('no', { status: 403 })) as unknown as typeof fetch;
+  await assert.rejects(fetchPageText(LINK, HOSTS, fetcher), /answered HTTP 403/);
 });
 
 test('fetchPageText gives up after too many redirects', async () => {

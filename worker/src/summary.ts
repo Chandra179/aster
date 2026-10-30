@@ -134,7 +134,7 @@ async function extractText(bytes: Uint8Array): Promise<string> {
     .transform(new Response(bytes as unknown as BodyInit))
     .arrayBuffer();
   const pick = [buckets.article, buckets.main, buckets.page].map((t) => t.replace(/\s+/g, ' ').trim()).find((t) => t.length >= MIN_TEXT_CHARS);
-  if (!pick) throw new Unreadable('not enough text');
+  if (!pick) throw new Unreadable(`only ${Math.max(...Object.values(buckets).map((t) => t.replace(/\s+/g, ' ').trim().length))} characters of paragraph text in ${bytes.length} bytes`);
   return pick.slice(0, MAX_TEXT_CHARS);
 }
 
@@ -153,7 +153,7 @@ export async function fetchPageText(link: string, hosts: string[], fetcher: type
       url = new URL(next, url).toString();
       continue;
     }
-    if (!res.ok) throw new Unreadable(`HTTP ${res.status}`);
+    if (!res.ok) throw new Unreadable(`the site answered HTTP ${res.status}`);
     return extractText(await readLimited(res));
   }
   throw new Unreadable('too many redirects');
@@ -217,7 +217,8 @@ export async function handleSummary(
     const text = await deps.pageText(link, hosts);
     bullets = parseBullets(await deps.ask(env, model, buildMessages(typeof title === 'string' ? title : '', text)));
   } catch (err) {
-    if (err instanceof Unreadable) return failure('unreadable', 422);
+    // The reason (for example "the site answered HTTP 403") says whether the site refuses us or the page has no text.
+    if (err instanceof Unreadable) return json({ error: 'unreadable', reason: err.message }, 422);
     console.error('summary failed', err);
     return failure('failed', 502);
   }
