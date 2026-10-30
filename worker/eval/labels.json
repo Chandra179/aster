@@ -1,748 +1,1104 @@
 [
-{
-"source": "Google DeepMind",
-"title": "Gemini 4 Carbon: Our next frontier model",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Google DeepMind",
-"title": "Developing Gemini 4 Argon responsibly and safely",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Google DeepMind",
-"title": "Gemini 4 Argon: Built to solve your hardest problems",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Google DeepMind",
-"title": "Introducing Gemini 3.8 Live and 3.8 Live Extended Thinking",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Google DeepMind",
-"title": "Introducing Gemini 3.8 Flash and 3.8 Flash Cyber",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Google DeepMind",
-"title": "Gemini Omni 1.1 Flash lets you build with more control",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Google DeepMind",
-"title": "Introducing Gemini 3.7 Flash",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Google DeepMind",
-"title": "We’re launching Lyria 3.5 in Google Flow Music, with advances across musicality, lyrics, vocals, and creative control",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Google DeepMind",
-"title": "Proactive cyber defense for governments and enterprises",
-"summary": "",
-"topics": [
-"Security"
-]
-},
-{
-"source": "Google DeepMind",
-"title": "Introducing Gemini 3.8 Live with Live Avatar",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Google DeepMind",
-"title": "Beyond tree cover: mapping the world’s forest types",
-"summary": "A global map categorizing every 10-meter patch of land on Earth into distinct forest types.",
-"topics": [
-"Data"
-]
-},
-{
-"source": "Google DeepMind",
-"title": "AlphaGenome Atlas: A predictive map of every possible DNA letter change in the human genome",
-"summary": "AlphaGenome Atlas maps the molecular effects of 9 billion single-letter DNA variants across the human genome.",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Anthropic",
-"title": "Claude reveals ECDSA curve origins",
-"summary": "The decades-old mystery of the origins of one of the most popular cryptographic standards has been explained.",
-"topics": [
-"AI and ML",
-"Security"
-]
-},
-{
-"source": "Anthropic",
-"title": "Strengthening our defenses against distillation attacks",
-"summary": "Strengthening our defenses against distillation attacks",
-"topics": [
-"Security",
-"AI and ML"
-]
-},
-{
-"source": "Anthropic",
-"title": "Investigating unintended model actions in our evaluations and internal use",
-"summary": "This report describes examples of unintended model actions we’ve observed during evaluations and internal use of Claude.",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Anthropic",
-"title": "Launching an opt-in vulnerability-finding service for open-source software",
-"summary": "We’re making available OSS Scanner, an opt-in vulnerability scanner for the open-source ecosystem.",
-"topics": [
-"Security"
-]
-},
-{
-"source": "Anthropic",
-"title": "The missing map of the sky",
-"summary": "Brice Ménard, an astrophysicist at Johns Hopkins University and a researcher at Anthropic, explains how he worked with Claude Science to produce the first complete map of the sky in UV light.",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Anthropic",
-"title": "Redesigning source control at Anthropic",
-"summary": "As our merges per day grew more than tenfold, source control became our biggest development bottleneck. Here, we share how we migrated to an in-house version control system in five months.",
-"topics": [
-"Infrastructure"
-]
-},
-{
-"source": "Anthropic",
-"title": "What work can robots do?",
-"summary": "We built an index of how well today’s robots can perform US job tasks. Robots can already do three-quarters of physical tasks, mostly in limited settings.",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Anthropic",
-"title": "Scenarios for our economic future",
-"summary": "Anthropic’s Economics team is sharing a new model of how AI may affect economic growth, jobs, wages, and more by 2030.",
-"topics": [
-"Product and Business",
-"AI and ML"
-]
-},
-{
-"source": "Anthropic",
-"title": "Formalizing Fermat's Last Theorem",
-"summary": "We are sharing the first complete computer-checked proof of Fermat’s Last Theorem. Claude worked largely autonomously over 11 days to write the proof in the Lean programming language.",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "OpenAI",
-"title": "The future of the firm",
-"summary": "How AI might enter the org chart—beneath, beside, and between us.",
-"topics": [
-"Product and Business",
-"AI and ML"
-]
-},
-{
-"source": "OpenAI",
-"title": "Introducing GPT-6.1 Terra",
-"summary": "Bringing fast and capable computer use to everyone",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "OpenAI",
-"title": "How Check Point accelerates vulnerability research with Daybreak",
-"summary": "With OpenAI Daybreak, Check Point speeds up the research behind new security protections, enabling its analysts to turn vulnerability intelligence into customer defenses faster.",
-"topics": [
-"Security",
-"AI and ML"
-]
-},
-{
-"source": "OpenAI",
-"title": "Broad access through consistent standards",
-"summary": "How OpenAI works with distribution partners to uphold consistent safeguards, support responsible access, and clarify expectations in our Usage Policies.",
-"topics": [
-"Product and Business",
-"AI and ML"
-]
-},
-{
-"source": "OpenAI",
-"title": "Working with academic communities to build scientific understanding",
-"summary": "OpenAI shares model results on the Kakeya conjecture, Exponential Time Hypothesis, and quantum chromodynamics.",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "OpenAI",
-"title": "How we detect frontier model misalignment",
-"summary": "OpenAI uses layered monitoring to detect frontier model misalignment and unauthorized agent behavior so responders can intervene before incidents escalate.",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "OpenAI",
-"title": "Build more responsive apps with the Decisions API",
-"summary": "Fast, focused, low-cost decisions for any application.",
-"topics": [
-"AI and ML",
-"Web and Mobile"
-]
-},
-{
-"source": "OpenAI",
-"title": "ChatGPT Ads expands to 26 new countries as over 100,000 advertisers have used the platform",
-"summary": "From local businesses to global brands, more advertisers can now reach people as they explore, compare and decide what to buy in ChatGPT.",
-"topics": [
-"Product and Business"
-]
-},
-{
-"source": "OpenAI",
-"title": "Uber brings ChatGPT Work to all employees with OpenAI",
-"summary": "Uber is rolling out ChatGPT Work to more than 30,000 employees, helping teams research, analyze data, create presentations, and complete complex workflows.",
-"topics": [
-"Product and Business"
-]
-},
-{
-"source": "Go",
-"title": "Why Go had to hardcode a block on broken certs",
-"summary": "#621 — October 23, 2026 Read the Web Version Go Weekly Interactive Refactoring in gopls — LSP refactorings can't 'ask' you anything",
-"topics": [
-"Languages",
-"Security"
-]
-},
-{
-"source": "Go",
-"title": "Help set Go's priorities for next year",
-"summary": "Share your experience with Go in the 2026 Go Developer Survey, open through November 3.",
-"topics": [
-"Languages"
-]
-},
-{
-"source": "Go",
-"title": "Hooking into the Go toolchain",
-"summary": "#620 — October 9, 2026 Read the Web Version We're back, but we're taking another break next week, so we'll see you again on Friday, October 23!",
-"topics": [
-"Languages"
-]
-},
-{
-"source": "Go",
-"title": "Go 1.27's portable SIMD",
-"summary": "#619 — September 25, 2026 Read the Web Version We're taking a break next week, so we'll be back on Friday, October 9. Platform-Independent SIMD in Go",
-"topics": [
-"Languages"
-]
-},
-{
-"source": "Go",
-"title": "A native IDE written in Go goes open source",
-"summary": "#618 — September 18, 2026 Read the Web Version Go Weekly Size-Specialized Memory Allocation in Go 1.27",
-"topics": [
-"Languages"
-]
-},
-{
-"source": "Go",
-"title": "Better HTTP/1 connection reuse",
-"summary": "Go 1.27 includes a change to the HTTP client that can make programs sending many sequential HTTP/1 requests significantly faster.",
-"topics": [
-"Languages"
-]
-},
-{
-"source": "Signal",
-"title": "Label yourself",
-"summary": "We all take on different roles in relation to our friends, neighbors, family members, and colleagues. Keep those different roles clear in your many Signal group chats by using group member labels",
-"topics": [
-"Web and Mobile"
-]
-},
-{
-"source": "Signal",
-"title": "Signal Polls: Yes, no, maybe (yes!)",
-"summary": "Signal polling: An easier way to see what your group chat really thinks and feels. Read more...",
-"topics": [
-"Web and Mobile"
-]
-},
-{
-"source": "Signal",
-"title": "Quantum Resistance and the Signal Protocol",
-"summary": "The Signal Protocol is a set of cryptographic specifications that provides end-to-end encryption for private communications exchanged daily by billions of people around the world.",
-"topics": [
-"Security"
-]
-},
-{
-"source": "Signal",
-"title": "Standing firm against threats to private and safe communication",
-"summary": "Signal exists to provide people everywhere with a tool for real private communication. That’s our only goal, and we take it very seriously.",
-"topics": [
-"Security"
-]
-},
-{
-"source": "Signal",
-"title": "New year, new CEO",
-"summary": "It’s a new year, and I’ve decided it’s a good time to replace myself as the CEO of Signal. I have now been working on Signal for almost a decade.",
-"topics": [
-"Product and Business"
-]
-},
-{
-"source": "Signal",
-"title": "Technology Deep Dive: Building a Faster ORAM Layer for Enclaves",
-"summary": "Private doesn’t mean lonely. Signal’s mission is to help you connect with people in a secure way. This means that you need to know which of your contacts are also on Signal.",
-"topics": [
-"Security"
-]
-},
-{
-"source": "Signal",
-"title": "Improving first impressions on Signal",
-"summary": "The phenomenon of unsolicited and unwanted messaging dates back to the earliest communication platforms: from prehistoric cave graffiti and postal chain letters to popup ads and robocalls.",
-"topics": [
-"Security",
-"Web and Mobile"
-]
-},
-{
-"source": "Signal",
-"title": "By Default, Signal Doesn't Recall",
-"summary": "Signal Desktop now includes support for a new “Screen security” setting that is designed to help prevent your own computer from capturing screenshots of your Signal chats on Windows.",
-"topics": [
-"Security"
-]
-},
-{
-"source": "Signal",
-"title": "Help people in Iran reconnect to Signal – a request to our community",
-"summary": "Signal is currently blocked in Iran. To help people in the country access Signal, we are republishing and revising a post that we originally posted in February, 2021",
-"topics": [
-"Security"
-]
-},
-{
-"source": "Signal",
-"title": "Privacy is Priceless, but Signal is Expensive",
-"summary": "Signal is the world’s most widely used truly private messaging app, and our cryptographic technologies provide extra layers of privacy beyond the Signal app itself.",
-"topics": [
-"Product and Business"
-]
-},
-{
-"source": "Signal",
-"title": "New Features Roll Call: Fall 2023",
-"summary": "You should be able to communicate without worrying that every gossip tidbit, meme, or joke you share and who you share it with will get churned up into fodder for targeted ads",
-"topics": [
-"Web and Mobile"
-]
-},
-{
-"source": "Signal",
-"title": "Keep your phone number private with Signal usernames",
-"summary": "Signal’s mission and sole focus is private communication. For years, Signal has kept your messages private, your profile information",
-"topics": [
-"Security"
-]
-},
-{
-"source": "Signal",
-"title": "Introducing Signal Secure Backups",
-"summary": "In the past, if you broke or lost your phone, your Signal message history was gone. This has been a challenge for people whose most important conversations happen on Signal.",
-"topics": [
-"Security",
-"Web and Mobile"
-]
-},
-{
-"source": "Hugging Face",
-"title": "Granite Switch 4.1.1 — Update models like you update software",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Hugging Face",
-"title": "Welcome Le Chonk: Mistral Large 4 on Hugging Face",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Hugging Face",
-"title": "Apertus 1.5 Release Notes",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Hugging Face",
-"title": "MPS in PyTorch 2.15",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Hugging Face",
-"title": "Does Your Model Run on AWS Trainium? Look It Up",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Hugging Face",
-"title": "Run fast, private agents on-device with LFM2.5-24B-A2B",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Hugging Face",
-"title": "The model that didn't exist, so you made it yourself",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Hugging Face",
-"title": "The Agent Said It Was Done. The Database Disagreed.",
-"summary": "",
-"topics": [
-"AI and ML",
-"Data"
-]
-},
-{
-"source": "Hugging Face",
-"title": "Welcome RL Environments to the hub",
-"summary": "",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Discord",
-"title": "Cauldron Bubble w/o the Trouble? It’s Discord Halloween, Witches",
-"summary": "A cold wind whistles, a chill sets in. It’s Discord Halloween: Cauldron Chaos edition! We’ve got frights, we’ve got delights",
-"topics": [
-"Product and Business"
-]
-},
-{
-"source": "Discord",
-"title": "A letter to the Discord community in Brazil",
-"summary": "On the order from Brazil's ANPD to suspend screensharing and video features in the country, how we're complying, and our commitment to our community in Brazil.",
-"topics": [
-"Product and Business"
-]
-},
-{
-"source": "Discord",
-"title": "Making It Easier Than Ever to Connect with Friends in League & VAL!",
-"summary": "Link your Discord and Riot accounts to sync your friends lists, show your in-game activity as your Discord status",
-"topics": [
-"Web and Mobile"
-]
-},
-{
-"source": "Discord",
-"title": "Introducing: You Bar",
-"summary": "Introducing the You Bar: an update to the Discord mobile app that celebrates your identity, simpler navigation, and a peek at what’s next.",
-"topics": [
-"Web and Mobile"
-]
-},
-{
-"source": "Discord",
-"title": "Discord Patch Notes: October 6, 2026",
-"summary": "Check out the finer details of the more technical fixes implemented into Discord recently.",
-"topics": [
-"Web and Mobile"
-]
-},
-{
-"source": "Discord",
-"title": "Safer for Teens, Same Discord for Adults",
-"summary": "We’re launching a revamped, privacy-focused age assurance solution including methods that won’t require an ID or selfie.",
-"topics": [
-"Security",
-"Product and Business"
-]
-},
-{
-"source": "Discord",
-"title": "Cost Attribution in Discord’s API",
-"summary": "Discord's API spans 1700+ endpoints across hundreds of Kubernetes deployments. The challenge: tracking per-feature hosting costs without restructuring.",
-"topics": [
-"Infrastructure",
-"Data"
-]
-},
-{
-"source": "Discord",
-"title": "Making Content from Discoverable Servers Easier to Discover",
-"summary": "Starting on November 16, 2026, conversations in Discoverable Servers will be easier to find for people searching the web.",
-"topics": [
-"Web and Mobile"
-]
-},
-{
-"source": "Stripe",
-"title": "Why I tried to kill token billing (and why we kept it)",
-"summary": "Token billing is useful infrastructure, but usually a bad customer-facing pricing model. Your invoice should define the value your product delivers",
-"topics": [
-"Product and Business"
-]
-},
-{
-"source": "Stripe",
-"title": "OUSD is now the default stablecoin on Stripe",
-"summary": "Open USD (OUSD), a stablecoin built for global money movement, is now available across Stripe.",
-"topics": [
-"Product and Business"
-]
-},
-{
-"source": "Stripe",
-"title": "How the fastest-growing enterprises on Stripe scale globally",
-"summary": "Despite slower global economic growth and greater geopolitical fragmentation, the fastest-growing enterprises continue to look beyond their home markets",
-"topics": [
-"Product and Business"
-]
-},
-{
-"source": "Stripe",
-"title": "Trends from Money20/20 2026: The rise of “hidden” financial services",
-"summary": "As fintech products become increasingly capable, the infrastructure behind them fades into the background.",
-"topics": [
-"Product and Business"
-]
-},
-{
-"source": "Sentry",
-"title": "We just gave a million dollars to Open Source maintainers",
-"summary": "Sentry raised its Open Source budget from $750,000 to $1,000,000 this year. Here's why, and how we split it among maintainers and foundations.",
-"topics": [
-"Product and Business"
-]
-},
-{
-"source": "Sentry",
-"title": "Measuring soft navigation web vitals",
-"summary": "The Sentry JavaScript SDK v11 reports LCP, CLS, and INP for soft navigations. Here's what that reveals about your SPA, with interactive demos.",
-"topics": [
-"Web and Mobile"
-]
-},
-{
-"source": "Sentry",
-"title": "Should you use a log or a metric?",
-"summary": "If you already log it, you can probably just count the logs. Here's when a question deserves its own metric, shown with one signup handler.",
-"topics": [
-"Infrastructure",
-"Data"
-]
-},
-{
-"source": "Supabase",
-"title": "Scope your Personal Access Tokens",
-"summary": "Give each Personal Access Token only the organizations, projects, and permissions it needs.",
-"topics": [
-"Security"
-]
-},
-{
-"source": "Supabase",
-"title": "Getting started with the Supabase .NET SDK",
-"summary": "How to set up and use the Supabase C# client in .NET, for ASP.NET Core, Console Apps, Desktop, Unity and Mobile.",
-"topics": [
-"Languages"
-]
-},
-{
-"source": "Supabase",
-"title": "Ship changes to your Supabase backend with Grok Bot",
-"summary": "Supabase joins the SpaceXAI Partner Network: request a change in chat with Grok Bot, and Cursor builds and runs it on your Supabase backend.",
-"topics": [
-"AI and ML",
-"Data"
-]
-},
-{
-"source": "Supabase",
-"title": "Supabase is acquiring Turso",
-"summary": "Supabase is acquiring Turso to build the database infrastructure for agentic AI",
-"topics": [
-"Product and Business",
-"Data"
-]
-},
-{
-"source": "Shopify",
-"title": "Behind the build: 2025's BFCM globe in a pinball machine 🌎🕹️",
-"summary": "Real-time merchant sales rendered on our globe, Easter eggs galore, and a pinball machine because... why not?",
-"topics": [
-"Web and Mobile"
-]
-},
-{
-"source": "Shopify",
-"title": "Inside Shopify Hack Days: Building a prototype for music-playing pages",
-"summary": "How a Hack Days team built a music player, custom GLSL visualizers, and an artist toolkit for storefronts, all in three days.",
-"topics": [
-"Web and Mobile"
-]
-},
-{
-"source": "Shopify",
-"title": "How Shopify turns open models into task experts",
-"summary": "Sidekick’s frontier model hands its most token-heavy work to open models that Shopify post-trains and serves itself.",
-"topics": [
-"AI and ML"
-]
-},
-{
-"source": "Mozilla Hacks",
-"title": "Intent to Ship: JPEG XL",
-"summary": "It isn’t often that new image formats land in browsers. In the early 2000s we had JPEG, GIF, and PNG.",
-"topics": [
-"Web and Mobile"
-]
-},
-{
-"source": "Rust",
-"title": "Announcing rustup 1.29.2",
-"summary": "The rustup team is happy to announce the release of rustup version 1.29.2. Rustup is the recommended tool to install Rust",
-"topics": [
-"Languages"
-]
-},
-{
-"source": "Rust",
-"title": "Be alert: targeted attacks on prominent Rustaceans",
-"summary": "We believe that there is an ongoing campaign targeting rust-lang members and owners of popular crates that is attempting to compromise devices and accounts",
-"topics": [
-"Security"
-]
-},
-{
-"source": "Rust",
-"title": "Demoting i686 Windows targets to std-only",
-"summary": "With Rust 1.100.0, the following changes to 32-bit Windows targets will happen",
-"topics": [
-"Languages"
-]
-},
-{
-"source": "Rust",
-"title": "GitHub Actions leaking secrets when Miri output is cached",
-"summary": "The Rust Security Response Team was notified that Miri stores all environment variables to target/, allowing secrets to persist in caches.",
-"topics": [
-"Security"
-]
-},
-{
-"source": "Cloudflare",
-"title": "Introducing the Cloudflare PHP Capture the Flag challenge",
-"summary": "We are launching a PHP Capture the Flag challenge integrated with our Bug Bounty program to test our WAF protections.",
-"topics": [
-"Security",
-"Languages"
-]
-},
-{
-"source": "Cloudflare",
-"title": "Cloudflare DDoS Threat Report 2026 Q3: More swarms, fewer giants",
-"summary": "Cloudflare mitigated over 8,200 DDoS attacks per hour in Q3 2026 as attackers shifted to shorter, high-frequency strikes.",
-"topics": [
-"Security"
-]
-},
-{
-"source": "Meta",
-"title": "PrivacyLib: Privacy Controls at the Data Access Boundary",
-"summary": "This latest deep dive into Meta’s Privacy Aware Infrastructure (PAI) takes a look at PrivacyLib.",
-"topics": [
-"Security",
-"Data"
-]
-},
-{
-"source": "Google AI",
-"title": "Southeast Asia’s digital economy to hit $368 billion",
-"summary": "Widespread AI adoption is propelling Southeast Asia's digital economy to a projected $368 billion in 2026 and $1 trillion by 2035.",
-"topics": [
-"Product and Business"
-]
-},
-{
-"source": "Google Cloud",
-"title": "Cloud CISO Perspectives: Introducing new $250,000 tier for Google Cloud VRP (Q&A)",
-"summary": "Welcome to the second Cloud CISO Perspectives for October 2026. Today, Chris Betz talks with Michael Cote, our vulnerability rewards program lead",
-"topics": [
-"Security"
-]
-},
-{
-"source": "NVIDIA",
-"title": "Slice Into GFN Thursday: ‘Phantom Blade Zero’ Launches on GeForce NOW",
-"summary": "This Halloween week, GFN Thursday is delivering a fresh batch of gaming treats.",
-"topics": [
-"Web and Mobile"
-]
-}
+ {
+  "source": "Google DeepMind",
+  "title": "Gemini 4 Carbon: Our next frontier model",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Google DeepMind",
+  "title": "Developing Gemini 4 Argon responsibly and safely",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Google DeepMind",
+  "title": "Gemini 4 Argon: Built to solve your hardest problems",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Google DeepMind",
+  "title": "Introducing Gemini 3.8 Live and 3.8 Live Extended Thinking",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Google DeepMind",
+  "title": "Introducing Gemini 3.8 Flash and 3.8 Flash Cyber",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Google DeepMind",
+  "title": "Gemini Omni 1.1 Flash lets you build with more control",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Google DeepMind",
+  "title": "Introducing Gemini 3.7 Flash",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Google DeepMind",
+  "title": "We’re launching Lyria 3.5 in Google Flow Music, with advances across musicality, lyrics, vocals, and creative control",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Google DeepMind",
+  "title": "Proactive cyber defense for governments and enterprises",
+  "summary": "",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Google DeepMind",
+  "title": "Introducing Gemini 3.8 Live with Live Avatar",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Google DeepMind",
+  "title": "Beyond tree cover: mapping the world’s forest types",
+  "summary": "A global map categorizing every 10-meter patch of land on Earth into distinct forest types.",
+  "topics": [
+   "Data"
+  ]
+ },
+ {
+  "source": "Google DeepMind",
+  "title": "AlphaGenome Atlas: A predictive map of every possible DNA letter change in the human genome",
+  "summary": "AlphaGenome Atlas maps the molecular effects of 9 billion single-letter DNA variants across the human genome.",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Anthropic",
+  "title": "Claude reveals ECDSA curve origins",
+  "summary": "The decades-old mystery of the origins of one of the most popular cryptographic standards has been explained.",
+  "topics": [
+   "AI and ML",
+   "Security"
+  ]
+ },
+ {
+  "source": "Anthropic",
+  "title": "Strengthening our defenses against distillation attacks",
+  "summary": "Strengthening our defenses against distillation attacks",
+  "topics": [
+   "Security",
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Anthropic",
+  "title": "Investigating unintended model actions in our evaluations and internal use",
+  "summary": "This report describes examples of unintended model actions we’ve observed during evaluations and internal use of Claude.",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Anthropic",
+  "title": "Launching an opt-in vulnerability-finding service for open-source software",
+  "summary": "We’re making available OSS Scanner, an opt-in vulnerability scanner for the open-source ecosystem.",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Anthropic",
+  "title": "The missing map of the sky",
+  "summary": "Brice Ménard, an astrophysicist at Johns Hopkins University and a researcher at Anthropic, explains how he worked with Claude Science to produce the first complete map of the sky in UV light.",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Anthropic",
+  "title": "Redesigning source control at Anthropic",
+  "summary": "As our merges per day grew more than tenfold, source control became our biggest development bottleneck. Here, we share how we migrated to an in-house version control system in five months.",
+  "topics": [
+   "Infrastructure"
+  ]
+ },
+ {
+  "source": "Anthropic",
+  "title": "What work can robots do?",
+  "summary": "We built an index of how well today’s robots can perform US job tasks. Robots can already do three-quarters of physical tasks, mostly in limited settings.",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Anthropic",
+  "title": "Scenarios for our economic future",
+  "summary": "Anthropic’s Economics team is sharing a new model of how AI may affect economic growth, jobs, wages, and more by 2030.",
+  "topics": [
+   "Product and Business",
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Anthropic",
+  "title": "Formalizing Fermat's Last Theorem",
+  "summary": "We are sharing the first complete computer-checked proof of Fermat’s Last Theorem. Claude worked largely autonomously over 11 days to write the proof in the Lean programming language.",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "OpenAI",
+  "title": "The future of the firm",
+  "summary": "How AI might enter the org chart—beneath, beside, and between us.",
+  "topics": [
+   "Product and Business",
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "OpenAI",
+  "title": "Introducing GPT-6.1 Terra",
+  "summary": "Bringing fast and capable computer use to everyone",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "OpenAI",
+  "title": "How Check Point accelerates vulnerability research with Daybreak",
+  "summary": "With OpenAI Daybreak, Check Point speeds up the research behind new security protections, enabling its analysts to turn vulnerability intelligence into customer defenses faster.",
+  "topics": [
+   "Security",
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "OpenAI",
+  "title": "Broad access through consistent standards",
+  "summary": "How OpenAI works with distribution partners to uphold consistent safeguards, support responsible access, and clarify expectations in our Usage Policies.",
+  "topics": [
+   "Product and Business",
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "OpenAI",
+  "title": "Working with academic communities to build scientific understanding",
+  "summary": "OpenAI shares model results on the Kakeya conjecture, Exponential Time Hypothesis, and quantum chromodynamics.",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "OpenAI",
+  "title": "How we detect frontier model misalignment",
+  "summary": "OpenAI uses layered monitoring to detect frontier model misalignment and unauthorized agent behavior so responders can intervene before incidents escalate.",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "OpenAI",
+  "title": "Build more responsive apps with the Decisions API",
+  "summary": "Fast, focused, low-cost decisions for any application.",
+  "topics": [
+   "AI and ML",
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "OpenAI",
+  "title": "ChatGPT Ads expands to 26 new countries as over 100,000 advertisers have used the platform",
+  "summary": "From local businesses to global brands, more advertisers can now reach people as they explore, compare and decide what to buy in ChatGPT.",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "OpenAI",
+  "title": "Uber brings ChatGPT Work to all employees with OpenAI",
+  "summary": "Uber is rolling out ChatGPT Work to more than 30,000 employees, helping teams research, analyze data, create presentations, and complete complex workflows.",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Go",
+  "title": "Why Go had to hardcode a block on broken certs",
+  "summary": "#621 — October 23, 2026 Read the Web Version Go Weekly Interactive Refactoring in gopls — LSP refactorings can't 'ask' you anything",
+  "topics": [
+   "Languages",
+   "Security"
+  ]
+ },
+ {
+  "source": "Go",
+  "title": "Help set Go's priorities for next year",
+  "summary": "Share your experience with Go in the 2026 Go Developer Survey, open through November 3.",
+  "topics": [
+   "Languages"
+  ]
+ },
+ {
+  "source": "Go",
+  "title": "Hooking into the Go toolchain",
+  "summary": "#620 — October 9, 2026 Read the Web Version We're back, but we're taking another break next week, so we'll see you again on Friday, October 23!",
+  "topics": [
+   "Languages"
+  ]
+ },
+ {
+  "source": "Go",
+  "title": "Go 1.27's portable SIMD",
+  "summary": "#619 — September 25, 2026 Read the Web Version We're taking a break next week, so we'll be back on Friday, October 9. Platform-Independent SIMD in Go",
+  "topics": [
+   "Languages"
+  ]
+ },
+ {
+  "source": "Go",
+  "title": "A native IDE written in Go goes open source",
+  "summary": "#618 — September 18, 2026 Read the Web Version Go Weekly Size-Specialized Memory Allocation in Go 1.27",
+  "topics": [
+   "Languages"
+  ]
+ },
+ {
+  "source": "Go",
+  "title": "Better HTTP/1 connection reuse",
+  "summary": "Go 1.27 includes a change to the HTTP client that can make programs sending many sequential HTTP/1 requests significantly faster.",
+  "topics": [
+   "Languages"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "Label yourself",
+  "summary": "We all take on different roles in relation to our friends, neighbors, family members, and colleagues. Keep those different roles clear in your many Signal group chats by using group member labels",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "Signal Polls: Yes, no, maybe (yes!)",
+  "summary": "Signal polling: An easier way to see what your group chat really thinks and feels. Read more...",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "Quantum Resistance and the Signal Protocol",
+  "summary": "The Signal Protocol is a set of cryptographic specifications that provides end-to-end encryption for private communications exchanged daily by billions of people around the world.",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "Standing firm against threats to private and safe communication",
+  "summary": "Signal exists to provide people everywhere with a tool for real private communication. That’s our only goal, and we take it very seriously.",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "New year, new CEO",
+  "summary": "It’s a new year, and I’ve decided it’s a good time to replace myself as the CEO of Signal. I have now been working on Signal for almost a decade.",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "Technology Deep Dive: Building a Faster ORAM Layer for Enclaves",
+  "summary": "Private doesn’t mean lonely. Signal’s mission is to help you connect with people in a secure way. This means that you need to know which of your contacts are also on Signal.",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "Improving first impressions on Signal",
+  "summary": "The phenomenon of unsolicited and unwanted messaging dates back to the earliest communication platforms: from prehistoric cave graffiti and postal chain letters to popup ads and robocalls.",
+  "topics": [
+   "Security",
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "By Default, Signal Doesn't Recall",
+  "summary": "Signal Desktop now includes support for a new “Screen security” setting that is designed to help prevent your own computer from capturing screenshots of your Signal chats on Windows.",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "Help people in Iran reconnect to Signal – a request to our community",
+  "summary": "Signal is currently blocked in Iran. To help people in the country access Signal, we are republishing and revising a post that we originally posted in February, 2021",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "Privacy is Priceless, but Signal is Expensive",
+  "summary": "Signal is the world’s most widely used truly private messaging app, and our cryptographic technologies provide extra layers of privacy beyond the Signal app itself.",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "New Features Roll Call: Fall 2023",
+  "summary": "You should be able to communicate without worrying that every gossip tidbit, meme, or joke you share and who you share it with will get churned up into fodder for targeted ads",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "Keep your phone number private with Signal usernames",
+  "summary": "Signal’s mission and sole focus is private communication. For years, Signal has kept your messages private, your profile information",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "Introducing Signal Secure Backups",
+  "summary": "In the past, if you broke or lost your phone, your Signal message history was gone. This has been a challenge for people whose most important conversations happen on Signal.",
+  "topics": [
+   "Security",
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Hugging Face",
+  "title": "Granite Switch 4.1.1 — Update models like you update software",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Hugging Face",
+  "title": "Welcome Le Chonk: Mistral Large 4 on Hugging Face",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Hugging Face",
+  "title": "Apertus 1.5 Release Notes",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Hugging Face",
+  "title": "MPS in PyTorch 2.15",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Hugging Face",
+  "title": "Does Your Model Run on AWS Trainium? Look It Up",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Hugging Face",
+  "title": "Run fast, private agents on-device with LFM2.5-24B-A2B",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Hugging Face",
+  "title": "The model that didn't exist, so you made it yourself",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Hugging Face",
+  "title": "The Agent Said It Was Done. The Database Disagreed.",
+  "summary": "",
+  "topics": [
+   "AI and ML",
+   "Data"
+  ]
+ },
+ {
+  "source": "Hugging Face",
+  "title": "Welcome RL Environments to the hub",
+  "summary": "",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Discord",
+  "title": "Cauldron Bubble w/o the Trouble? It’s Discord Halloween, Witches",
+  "summary": "A cold wind whistles, a chill sets in. It’s Discord Halloween: Cauldron Chaos edition! We’ve got frights, we’ve got delights",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Discord",
+  "title": "A letter to the Discord community in Brazil",
+  "summary": "On the order from Brazil's ANPD to suspend screensharing and video features in the country, how we're complying, and our commitment to our community in Brazil.",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Discord",
+  "title": "Making It Easier Than Ever to Connect with Friends in League & VAL!",
+  "summary": "Link your Discord and Riot accounts to sync your friends lists, show your in-game activity as your Discord status",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Discord",
+  "title": "Introducing: You Bar",
+  "summary": "Introducing the You Bar: an update to the Discord mobile app that celebrates your identity, simpler navigation, and a peek at what’s next.",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Discord",
+  "title": "Discord Patch Notes: October 6, 2026",
+  "summary": "Check out the finer details of the more technical fixes implemented into Discord recently.",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Discord",
+  "title": "Safer for Teens, Same Discord for Adults",
+  "summary": "We’re launching a revamped, privacy-focused age assurance solution including methods that won’t require an ID or selfie.",
+  "topics": [
+   "Security",
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Discord",
+  "title": "Cost Attribution in Discord’s API",
+  "summary": "Discord's API spans 1700+ endpoints across hundreds of Kubernetes deployments. The challenge: tracking per-feature hosting costs without restructuring.",
+  "topics": [
+   "Infrastructure",
+   "Data"
+  ]
+ },
+ {
+  "source": "Discord",
+  "title": "Making Content from Discoverable Servers Easier to Discover",
+  "summary": "Starting on November 16, 2026, conversations in Discoverable Servers will be easier to find for people searching the web.",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Stripe",
+  "title": "Why I tried to kill token billing (and why we kept it)",
+  "summary": "Token billing is useful infrastructure, but usually a bad customer-facing pricing model. Your invoice should define the value your product delivers",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Stripe",
+  "title": "OUSD is now the default stablecoin on Stripe",
+  "summary": "Open USD (OUSD), a stablecoin built for global money movement, is now available across Stripe.",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Stripe",
+  "title": "How the fastest-growing enterprises on Stripe scale globally",
+  "summary": "Despite slower global economic growth and greater geopolitical fragmentation, the fastest-growing enterprises continue to look beyond their home markets",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Stripe",
+  "title": "Trends from Money20/20 2026: The rise of “hidden” financial services",
+  "summary": "As fintech products become increasingly capable, the infrastructure behind them fades into the background.",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Sentry",
+  "title": "We just gave a million dollars to Open Source maintainers",
+  "summary": "Sentry raised its Open Source budget from $750,000 to $1,000,000 this year. Here's why, and how we split it among maintainers and foundations.",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Sentry",
+  "title": "Measuring soft navigation web vitals",
+  "summary": "The Sentry JavaScript SDK v11 reports LCP, CLS, and INP for soft navigations. Here's what that reveals about your SPA, with interactive demos.",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Sentry",
+  "title": "Should you use a log or a metric?",
+  "summary": "If you already log it, you can probably just count the logs. Here's when a question deserves its own metric, shown with one signup handler.",
+  "topics": [
+   "Infrastructure",
+   "Data"
+  ]
+ },
+ {
+  "source": "Supabase",
+  "title": "Scope your Personal Access Tokens",
+  "summary": "Give each Personal Access Token only the organizations, projects, and permissions it needs.",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Supabase",
+  "title": "Getting started with the Supabase .NET SDK",
+  "summary": "How to set up and use the Supabase C# client in .NET, for ASP.NET Core, Console Apps, Desktop, Unity and Mobile.",
+  "topics": [
+   "Languages"
+  ]
+ },
+ {
+  "source": "Supabase",
+  "title": "Ship changes to your Supabase backend with Grok Bot",
+  "summary": "Supabase joins the SpaceXAI Partner Network: request a change in chat with Grok Bot, and Cursor builds and runs it on your Supabase backend.",
+  "topics": [
+   "AI and ML",
+   "Data"
+  ]
+ },
+ {
+  "source": "Supabase",
+  "title": "Supabase is acquiring Turso",
+  "summary": "Supabase is acquiring Turso to build the database infrastructure for agentic AI",
+  "topics": [
+   "Product and Business",
+   "Data"
+  ]
+ },
+ {
+  "source": "Shopify",
+  "title": "Behind the build: 2025's BFCM globe in a pinball machine 🌎🕹️",
+  "summary": "Real-time merchant sales rendered on our globe, Easter eggs galore, and a pinball machine because... why not?",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Shopify",
+  "title": "Inside Shopify Hack Days: Building a prototype for music-playing pages",
+  "summary": "How a Hack Days team built a music player, custom GLSL visualizers, and an artist toolkit for storefronts, all in three days.",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Shopify",
+  "title": "How Shopify turns open models into task experts",
+  "summary": "Sidekick’s frontier model hands its most token-heavy work to open models that Shopify post-trains and serves itself.",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Mozilla Hacks",
+  "title": "Intent to Ship: JPEG XL",
+  "summary": "It isn’t often that new image formats land in browsers. In the early 2000s we had JPEG, GIF, and PNG.",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Rust",
+  "title": "Announcing rustup 1.29.2",
+  "summary": "The rustup team is happy to announce the release of rustup version 1.29.2. Rustup is the recommended tool to install Rust",
+  "topics": [
+   "Languages"
+  ]
+ },
+ {
+  "source": "Rust",
+  "title": "Be alert: targeted attacks on prominent Rustaceans",
+  "summary": "We believe that there is an ongoing campaign targeting rust-lang members and owners of popular crates that is attempting to compromise devices and accounts",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Rust",
+  "title": "Demoting i686 Windows targets to std-only",
+  "summary": "With Rust 1.100.0, the following changes to 32-bit Windows targets will happen",
+  "topics": [
+   "Languages"
+  ]
+ },
+ {
+  "source": "Rust",
+  "title": "GitHub Actions leaking secrets when Miri output is cached",
+  "summary": "The Rust Security Response Team was notified that Miri stores all environment variables to target/, allowing secrets to persist in caches.",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Cloudflare",
+  "title": "Introducing the Cloudflare PHP Capture the Flag challenge",
+  "summary": "We are launching a PHP Capture the Flag challenge integrated with our Bug Bounty program to test our WAF protections.",
+  "topics": [
+   "Security",
+   "Languages"
+  ]
+ },
+ {
+  "source": "Cloudflare",
+  "title": "Cloudflare DDoS Threat Report 2026 Q3: More swarms, fewer giants",
+  "summary": "Cloudflare mitigated over 8,200 DDoS attacks per hour in Q3 2026 as attackers shifted to shorter, high-frequency strikes.",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Meta",
+  "title": "PrivacyLib: Privacy Controls at the Data Access Boundary",
+  "summary": "This latest deep dive into Meta’s Privacy Aware Infrastructure (PAI) takes a look at PrivacyLib.",
+  "topics": [
+   "Security",
+   "Data"
+  ]
+ },
+ {
+  "source": "Google AI",
+  "title": "Southeast Asia’s digital economy to hit $368 billion",
+  "summary": "Widespread AI adoption is propelling Southeast Asia's digital economy to a projected $368 billion in 2026 and $1 trillion by 2035.",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Google Cloud",
+  "title": "Cloud CISO Perspectives: Introducing new $250,000 tier for Google Cloud VRP (Q&A)",
+  "summary": "Welcome to the second Cloud CISO Perspectives for October 2026. Today, Chris Betz talks with Michael Cote, our vulnerability rewards program lead",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "NVIDIA",
+  "title": "Slice Into GFN Thursday: ‘Phantom Blade Zero’ Launches on GeForce NOW",
+  "summary": "This Halloween week, GFN Thursday is delivering a fresh batch of gaming treats.",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Docker",
+  "title": "Coding Agent Horror Stories: The CVE That Did Not Exist",
+  "summary": "An AI code review agent invented a CVE and recommended dangerous fixes. Learn how Docker Sandboxes contain agents and why their output needs verification.",
+  "topics": [
+   "Security",
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Docker",
+  "title": "Win the Agentic Era, Together: Introducing the Docker Navigator Partner Program",
+  "summary": "Docker is launching the Navigator Partner Program, with three tiers, co-selling benefits, and a new incentive for every registered AI governance deal.",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Docker",
+  "title": "PHP2Shell and eMudhra Patched",
+  "summary": "PHP2Shell and the eMudhra certificate compromise landed in the same week. Docker published a fixed PHP image within 24 hours and rebuilt the trust store across the catalog.",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Docker",
+  "title": "Security Update on PHP2Shell: Impact for Docker Customers",
+  "summary": "On Tuesday, October 20, 2026, Docker began tracking two critical vulnerabilities in PHP, CVE-2026-109618 and CVE-2026-109619, commonly known as PHP2Shell.",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Docker",
+  "title": "ActiveState Partners with Docker to Secure the Open Source in Enterprise Containers",
+  "summary": "Container security spans the image, build, and runtime. See the practical steps that shrink your attack surface and keep vulnerabilities out of production.",
+  "topics": [
+   "Security",
+   "Infrastructure"
+  ]
+ },
+ {
+  "source": "Docker",
+  "title": "Your Agent Runs in a Docker Sandbox. Now It Can Join a Team.",
+  "summary": "Run AI agents in Docker Sandboxes with BAND AI. Learn how to connect isolated agents, collaborate across environments, and manage access securely.",
+  "topics": [
+   "AI and ML",
+   "Infrastructure"
+  ]
+ },
+ {
+  "source": "Docker",
+  "title": "From Containers to Sandboxes: Developer Trust in the Agentic Era",
+  "summary": "The 2026 Stack Overflow Developer Survey shows only 7% of developers trust AI output for important decisions. Here’s what that means for running agents safely.",
+  "topics": [
+   "AI and ML",
+   "Security"
+  ]
+ },
+ {
+  "source": "Two Sigma",
+  "title": "5 Career Myths From Women in Engineering",
+  "summary": "The post 5 Career Myths From Women in Engineering appeared first on Two Sigma .",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Two Sigma",
+  "title": "Treating Data as Code at Two Sigma",
+  "summary": "The post Treating Data as Code at Two Sigma appeared first on Two Sigma .",
+  "topics": [
+   "Data"
+  ]
+ },
+ {
+  "source": "Two Sigma",
+  "title": "Office Hours with Engineering Managing Director Mae Santos",
+  "summary": "The post Office Hours with Engineering Managing Director Mae Santos appeared first on Two Sigma .",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Two Sigma",
+  "title": "AI in Investment Management: 2026 Outlook (Part II)",
+  "summary": "The post AI in Investment Management: 2026 Outlook (Part II) appeared first on Two Sigma .",
+  "topics": [
+   "AI and ML",
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Two Sigma",
+  "title": "Improving Compute Sustainability: A Case Study",
+  "summary": "The post Improving Compute Sustainability: A Case Study appeared first on Two Sigma .",
+  "topics": [
+   "Infrastructure"
+  ]
+ },
+ {
+  "source": "Modular",
+  "title": "Modular: Modular 26.5: Mojo 1.0 is here!",
+  "summary": "Modular 26.5: Mojo 1.0 is here!",
+  "topics": [
+   "Languages"
+  ]
+ },
+ {
+  "source": "Modular",
+  "title": "Modular: Modular 26.7: Opening up MAX",
+  "summary": "Modular 26.7: Opening up MAX",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Modular",
+  "title": "Modular: Modular and Qualcomm: Same code, new silicon",
+  "summary": "Modular and Qualcomm: Same code, new silicon",
+  "topics": [
+   "AI and ML",
+   "Infrastructure"
+  ]
+ },
+ {
+  "source": "Modular",
+  "title": "Modular: Qualcomm Completes Acquisition of Modular",
+  "summary": "Qualcomm Completes Acquisition of Modular",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Modular",
+  "title": "Modular: Mojo🔥 is now open source!",
+  "summary": "Mojo🔥 is now open source!",
+  "topics": [
+   "Languages"
+  ]
+ },
+ {
+  "source": "Modular",
+  "title": "Modular: Why LLM Inference Needs a New Kind of Router - Part 1",
+  "summary": "Why LLM Inference Needs a New Kind of Router - Part 1",
+  "topics": [
+   "AI and ML",
+   "Infrastructure"
+  ]
+ },
+ {
+  "source": "Modular",
+  "title": "Modular: Modular Opens Edinburgh & San Francisco Offices",
+  "summary": "Modular Opens Edinburgh & San Francisco Offices",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Modular",
+  "title": "Modular: TileTensor Part 1 - Safer, More Efficient GPU Kernels",
+  "summary": "TileTensor Part 1 - Safer, More Efficient GPU Kernels",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Deliveroo",
+  "title": "Roonomics: How Economics Helped Us to Build a Churn Prediction Model",
+  "summary": "Why churn prediction matters We partner with thousands of restaurants across our markets to bring our customers an unbeatable selection of food and cuisines.",
+  "topics": [
+   "AI and ML",
+   "Data"
+  ]
+ },
+ {
+  "source": "Deliveroo",
+  "title": "Antonio Troina: My Journey So Far as a Senior Staff Software Engineer",
+  "summary": "Could you introduce yourself and your role at Deliveroo? I’m Antonio, a Senior Staff Engineer at Deliveroo.",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Deliveroo",
+  "title": "Cost Optimisation in ECS: Integrating Spot Instances at Scale",
+  "summary": "At Deliveroo, we’re always refining how we scale - especially when it comes to managing compute costs in the cloud.",
+  "topics": [
+   "Infrastructure"
+  ]
+ },
+ {
+  "source": "Deliveroo",
+  "title": "Engineering at Deliveroo India: How We Build, Collaborate, and Grow",
+  "summary": "Hey everyone, I’m Kartik Visvanathan, an Engineering Manager at Deliveroo, based in India.",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Deliveroo",
+  "title": "Deliveroo experimentation principles",
+  "summary": "Experimentation at Deliveroo has significantly boosted our innovation as a company.",
+  "topics": [
+   "Data"
+  ]
+ },
+ {
+  "source": "Mistral AI",
+  "title": "Le Chonk: Built for Coders, Trusted by Defenders.",
+  "summary": "The weights of Mistral Large 4 (Le Chonk) are now open. A 1T parameter multimodal model, and best open-weight model for coding, trained in Europe.",
+  "topics": [
+   "AI and ML"
+  ]
+ },
+ {
+  "source": "Mistral AI",
+  "title": "Mistral raises €3B to make sovereign, open-weight AI the technology frontier",
+  "summary": "Mistral today announced that it has raised €3 billion in a Series D funding round at a post-money valuation of more than €21 billion.",
+  "topics": [
+   "AI and ML",
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Mistral AI",
+  "title": "Hallo, Deutschland!",
+  "summary": "Mistral opens a Munich hub for Physics AI and Industrial AI research, partnering with German industry.",
+  "topics": [
+   "AI and ML",
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Mistral AI",
+  "title": "Introducing Search Toolkit",
+  "summary": "Search Toolkit is a composable framework for building production search pipelines for AI applications.",
+  "topics": [
+   "AI and ML",
+   "Data"
+  ]
+ },
+ {
+  "source": "Mistral AI",
+  "title": "Workflows for work that runs the business",
+  "summary": "Workflows is now in public preview.",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Discord",
+  "title": "Discord Update: September 25, 2026",
+  "summary": "Here's the Discord Changelog from September 25, 2026, so you can stay informed on what’s new in recent app updates!",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Discord",
+  "title": "How We Moved Discord Voice to the Edge",
+  "summary": "Moving Discord’s voice and video onto Cloudflare's edge network. Closer servers, lower ping in most regions, and a few real bugs getting there.",
+  "topics": [
+   "Infrastructure"
+  ]
+ },
+ {
+  "source": "Discord",
+  "title": "Every Voice and Video Call on Discord Is Now End-to-End Encrypted",
+  "summary": "As of March 2026, E2EE is now enforced for every voice and video call on Discord.",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Discord",
+  "title": "Introducing Profile Frames: Decorative Borders to Make Your Discord Profile Museum-Worthy",
+  "summary": "Introducing Profile Frames: a new way to put a finishing touch on your Discord profile.",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Discord",
+  "title": "Link Discord and WoW to Keep the Guild Chatting Wherever You Are",
+  "summary": "Gather your guildmates! Link your Discord and Battle.net accounts to unlock synced guild chat across Discord and World of Warcraft.",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "Put a pin in it",
+  "summary": "Your most frequently asked questions, dinner reservations, and vacation itineraries are already top of mind. Now they can be top of chat as well.",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "Proxy Please: Help People Connect to Signal",
+  "summary": "Several countries have recently blocked Signal, leaving their residents without a trusted and safe place to communicate.",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "Signal Protocol and Post-Quantum Ratchets",
+  "summary": "We are excited to announce a significant advancement in the security of the Signal Protocol: the introduction of the Sparse Post Quantum Ratchet (SPQR).",
+  "topics": [
+   "Security"
+  ]
+ },
+ {
+  "source": "Signal",
+  "title": "Story Time",
+  "summary": "If your favorite way to update your friends about life disappears in 24 hours, we’ve got some happy news for you. Stories are now available on Signal for Android and iOS.",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Go",
+  "title": "Our Response To The eMudhra Key Disclosure Incident",
+  "summary": "How the Go team responded to the eMudhra certificate compromise with our first-ever URGENT track security release.",
+  "topics": [
+   "Security",
+   "Languages"
+  ]
+ },
+ {
+  "source": "Spotify",
+  "title": "Introducing: Spotify Technology. Proven at Spotify, now yours.",
+  "summary": "Introducing Spotify Technology. The post Introducing: Spotify Technology. Proven at Spotify, now yours. appeared first on Spotify Engineering .",
+  "topics": [
+   "Product and Business"
+  ]
+ },
+ {
+  "source": "Shopify",
+  "title": "How we raised mobile end-to-end test stability to 98%",
+  "summary": "We rebuilt our mobile end-to-end testing framework with a strict API and computer vision, raising test stability drastically.",
+  "topics": [
+   "Web and Mobile"
+  ]
+ },
+ {
+  "source": "Stripe",
+  "title": "Sync real-time Stripe data to Postgres with Stripe Data Pipeline",
+  "summary": "Applications rely on current Stripe data to fulfill orders, update customer accounts, and manage access to paid features.",
+  "topics": [
+   "Data"
+  ]
+ }
 ]

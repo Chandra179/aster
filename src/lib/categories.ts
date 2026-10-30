@@ -27,7 +27,7 @@ const RULES: [category: string, words: string[], strong?: string[]][] = [
     'encryption', 'encrypted', 'cryptography', 'cryptographic', 'post quantum', 'quantum', 'privacy', 'authentication',
     'oauth', 'passkey', 'zero trust', 'ddos', 'attack', 'threat', 'breach', 'secret', 'e2ee', 'end to end', 'safeguard',
     'abuse', 'fraud', 'scam', 'tls', 'certificate', 'cyber', 'cybersecurity', 'defense', 'red teaming', 'bug bounty', 'ctf',
-    'sandbox',
+    'sandbox', 'access token', 'censorship', 'circumvention',
   ], ['vulnerability', 'vulnerabilities', 'cve', 'exploit', 'malware', 'ransomware', 'phishing', 'encryption', 'cryptography',
     'cryptographic', 'ddos', 'zero trust', 'cybersecurity', 'cyber', 'bug bounty', 'passkey']],
   ['Data', [
@@ -40,7 +40,7 @@ const RULES: [category: string, words: string[], strong?: string[]][] = [
   ['Languages', [
     'golang', 'rust', 'python', 'java', 'kotlin', 'swift', 'typescript', 'javascript', 'node', 'nodejs', 'deno', 'bun',
     'cpp', 'c', 'csharp', 'dotnet', 'scala', 'ruby', 'rails', 'php', 'elixir', 'erlang', 'haskell', 'ocaml', 'zig', 'lua',
-    'perl', 'jvm', 'go 1', 'gopls',
+    'perl', 'jvm', 'go 1', 'gopls', 'mojo', 'toolchain',
   ], ['golang', 'gopls', 'rust', 'python', 'typescript', 'kotlin', 'javascript']],
   ['Web and Mobile', [
     'web', 'website', 'browser', 'chrome', 'safari', 'frontend', 'front end', 'css', 'html', 'react', 'vue', 'angular',
@@ -53,7 +53,7 @@ const RULES: [category: string, words: string[], strong?: string[]][] = [
     'pricing', 'billing', 'revenue', 'partnership', 'partner', 'acquiring', 'acquisition', 'acquires', 'funding', 'ceo',
     'president', 'payments', 'payment', 'stablecoin', 'fintech', 'merchant', 'enterprise', 'economy', 'economic',
     'economics', 'survey', 'birthday', 'sponsor', 'advertiser', 'regulation', 'donate', 'founder', 'hiring', 'employment',
-    'workforce', 'monetization', 'subscription', 'nitro', 'org chart',
+    'workforce', 'monetization', 'subscription', 'nitro', 'org chart', 'career', 'careers', 'office hours', 'halloween', 'offices',
   ], ['pricing', 'billing', 'revenue', 'acquiring', 'acquisition', 'acquires', 'funding', 'stablecoin']],
 ];
 
