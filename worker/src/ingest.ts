@@ -42,7 +42,7 @@ export const CACHE_VERSION = 6;
 export const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 export const RETRY_AFTER_MS = 60 * 60 * 1000;
 // A source is read again after about a quarter of its usual gap between posts, kept between these limits, so a blog
-// that posts once a month is not read as often as one that posts every day. Needs MIN_POSTS_FOR_TTL dates to judge.
+// that posts once a month is not read as often as one that posts every day. Needs MIN_POSTS_FOR_TTL different dates to judge.
 export const MIN_TTL_MS = 2 * 60 * 60 * 1000;
 export const MAX_TTL_MS = 24 * 60 * 60 * 1000;
 export const MIN_POSTS_FOR_TTL = 5;
@@ -122,7 +122,9 @@ ${entries}
 // How long to trust a good read of a source. Posts are newest first. When this read brought new posts the wait is never
 // longer than the default, so a blog that wakes up after a quiet spell is not left waiting for a day.
 export function refreshAfterMs(items: { date: string }[], foundNew: boolean): number {
-  const times = items.slice(0, GAP_SAMPLE).map((i) => Date.parse(i.date)).filter((t) => !Number.isNaN(t));
+  // Posts listed at one moment count once: a feed that dates a whole day's batch alike (arXiv) would otherwise show a gap
+  // of zero and be read as often as possible, when it changes once a day.
+  const times = [...new Set(items.map((i) => Date.parse(i.date)).filter((t) => !Number.isNaN(t)))].slice(0, GAP_SAMPLE);
   if (times.length < MIN_POSTS_FOR_TTL) return CACHE_TTL_MS;
   const gaps = times.slice(0, -1).map((t, i) => t - times[i + 1]).sort((a, b) => a - b);
   const median = gaps[Math.floor(gaps.length / 2)];

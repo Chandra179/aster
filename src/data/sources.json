@@ -32,5 +32,18 @@
   { "name": "Supabase", "siteUrl": "https://supabase.com/blog", "feedUrl": "https://supabase.com/rss.xml", "logo": "/logos/supabase.svg", "logoColor": "#3ECF8E", "category": "Data" },
   { "name": "PlanetScale", "siteUrl": "https://planetscale.com/blog", "feedUrl": "https://planetscale.com/blog/feed.atom", "logo": "/logos/planetscale.svg", "category": "Data" },
   { "name": "Rust", "siteUrl": "https://blog.rust-lang.org/", "feedUrl": "https://blog.rust-lang.org/feed.xml", "logo": "/logos/rust.svg", "category": "Languages" },
-  { "name": "This Week in Rust", "siteUrl": "https://this-week-in-rust.org/", "feedUrl": "https://this-week-in-rust.org/rss.xml", "logo": "/logos/rust.svg", "category": "Languages" }
+  { "name": "This Week in Rust", "siteUrl": "https://this-week-in-rust.org/", "feedUrl": "https://this-week-in-rust.org/rss.xml", "logo": "/logos/rust.svg", "category": "Languages" },
+  { "name": "Docker", "siteUrl": "https://www.docker.com/blog/", "feedUrl": "https://www.docker.com/feed/", "logo": "/logos/docker.svg", "logoColor": "#2496ED", "category": "Infrastructure" },
+  { "name": "Two Sigma", "siteUrl": "https://www.twosigma.com/topic/engineering/", "feedUrl": "https://www.twosigma.com/topic/engineering/feed/", "category": "Data" },
+  { "name": "Modular", "siteUrl": "https://www.modular.com/blog", "feedUrl": "https://www.modular.com/blog/rss.xml", "category": "AI and ML" },
+  { "name": "Deliveroo", "siteUrl": "https://deliveroo.engineering/", "feedUrl": "https://deliveroo.engineering/feed.xml", "logo": "/logos/deliveroo.svg", "logoColor": "#00CCBC", "category": "Infrastructure" },
+  { "name": "Mistral AI", "siteUrl": "https://mistral.ai/news", "feedUrl": "https://mistral.ai/news/rss", "logo": "/logos/mistral.svg", "logoColor": "#FA520F", "category": "AI and ML" },
+  { "name": "Berkeley AI Research", "siteUrl": "https://bair.berkeley.edu/blog/", "feedUrl": "https://bair.berkeley.edu/blog/feed.xml", "category": "AI and ML" },
+  { "name": "Stanford CRFM", "siteUrl": "https://crfm.stanford.edu/", "feedUrl": "https://crfm.stanford.edu/feed", "category": "AI and ML" },
+  { "name": "CMU Machine Learning", "siteUrl": "https://blog.ml.cmu.edu/", "feedUrl": "https://blog.ml.cmu.edu/feed/", "category": "AI and ML" },
+  { "name": "MIT News AI", "siteUrl": "https://news.mit.edu/topic/artificial-intelligence2", "feedUrl": "https://news.mit.edu/rss/topic/artificial-intelligence2", "category": "AI and ML" },
+  { "name": "arXiv cs.AI", "siteUrl": "https://arxiv.org/list/cs.AI/recent", "feedUrl": "https://rss.arxiv.org/rss/cs.AI", "logo": "/logos/arxiv.svg", "logoColor": "#B31B1B", "category": "AI and ML" },
+  { "name": "arXiv cs.LG", "siteUrl": "https://arxiv.org/list/cs.LG/recent", "feedUrl": "https://rss.arxiv.org/rss/cs.LG", "logo": "/logos/arxiv.svg", "logoColor": "#B31B1B", "category": "AI and ML" },
+  { "name": "JMLR", "siteUrl": "https://www.jmlr.org/", "feedUrl": "https://www.jmlr.org/jmlr.xml", "category": "AI and ML" },
+  { "name": "MIT Technology Review", "siteUrl": "https://www.technologyreview.com/topic/artificial-intelligence/", "feedUrl": "https://www.technologyreview.com/topic/artificial-intelligence/feed", "category": "AI and ML" }
 ]

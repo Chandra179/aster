@@ -1,6 +1,6 @@
 # Architecture
 
-Engineering Reads (repo `aster`, served at <https://aster.chan179.com>) aggregates posts from ~34 company engineering blogs into one fast, filterable reading list. It runs entirely on the **Cloudflare free plan**: one Worker, one KV namespace, one D1 database and the Workers AI binding. Most design decisions follow from that plan's limits (10 ms CPU per invocation, 1,000 KV writes/day, 50 subrequests, 10,000 AI neurons/day).
+Engineering Reads (repo `aster`, served at <https://aster.chan179.com>) aggregates posts from ~47 engineering and research blogs into one fast, filterable reading list. It runs entirely on the **Cloudflare free plan**: one Worker, one KV namespace, one D1 database and the Workers AI binding. Most design decisions follow from that plan's limits (10 ms CPU per invocation, 1,000 KV writes/day, 50 subrequests, 10,000 AI neurons/day).
 
 ## 1. System overview
 
@@ -94,7 +94,7 @@ Sign-in is off until `DB`, `GOOGLE_CLIENT_ID` and the `GOOGLE_CLIENT_SECRET` sec
 
 ### 3.5 AI summaries
 
-`POST /api/summary` (`summary.ts`): signed-in only, `SUMMARY=on`. Fetches the post page — **only on hosts derived from `sources.json`** (https, no credentials, ≤3 redirects, 1 MB, 8 s) — sends ≤6,000 chars to `SUMMARY_MODEL` (Llama 3.2 3B), stores 3 bullets in `summaries` (one per link, so each post is summarised once; cached reads are free). Daily quotas in `summary_usage`: 10 per user, 300 per site (UTC day). Page fetching and the model are injected (`SummaryDeps`) so tests need neither network nor Workers runtime.
+`POST /api/summary` (`summary.ts`): signed-in only, `SUMMARY=on`. Fetches the post page — **only on hosts derived from `sources.json`** (https, no credentials, ≤3 redirects, 1 MB, 8 s) — sends ≤6,000 chars to `SUMMARY_MODEL` (Llama 3.2 3B), stores 3 bullets in `summaries` (one per link, so each post is summarised once; cached reads are free). Daily quotas in `summary_usage`: 20 per user (`SUMMARY_PER_USER_DAY`; 10 if unset), 300 per site (UTC day). Page fetching and the model are injected (`SummaryDeps`) so tests need neither network nor Workers runtime.
 
 ## 4. Front end
 
@@ -148,7 +148,8 @@ Detailed in [`docs/ai-classification-design.md`](docs/ai-classification-design.m
 
 ## 9. Known limits and trade-offs
 
-- Throughput: one source per 5 minutes means a full refresh of 34 sources takes ~170 minutes; adding sources lengthens it. Adaptive refresh times let quiet blogs use fewer slots, so more sources fit before some go stale.
+- Throughput: one source per 5 minutes means a full refresh of 47 sources takes ~235 minutes; adding sources lengthens it. Adaptive refresh times let quiet blogs use fewer slots, so more sources fit before some go stale.
+- CPU headroom shrinks with every source. A run decodes the whole aggregate, rebuilds both published lists and encodes all three KV values, and that work grows with the number of stored posts, not with the one feed it reads. In a local benchmark (Node, 50 posts per source) going from 34 to 47 sources took that part from about 10 ms to about 16 ms on a slow shared machine, against a 10 ms limit; the absolute figures are not production's, but the ratio is. Watch the Worker's CPU time and any "Could not be read in time" errors in `/reads.json` after adding sources. Feeds that list hundreds of items (arXiv) are cut to 100,000 characters after the body is downloaded and decoded; a multi-MB body costs a few ms of decoding on top.
 - The aggregate lives in a single KV value, so archive size is bounded (50 posts/source, 25 MiB KV value limit) and each write rewrites it.
 - `index.astro` concentrates UI state and logic in one script; `src/lib` holds the testable parts.
 - Last-write-wins sync by client clock; clock skew can reorder edits across devices.

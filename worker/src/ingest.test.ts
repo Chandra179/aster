@@ -421,6 +421,12 @@ test('the wait before a source is read again is a quarter of its usual gap betwe
   assert.equal(refreshAfterMs([{ date: 'not a date' }, ...everyDays(3, 30)], false), CACHE_TTL_MS, 'bad dates are ignored');
 });
 
+test('posts dated the same moment count once, so a feed that lists a daily batch is not read as constant posting', () => {
+  const batch = (daysAgo: number) => Array.from({ length: 30 }, () => ({ date: new Date(T0.getTime() - daysAgo * DAY).toISOString() }));
+  assert.equal(refreshAfterMs(batch(0), false), CACHE_TTL_MS, 'one batch: too few different dates to judge');
+  assert.equal(refreshAfterMs([0, 7, 14, 21, 28, 35].flatMap(batch), false), MAX_TTL_MS, 'weekly batches: a day');
+});
+
 test('a read that found new posts never waits longer than the default', () => {
   assert.equal(refreshAfterMs(everyDays(8, 30), true), CACHE_TTL_MS);
   assert.equal(refreshAfterMs(everyDays(8, 1 / 24), true), MIN_TTL_MS);
