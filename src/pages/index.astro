@@ -1286,12 +1286,14 @@ const tabBtn =
   .dark .src-disc, .dark .src-chip:hover .src-disc { background: var(--color-zinc-800, #27272a); }
   .dark .src-chip[aria-pressed='true'] { border-color: var(--color-accent-dark, #a5b4fc); box-shadow: 0 0 0 1px var(--color-accent-dark, #a5b4fc); background: color-mix(in oklch, var(--color-accent-dark, #a5b4fc) 15%, #09090b); color: #e0e7ff; }
   .dark .src-chip[aria-pressed='true'] .src-disc { background: var(--color-zinc-700, #3f3f46); }
-  /* Phones: the closed row scrolls sideways like the topic row. */
+  /* Phones: the closed row scrolls sideways like the topic row, and only a chosen source keeps its name, so more fit. */
   @media (max-width: 639.98px) {
     .src-closed { flex-wrap: nowrap; max-height: none; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; margin-left: -16px; padding-left: 16px; mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
     .src-closed::-webkit-scrollbar { display: none; }
     .src-closed .src-all { padding: 0 1rem; }
     .src-closed .src-all-more { display: none; }
+    .src-closed .src-chip:not(.src-all):not([aria-pressed='true']) { gap: 0; padding: 0 4px; }
+    .src-closed .src-chip:not(.src-all):not([aria-pressed='true']) .src-name { display: none; }
   }
 </style>
 
