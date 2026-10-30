@@ -810,7 +810,7 @@ const tabBtn =
       disc.setAttribute('aria-hidden', 'true');
       disc.append(logoEl(source, 'h-5 w-5'));
       btn.append(disc, el('span', 'src-name', source));
-    } else btn.append('All', el('span', 'src-all-more', ' sources'));
+    } else btn.append('All', el('span', 'src-all-more', 'sources'));
     return btn;
   }
 
@@ -1276,7 +1276,7 @@ const tabBtn =
   .src-row { display: flex; gap: 8px; width: max-content; min-width: 100%; }
   .src-chip { display: inline-flex; align-items: center; gap: 10px; flex: none; height: 2.75rem; padding: 0 1rem 0 5px; border: 1px solid var(--color-zinc-200, #e4e4e7); border-radius: 9999px; background: #fff; color: var(--color-zinc-700, #3f3f46); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
   .src-chip:hover { background: var(--color-zinc-100, #f4f4f5); }
-  .src-all { padding: 0 1.25rem; font-size: 15px; }
+  .src-all { gap: 0.3em; padding: 0 1.25rem; font-size: 15px; }
   .src-disc { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px; border-radius: 9999px; background: var(--color-zinc-100, #f4f4f5); }
   .src-chip:hover .src-disc { background: #fff; }
   .src-chip[aria-pressed='true'] { border-color: var(--color-accent, #4f46e5); box-shadow: 0 0 0 1px var(--color-accent, #4f46e5); background: color-mix(in oklch, var(--color-accent, #4f46e5) 10%, #fff); color: #312e81; font-weight: 600; }
