@@ -4,7 +4,7 @@ import { isHttpUrl } from '../../src/lib/url.ts';
 
 const MAX_LINK_LENGTH = 2048;
 const MAX_BODY_BYTES = 8 * 1024;
-const MAX_PAGE_BYTES = 300 * 1024;
+const MAX_PAGE_BYTES = 1024 * 1024;
 const MAX_TEXT_CHARS = 6000;
 const MIN_TEXT_CHARS = 200;
 const MAX_REDIRECTS = 3;
@@ -134,7 +134,11 @@ async function extractText(bytes: Uint8Array): Promise<string> {
     .transform(new Response(bytes as unknown as BodyInit))
     .arrayBuffer();
   const pick = [buckets.article, buckets.main, buckets.page].map((t) => t.replace(/\s+/g, ' ').trim()).find((t) => t.length >= MIN_TEXT_CHARS);
-  if (!pick) throw new Unreadable(`only ${Math.max(...Object.values(buckets).map((t) => t.replace(/\s+/g, ' ').trim().length))} characters of paragraph text in ${bytes.length} bytes`);
+  if (!pick) {
+    const most = Math.max(...Object.values(buckets).map((t) => t.replace(/\s+/g, ' ').trim().length));
+    const cut = bytes.length >= MAX_PAGE_BYTES ? ' (page cut at the size limit)' : '';
+    throw new Unreadable(`only ${most} characters of paragraph text in ${bytes.length} bytes${cut}`);
+  }
   return pick.slice(0, MAX_TEXT_CHARS);
 }
 
