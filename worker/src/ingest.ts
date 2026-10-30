@@ -37,7 +37,7 @@ export const SOURCES_PER_RUN = 1;
 export const RSS_ITEMS = 50;
 // Bump when fetching or parsing changes (caps, summary length): cached sources from an older version
 // are fetched again instead of waiting out the cache time.
-export const CACHE_VERSION = 7;
+export const CACHE_VERSION = 8;
 // A source that fetched fine, or failed for good (404, 406, bad body), is cached for 6 hours; one that failed for a
 // transient reason is tried again after an hour. Every retry costs KV writes, and the free plan allows 1,000 a day.
 export const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
