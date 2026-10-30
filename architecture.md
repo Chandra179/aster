@@ -1,0 +1,155 @@
+# Architecture
+
+Engineering Reads (repo `aster`, served at <https://aster.chan179.com>) aggregates posts from ~34 company engineering blogs into one fast, filterable reading list. It runs entirely on the **Cloudflare free plan**: one Worker, one KV namespace, one D1 database and the Workers AI binding. Most design decisions follow from that plan's limits (10 ms CPU per invocation, 1,000 KV writes/day, 50 subrequests, 10,000 AI neurons/day).
+
+## 1. System overview
+
+```
+                       ┌────────────────────────── Cloudflare Worker (worker/src/index.ts) ───────────────────────────┐
+ Browser               │                                                                                               │
+ (static Astro page) ──┼─► /reads.json /reads-head.json /reads.xml ──► reads.ts ──► KV (FEEDS)  ◄── ingest.ts (cron 1)  │──► blog RSS/Atom feeds
+ localStorage          │                                                                         ◄── ai-classify.ts    │──► Workers AI (embeddings)
+                       │                                                                                               │
+                       ├─► /auth/login|callback|logout, /api/me ──► auth.ts ───────────────────► D1 (DB)               │──► Google OAuth
+                       ├─► /api/state ───────────────────────────► state.ts ───────────────────► D1                    │
+                       ├─► /api/feeds ───────────────────────────► userfeeds.ts ──► D1 + KV  ◄── refreshUserFeed (cron 2)│──► user-supplied feeds
+                       ├─► /api/summary ─────────────────────────► summary.ts ───► D1 + Workers AI (LLM) + blog pages  │
+                       ├─► /api/ai-status, /api/ai-eval ─────────► ai-classify.ts / ai-eval.ts                         │
+                       └─► anything else ───────────────────────► ASSETS (dist/, the built Astro site)                 │
+                       └───────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+| Layer | Technology | Where |
+|---|---|---|
+| Front end | Astro 6 (static output), Tailwind 4, one large client script | `src/pages/index.astro`, `src/layouts/BaseLayout.astro` |
+| Shared logic | Plain TypeScript, no framework, used by both page and Worker | `src/lib/` |
+| Backend | Cloudflare Worker (fetch + scheduled handlers) | `worker/src/` |
+| Feed cache / aggregate | Workers KV (`FEEDS`) | – |
+| Accounts, sync, subscriptions, summaries | D1 / SQLite (`DB`), migrations in `migrations/` | – |
+| AI | Workers AI (`AI`): embeddings for topics, a small LLM for summaries | – |
+| Config | `worker/wrangler.jsonc`, `src/data/sources.json` | – |
+
+The Worker is the entry point for the whole site: `assets.run_worker_first` routes only `/reads.*`, `/auth/*` and `/api/*` to code; every other request is served directly from the static `dist/` build (`run_worker_first` list in `wrangler.jsonc`; the fall-through is `env.ASSETS.fetch`).
+
+## 2. Repository layout
+
+```
+src/
+  data/sources.json      curated source list (name, siteUrl, feedUrl, logo, category) – single source of truth
+  lib/                   code shared by page and Worker (feeds, categories, search, read-state, sync, url helpers)
+  pages/index.astro      the only page: markup + ~1,000-line client script
+  layouts/BaseLayout.astro, styles/global.css
+worker/
+  src/index.ts           router + scheduled() entry
+  src/ingest.ts, store.ts, reads.ts          curated-feed pipeline and its read path
+  src/auth.ts, state.ts, http.ts             Google sign-in, sessions, read/saved sync, HTTP helpers
+  src/userfeeds.ts                           feeds that signed-in users add themselves
+  src/ai-classify.ts, ai-topics.ts, ai-eval.ts   AI topic fallback (+ evaluation endpoint)
+  src/summary.ts                             on-demand AI summaries
+  eval/labels.json       hand-labelled posts for scoring the topic method
+  wrangler.jsonc, README.md
+migrations/              D1 schema 0001..0004
+docs/ai-classification-design.md
+public/                  logos, favicon, _headers (cache + security headers)
+```
+
+## 3. Data flows
+
+### 3.1 Ingest (curated sources) – cron `*/5 * * * *`
+
+`scheduled()` → `runIngest` (`worker/src/ingest.ts`):
+
+1. **Pick one source** – the most overdue (`SOURCES_PER_RUN = 1`, to stay under 10 ms CPU). A source is cached 6 h (`CACHE_TTL_MS`); a transiently failed one is retried after 1 h; a site's `Retry-After` is honoured up to 24 h. A marker (`ingest-attempt`) is written first so a run killed by the CPU limit demotes that source instead of retrying it forever. `CACHE_VERSION` forces refetch after parser changes.
+2. **Fetch** – `fetchFeedConditional` (`src/lib/feeds.ts`) sends `If-None-Match`/`If-Modified-Since`; a 304 costs nothing. The cron path wraps it in `fetchWithRetry` (exponential backoff 5–80 s for network/408/5xx; 429 is not retried).
+3. **Parse** – `fast-xml-parser` handles RSS and Atom; text is stripped to a ≤200-char summary, ≤100 items per source, feed text capped at 100 KB.
+4. **Categorize** – `categorize()` (`src/lib/categories.ts`) scores tags/title/summary against keyword rules for 7 fixed topics and returns up to 2 topics plus a confidence (`by: rules | weak | label | ai`).
+5. **AI fallback** – for low-confidence *new* posts only, if `AI_CLASSIFY=on`, the classifier assigns a topic via embeddings (see §5).
+6. **Merge** – fresh posts merge into that source's archive (50 kept per source; posts that fall out of the feed stay).
+7. **Write** – the `aggregate` KV key, plus derived `reads-json` (full) and `reads-head` (newest posts, small) copies. Runs with nothing due write nothing (KV write budget: ≤288/day from this cron).
+
+**Storage format** (`store.ts`): `aggregate` is a *text* blob with one line per source (header + per-source lines). A run parses only the line it is updating and copies the other lines verbatim, because deserialising ~1,000 posts alone would exceed the CPU budget.
+
+### 3.2 Serving reads
+
+- `/reads.json` and `/reads-head.json` (`reads.ts`): served from KV with `Cache-Control: max-age=300` and a long stale window; if absent (fresh deploy) the request itself triggers one `runIngest`, else `503` with `Retry-After`.
+- The page loads the small **head** list first so it can paint quickly, then the full list.
+- `/reads.xml`: RSS of the newest 50 posts, rendered from the head copy.
+
+### 3.3 Accounts and sync (optional)
+
+Sign-in is off until `DB`, `GOOGLE_CLIENT_ID` and the `GOOGLE_CLIENT_SECRET` secret all exist (`authEnabled`); anonymous reading always works.
+
+- **Login**: `/auth/login` → Google (OAuth 2.0 code flow + PKCE, state in a short-lived `oauth` cookie) → `/auth/callback` verifies and creates a server-side session: an HttpOnly cookie whose **SHA-256 only** is stored in `sessions` (30 days). Only Google `sub`, name and picture are stored, never email. `SITE_ORIGIN` pins the redirect URI.
+- **State**: `/api/state` (GET/POST, `state.ts`) syncs read/unread and Saved posts per user in `article_state`. Writes are last-write-wins per post using client timestamps (`updated_at`, `archived_updated_at`); max 500 changes per request, 1,000 saved posts. POSTs are checked with `sameOrigin`.
+- **Client side** (`src/lib/read-state.ts`, `sync.ts`): localStorage is the primary store. Changes are recorded in a *pending* map and pushed; the server's state is merged back and pending entries are cleared once confirmed. The last synced user id is remembered so switching accounts doesn't leak state between users.
+
+### 3.4 User-added feeds ("My feeds")
+
+`/api/feeds` (`userfeeds.ts`), signed-in users only, max 20 per user.
+
+- D1: `feeds` (one row per URL: fetch state, shared by all followers) and `subscriptions` (private, per user). KV: posts under `userfeed:<hash>`.
+- **SSRF defences**: only plain public `https://` URLs (no IPs, ports, credentials, internal names – `normalizeFeedUrl` / `checkFeedUrl`, validated with `validator`), every redirect re-checked, ≤3 redirects, 1 MB and 8 s limits.
+- **Second cron** `2-59/5 * * * *` (`USER_FEEDS_CRON`, separate invocation = its own CPU budget) refreshes the one most-overdue followed feed: every 3 h, exponential backoff 15 min→24 h on failure. A feed nobody follows is deleted.
+- These posts are not AI-categorized.
+
+### 3.5 AI summaries
+
+`POST /api/summary` (`summary.ts`): signed-in only, `SUMMARY=on`. Fetches the post page — **only on hosts derived from `sources.json`** (https, no credentials, ≤3 redirects, 1 MB, 8 s) — sends ≤6,000 chars to `SUMMARY_MODEL` (Llama 3.2 3B), stores 3 bullets in `summaries` (one per link, so each post is summarised once; cached reads are free). Daily quotas in `summary_usage`: 10 per user, 300 per site (UTC day). Page fetching and the model are injected (`SummaryDeps`) so tests need neither network nor Workers runtime.
+
+## 4. Front end
+
+`src/pages/index.astro` is a single static page: markup plus one client `<script>` that is bundled by Astro. It is deliberately framework-free.
+
+- **State**: fetched items, source info, read/saved maps (localStorage via `read-state.ts`), selected sources/topics, tab (All / Read / Unread / Saved), sort, query.
+- **Search**: client-side `minisearch` index (`search.ts`) over title, source, topics and summary with field boosts, typo tolerance only for longer terms, and highlight segments.
+- **Filtering**: topic chips and a Sources & feeds dialog (select all/none, per-source status); "My feeds" form calls `/api/feeds` after a client-side `checkFeedUrl`.
+- **Pagination**: "load more" over the filtered list.
+- **Security**: Astro's `security.csp` emits hashes for inline scripts; `connect-src` is `self` plus Cloudflare Insights; `public/_headers` adds `frame-ancestors 'none'`, `nosniff`, referrer policy, and immutable caching for `/_astro/*`.
+
+## 5. Topic classification
+
+Detailed in [`docs/ai-classification-design.md`](docs/ai-classification-design.md). Summary:
+
+1. **Rules first** (`categories.ts`): weighted keyword match (tags 3, title 2, summary 1) over 7 topics: AI and ML, Infrastructure, Security, Data, Languages, Web and Mobile, Product and Business. Max 2 topics. Below `LOW_SCORE` the post is low-confidence and falls back to the source's label.
+2. **Embedding fallback** (`ai-classify.ts`, `ai-topics.ts`): topic "centres" are the mean embeddings (`bge-small-en-v1.5`) of real posts the rules were sure about (≤8 per blog, ≤40 per topic), cached in KV (`topics:v2`), rebuilt every 14 days. A leave-one-out `agreement` ≥ 0.6 gates the stage (`ready`). Posts are embedded ≤20 per run in one batched call; nearest centre by cosine similarity wins, with a second topic if within 0.04, and posts below `minSim` keep the label.
+3. **Budget guard**: estimated tokens per UTC day capped at 3 M (`DAILY_TOKEN_CAP`, ≈60% of the free allowance); the classifier never throws – on any failure the rules' answer stands.
+4. `/api/ai-status` reports readiness/agreement; `/api/ai-eval` (temporary, `AI_EVAL=on`) scores the method against `worker/eval/labels.json`.
+
+## 6. Data model
+
+**D1** (`migrations/`):
+
+| Table | Purpose |
+|---|---|
+| `users` (0001) | Google `sub` (unique), name, picture |
+| `sessions` (0001) | `token_hash` PK, user, expiry; cascade delete |
+| `article_state` (0001, 0002) | per (user, link): `read_at`, `archived_at` (saved time), `archived_item` JSON snapshot `{source,title,date}`, `updated_at`, `archived_updated_at` |
+| `feeds` (0003) | shared fetch state per user-added URL |
+| `subscriptions` (0003) | private user ↔ feed link, label |
+| `summaries` (0004) | `link` PK → 3 bullets, model |
+| `summary_usage` (0004) | per-day counters (`user_id='*'` = site total) |
+
+**KV** (`FEEDS`): `aggregate` (per-source text lines), `reads-json`, `reads-head`, `ingest-attempt`, `topics:v2`, `userfeed:<hash>`.
+
+**Browser localStorage**: `reads:read:v1`, `reads:pending:v1`, `reads:saved:v1`, `reads:saved-pending:v1`, `reads:synced-user:v1`.
+
+## 7. Cross-cutting concerns
+
+- **Free-plan budgeting** is the main architectural driver: one source per cron run, text-line aggregate, conditional GETs, no-op runs write nothing, two crons for separate CPU budgets, AI/summary daily caps, smart placement to keep D1/KV calls near each other.
+- **Security**: PKCE + hashed server sessions; same-origin checks on mutating endpoints; host allow-listing and URL validation against SSRF; secrets only via `wrangler secret`; recommended WAF rate limits on `/auth/*` and `POST /api/feeds` (see `worker/README.md`).
+- **Graceful degradation**: sign-in, AI classification and summaries are each feature-flagged/optional; anonymous reading and the rules-only classifier always work.
+- **Testability**: logic is kept in pure modules with injected dependencies (fetchers, AI, storage). Tests use Node's built-in runner with `--experimental-strip-types` (`npm test`); SQL paths run against `node:sqlite` via `worker/src/test-db.ts`.
+
+## 8. Build, test, deploy
+
+- `make dev` – Astro dev server (no feed data). `make local` – build, then `wrangler dev --local` on `127.0.0.1:8787`; `make ingest` triggers the scheduled handler once per source.
+- `npm test` – unit tests for `src/lib` and `worker/src`. `npm run build` – `astro check && astro build` into `dist/`.
+- Deploy: Workers Builds on push to `main` (`npm ci && npm test && npm run build`, then `wrangler deploy`), or `make deploy` (tests, build, `d1 migrations apply`, `wrangler deploy`). Settings live in `wrangler.jsonc`; secrets (`GOOGLE_CLIENT_SECRET`) are set out of band. See `worker/README.md`.
+
+## 9. Known limits and trade-offs
+
+- Throughput: one source per 5 minutes means a full refresh of 34 sources takes ~170 minutes; adding sources lengthens it.
+- The aggregate lives in a single KV value, so archive size is bounded (50 posts/source, 25 MiB KV value limit) and each write rewrites it.
+- `index.astro` concentrates UI state and logic in one script; `src/lib` holds the testable parts.
+- Last-write-wins sync by client clock; clock skew can reorder edits across devices.
+- The summary model is small and summaries are cached permanently per link.
