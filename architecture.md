@@ -102,7 +102,7 @@ Sign-in is off until `DB`, `GOOGLE_CLIENT_ID` and the `GOOGLE_CLIENT_SECRET` sec
 
 - **State**: fetched items, source info, read/saved maps (localStorage via `read-state.ts`), selected sources/topics, tab (All / Read / Unread / Saved), sort, query.
 - **Search**: client-side `minisearch` index (`search.ts`) over title, source, topics and summary with field boosts, typo tolerance only for longer terms, and highlight segments.
-- **Filtering**: topic chips (built from the topics the posts have, one chip per topic with ≥10 posts, not from the sources' own labels), sub-topic chips that appear when AI and ML is chosen (`matchesTopics` in `filters.ts`: a chosen sub-topic narrows its parent), a type row (Engineering / Research / News, from the source's `kind`, shown only when more than one kind has posts), and a Sources & feeds dialog (select all/none, per-source status); "My feeds" form calls `/api/feeds` after a client-side `checkFeedUrl`.
+- **Filtering**: one row of topic chips (built from the topics the posts have, one chip per topic with ≥10 posts, not from the sources' own labels; sub-topics and `kind` are still stored but have no chip) and a Sources dialog behind the ⋯ menu (select all/none, per-source status); "My feeds" form calls `/api/feeds` after a client-side `checkFeedUrl`.
 - **Pagination**: "load more" over the filtered list.
 - **Security**: Astro's `security.csp` emits hashes for inline scripts; `connect-src` is `self` plus Cloudflare Insights; `public/_headers` adds `frame-ancestors 'none'`, `nosniff`, referrer policy, and immutable caching for `/_astro/*`.
 
