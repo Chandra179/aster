@@ -26,8 +26,9 @@
     // Temporary: opens /api/ai-eval, which scores the topic method on worker/eval/labels.json. Remove after measuring.
     "AI_EVAL": "on",
     // "Summarise" button on a post: POST /api/summary, signed-in readers only (worker/src/summary.ts). Needs migration 0004.
-    // A summary is made once per post and kept. Limits per UTC day: SUMMARY_PER_USER_DAY (10) and SUMMARY_SITE_DAY (300).
+    // A summary is made once per post and kept. Limits per UTC day: SUMMARY_PER_USER_DAY (20) and SUMMARY_SITE_DAY (300).
     "SUMMARY": "on",
+    "SUMMARY_PER_USER_DAY": "20",
     "SUMMARY_MODEL": "@cf/meta/llama-3.2-3b-instruct"
   },
   // Free allowance: 10,000 Neurons a day, no API key. Used only while AI_CLASSIFY is "on".
