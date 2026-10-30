@@ -59,7 +59,7 @@ public/                  logos, favicon, _headers (cache + security headers)
 
 `scheduled()` → `runIngest` (`worker/src/ingest.ts`):
 
-1. **Pick one source** – the most overdue (`SOURCES_PER_RUN = 1`, to stay under 10 ms CPU). A source is cached 6 h (`CACHE_TTL_MS`); a transiently failed one is retried after 1 h; a site's `Retry-After` is honoured up to 24 h. A marker (`ingest-attempt`) is written first so a run killed by the CPU limit demotes that source instead of retrying it forever. `CACHE_VERSION` forces refetch after parser changes.
+1. **Pick one source** – the most overdue (`SOURCES_PER_RUN = 1`, to stay under 10 ms CPU). A source is trusted for an adaptive time (`ttlMs` in its meta, `refreshAfterMs` in `ingest.ts`): a quarter of the median gap between its latest posts, clamped to 2–24 h, and never more than the 6 h default (`CACHE_TTL_MS`) when the read found new posts or there are fewer than 5 dated posts; a transiently failed one is retried after 1 h; a site's `Retry-After` is honoured up to 24 h. A marker (`ingest-attempt`) is written first so a run killed by the CPU limit demotes that source instead of retrying it forever. `CACHE_VERSION` forces refetch after parser changes.
 2. **Fetch** – `fetchFeedConditional` (`src/lib/feeds.ts`) sends `If-None-Match`/`If-Modified-Since`; a 304 costs nothing. The cron path wraps it in `fetchWithRetry` (exponential backoff 5–80 s for network/408/5xx; 429 is not retried).
 3. **Parse** – `fast-xml-parser` handles RSS and Atom; text is stripped to a ≤200-char summary, ≤100 items per source, feed text capped at 100 KB.
 4. **Categorize** – `categorize()` (`src/lib/categories.ts`) scores tags/title/summary against keyword rules for 7 fixed topics and returns up to 2 topics plus a confidence (`by: rules | weak | label | ai`).
@@ -148,7 +148,7 @@ Detailed in [`docs/ai-classification-design.md`](docs/ai-classification-design.m
 
 ## 9. Known limits and trade-offs
 
-- Throughput: one source per 5 minutes means a full refresh of 34 sources takes ~170 minutes; adding sources lengthens it.
+- Throughput: one source per 5 minutes means a full refresh of 34 sources takes ~170 minutes; adding sources lengthens it. Adaptive refresh times let quiet blogs use fewer slots, so more sources fit before some go stale.
 - The aggregate lives in a single KV value, so archive size is bounded (50 posts/source, 25 MiB KV value limit) and each write rewrites it.
 - `index.astro` concentrates UI state and logic in one script; `src/lib` holds the testable parts.
 - Last-write-wins sync by client clock; clock skew can reorder edits across devices.

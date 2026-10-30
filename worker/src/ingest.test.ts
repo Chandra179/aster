@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runIngest, renderRss, CACHE_VERSION, CACHE_TTL_MS, RETRY_AFTER_MS, KEY, ATTEMPT_KEY, READS_KEY, HEAD_KEY, CRASH_ERROR, type Env, type IngestResult } from './ingest.ts';
+import { runIngest, renderRss, refreshAfterMs, MIN_TTL_MS, MAX_TTL_MS, CACHE_VERSION, CACHE_TTL_MS, RETRY_AFTER_MS, KEY, ATTEMPT_KEY, READS_KEY, HEAD_KEY, CRASH_ERROR, type Env, type IngestResult } from './ingest.ts';
 import { parseAggregate, serializeAggregate, MAX_ITEMS_PER_SOURCE, LIST_ITEMS, HEAD_PER_SOURCE } from './store.ts';
 import { FeedError, type FeedItem, type Source, type Validators } from '../../src/lib/feeds.ts';
 
@@ -408,4 +408,57 @@ test('a 429 waits the cache time, and a longer Retry-After waits that long, up t
   assert.equal(calls, 3, 'still waiting');
   await runIngest(envWith(kv), one, limited, new Date(t.getTime() + 24 * 60 * 60 * 1000 + MIN));
   assert.equal(calls, 4);
+});
+
+const DAY = 24 * 60 * MIN;
+const everyDays = (n: number, gapDays: number) => Array.from({ length: n }, (_, i) => ({ date: new Date(T0.getTime() - i * gapDays * DAY).toISOString() }));
+
+test('the wait before a source is read again is a quarter of its usual gap between posts, within limits', () => {
+  assert.equal(refreshAfterMs(everyDays(8, 1), false), DAY / 4, 'daily poster: 6 hours');
+  assert.equal(refreshAfterMs(everyDays(8, 30), false), MAX_TTL_MS, 'monthly poster: capped at a day');
+  assert.equal(refreshAfterMs(everyDays(8, 1 / 24), false), MIN_TTL_MS, 'hourly poster: floored at 2 hours');
+  assert.equal(refreshAfterMs(everyDays(4, 30), false), CACHE_TTL_MS, 'too few dates to judge: the default');
+  assert.equal(refreshAfterMs([{ date: 'not a date' }, ...everyDays(3, 30)], false), CACHE_TTL_MS, 'bad dates are ignored');
+});
+
+test('a read that found new posts never waits longer than the default', () => {
+  assert.equal(refreshAfterMs(everyDays(8, 30), true), CACHE_TTL_MS);
+  assert.equal(refreshAfterMs(everyDays(8, 1 / 24), true), MIN_TTL_MS);
+});
+
+test('a quiet source is read again only after its own wait, and a 304 keeps that wait', async () => {
+  const one = [sources[0]];
+  const { kv } = fakeKv();
+  const calls: string[] = [];
+  const posts = Array.from({ length: 6 }, (_, i) => item('A', `p${i}`, new Date(T0.getTime() - (i + 1) * 30 * DAY).toISOString()));
+  const fetcher = async (_s: Source, previous?: Validators): Promise<FeedItem[] | { items: null; etag: string }> => {
+    calls.push(previous ? '304' : 'full');
+    return calls.length === 3 ? { items: null, etag: 'x' } : posts;
+  };
+  const ttl = async () => parseAggregate(await kv.get(KEY, 'text'))!.lines.get('A')!.meta.ttlMs;
+  await runIngest(envWith(kv), one, fetcher, T0);
+  assert.equal(await ttl(), CACHE_TTL_MS, 'new posts on the first read: the default wait');
+  await runIngest(envWith(kv), one, fetcher, after(CACHE_TTL_MS));
+  assert.equal(await ttl(), MAX_TTL_MS, 'nothing new and a month between posts: a day');
+  await runIngest(envWith(kv), one, fetcher, after(CACHE_TTL_MS + MAX_TTL_MS - MIN));
+  assert.equal(calls.length, 2, 'not read before the day is over');
+  await runIngest(envWith(kv), one, fetcher, after(CACHE_TTL_MS + MAX_TTL_MS));
+  assert.equal(calls.length, 3);
+  assert.equal(await ttl(), MAX_TTL_MS, 'a 304 leaves the stored wait alone');
+});
+
+test('state stored before the wait existed uses the default', async () => {
+  const one = [sources[0]];
+  const { kv } = fakeKv();
+  let calls = 0;
+  const fetcher = async () => (calls++, [item('A', 'p', '2026-10-01T00:00:00Z')]);
+  await runIngest(envWith(kv), one, fetcher, T0);
+  const agg = parseAggregate(await kv.get(KEY, 'text'))!;
+  const line = agg.lines.get('A')!;
+  delete line.meta.ttlMs;
+  await kv.put(KEY, serializeAggregate(agg.header, [line]));
+  await runIngest(envWith(kv), one, fetcher, after(CACHE_TTL_MS - MIN));
+  assert.equal(calls, 1);
+  await runIngest(envWith(kv), one, fetcher, after(CACHE_TTL_MS));
+  assert.equal(calls, 2);
 });

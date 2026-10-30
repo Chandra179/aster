@@ -41,6 +41,12 @@ export const CACHE_VERSION = 6;
 // transient reason is tried again after an hour. Every retry costs KV writes, and the free plan allows 1,000 a day.
 export const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 export const RETRY_AFTER_MS = 60 * 60 * 1000;
+// A source is read again after about a quarter of its usual gap between posts, kept between these limits, so a blog
+// that posts once a month is not read as often as one that posts every day. Needs MIN_POSTS_FOR_TTL dates to judge.
+export const MIN_TTL_MS = 2 * 60 * 60 * 1000;
+export const MAX_TTL_MS = 24 * 60 * 60 * 1000;
+export const MIN_POSTS_FOR_TTL = 5;
+const GAP_SAMPLE = 10;
 
 export interface Env {
   FEEDS: KVNamespace;
@@ -113,11 +119,22 @@ ${entries}
 `;
 }
 
+// How long to trust a good read of a source. Posts are newest first. When this read brought new posts the wait is never
+// longer than the default, so a blog that wakes up after a quiet spell is not left waiting for a day.
+export function refreshAfterMs(items: { date: string }[], foundNew: boolean): number {
+  const times = items.slice(0, GAP_SAMPLE).map((i) => Date.parse(i.date)).filter((t) => !Number.isNaN(t));
+  if (times.length < MIN_POSTS_FOR_TTL) return CACHE_TTL_MS;
+  const gaps = times.slice(0, -1).map((t, i) => t - times[i + 1]).sort((a, b) => a - b);
+  const median = gaps[Math.floor(gaps.length / 2)];
+  const ttl = Math.min(MAX_TTL_MS, Math.max(MIN_TTL_MS, median / 4));
+  return foundNew ? Math.min(ttl, CACHE_TTL_MS) : ttl;
+}
+
 function isDue(meta: SourceMeta | undefined, source: Source, now: Date): boolean {
   if (!meta?.checkedAt || meta.feedUrl !== feedKey(source) || meta.version !== CACHE_VERSION) return true;
   if (meta.retryAt && now.getTime() < Date.parse(meta.retryAt)) return false;
   const age = now.getTime() - Date.parse(meta.checkedAt);
-  return age >= (meta.ok || meta.permanent ? CACHE_TTL_MS : RETRY_AFTER_MS);
+  return age >= (meta.ok ? (meta.ttlMs ?? CACHE_TTL_MS) : meta.permanent ? CACHE_TTL_MS : RETRY_AFTER_MS);
 }
 
 // When each source's read started, for reads that may not have finished. Notes written before sources were
@@ -222,6 +239,7 @@ export async function runIngest(
       };
     } else if (outcome.status === 'fulfilled') {
       const fresh = outcome.value.items!;
+      const oldLinks = new Set(old.get(source.name)!.map((i) => i.link));
       const items = mergeItems(
         old.get(source.name)!,
         fresh.map((item) => {
@@ -232,7 +250,7 @@ export async function runIngest(
           return picked ? { ...base, categories: picked, by: 'ai' as const } : base;
         }),
       );
-      line = { meta: { name: source.name, feedUrl: feedKey(source), version: CACHE_VERSION, fetched: fresh.length, ok: true, checkedAt, count: items.length, etag: outcome.value.etag, lastModified: outcome.value.lastModified }, posts: writePosts(items) };
+      line = { meta: { name: source.name, feedUrl: feedKey(source), version: CACHE_VERSION, fetched: fresh.length, ok: true, checkedAt, count: items.length, ttlMs: refreshAfterMs(items, fresh.some((i) => !oldLinks.has(i.link))), etag: outcome.value.etag, lastModified: outcome.value.lastModified }, posts: writePosts(items) };
     } else {
       // Keep the last good items so a temporary failure does not empty the list.
       line = {

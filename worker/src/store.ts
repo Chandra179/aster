@@ -30,6 +30,9 @@ export interface SourceMeta {
   checkedAt: string | null;
   // Posts kept for this source.
   count: number;
+  // How long a good read of this source is trusted before it is read again (see refreshAfterMs in ingest.ts). Missing
+  // on state written before this existed, which then uses the default.
+  ttlMs?: number;
   // What the server sent with the last good fetch, handed back so an unchanged feed answers "not modified".
   etag?: string;
   lastModified?: string;
