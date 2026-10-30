@@ -35,11 +35,6 @@ const tabBtn =
         </button>
         <div id="more-menu" hidden class="absolute right-0 top-full z-20 mt-1 w-60 rounded-lg border border-zinc-200 bg-white p-1 text-sm shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
           <button id="sort" type="button" class={menuItem}></button>
-          <button id="open-sources" type="button" aria-haspopup="dialog" class={menuItem}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg>
-            Sources
-            <span id="filter-badge" hidden class="ml-auto min-w-[18px] rounded-full bg-blue-600 px-1 text-center text-[11px] font-semibold leading-[18px] text-white"></span>
-          </button>
           <button id="open-feed" type="button" aria-haspopup="dialog" class={menuItem}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
             Add feed
@@ -102,7 +97,7 @@ const tabBtn =
 
   <dialog id="filter-sheet" aria-labelledby="sheet-title" class="m-0 mt-auto w-full max-w-full rounded-t-2xl bg-white p-0 text-zinc-900 backdrop:bg-black/50 sm:m-auto sm:max-w-md sm:rounded-2xl dark:bg-zinc-900 dark:text-zinc-100">
     <div class="flex items-center justify-between pl-5 pr-2 pt-3">
-      <h2 id="sheet-title" class="text-xl font-semibold tracking-tight">Sources and feeds</h2>
+      <h2 id="sheet-title" class="text-xl font-semibold tracking-tight">Add feed</h2>
       <div class="flex items-center">
         <button id="sheet-close" type="button" aria-label="Close" class={iconBtn}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>
@@ -128,20 +123,8 @@ const tabBtn =
         </form>
       </div>
       </div>
-      <div id="sheet-sources-block">
-        <div class="flex items-center gap-1 pb-1">
-          <p id="sheet-sources-count" role="status" class="flex-1 text-[15px] text-zinc-600 dark:text-zinc-400"></p>
-          <button id="sources-all" type="button" class="min-h-11 px-2.5 text-[15px] font-semibold text-blue-700 disabled:text-zinc-500 dark:text-blue-400 dark:disabled:text-zinc-500">Select all</button>
-          <button id="sources-none" type="button" class="min-h-11 px-2.5 text-[15px] font-semibold text-blue-700 disabled:text-zinc-500 dark:text-blue-400 dark:disabled:text-zinc-500">Select none</button>
-        </div>
-        <h3 id="sheet-sources-title" class="mb-1 mt-1 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Sources</h3>
-        <ul id="sheet-sources" class="divide-y divide-zinc-100 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
-      </div>
     </div>
-    <div id="sheet-footer" class="border-t border-zinc-200 px-5 pb-6 pt-3 dark:border-zinc-800">
-      <p id="sheet-hint" hidden role="status" class="mb-2 text-center text-[15px] text-zinc-600 dark:text-zinc-400">Pick at least one source to see posts.</p>
-      <button id="sheet-done" type="button" class="h-12 w-full rounded-xl bg-zinc-900 text-base font-semibold text-white disabled:bg-zinc-200 disabled:text-zinc-500 dark:bg-zinc-100 dark:text-zinc-900 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500"></button>
-    </div>
+    <div class="pb-6"></div>
   </dialog>
   <script type="application/json" id="source-meta" set:html={JSON.stringify(sourceMeta).replace(/</g, "\\u003c")} />
 </BaseLayout>
@@ -176,7 +159,6 @@ const tabBtn =
   const sourceMore = $<HTMLButtonElement>('source-more');
   const sourceLess = $<HTMLButtonElement>('source-less');
   const sourceLessRow = $('source-less-row');
-  const filterBadge = $('filter-badge');
   const tabAll = $('tab-all');
   const tabRead = $('tab-read');
   const tabUnread = $('tab-unread');
@@ -191,9 +173,6 @@ const tabBtn =
   const loadMoreBtn = $('load-more');
   const shownInfo = $('shown-info');
   const sheet = $<HTMLDialogElement>('filter-sheet');
-  const sheetSources = $('sheet-sources');
-  const sheetSourcesTitle = $('sheet-sources-title');
-  const sheetDone = $<HTMLButtonElement>('sheet-done');
   const myFeeds = $('my-feeds');
   const myFeedsHint = $('my-feeds-hint');
   const myFeedsList = $('my-feeds-list');
@@ -619,8 +598,6 @@ const tabBtn =
     const label = view === 'saved' ? (newest ? 'Recently saved' : 'Oldest saved') : newest ? 'Newest' : 'Oldest';
     sortEl.innerHTML = `${iconSvg(newest ? 'arrowDown' : 'arrowUp', 18)}${label}`;
     sortEl.setAttribute('aria-label', `Sorted ${label.toLowerCase()} first (tap to reverse)`);
-    filterBadge.hidden = !selected.size && !noSources;
-    filterBadge.textContent = String(noSources ? 0 : selected.size);
   }
 
   function renderItem(item: Item) {
@@ -737,7 +714,6 @@ const tabBtn =
     categoryBar.hidden = view === 'saved';
     syncChips(categoryChips);
     buildSourceRail();
-    buildSheet(filtered.length);
     syncUrl();
   }
 
@@ -792,7 +768,7 @@ const tabBtn =
   // rows that scroll sideways together. It lists the sources of the chosen topics and shares `selected` with the sheet,
   // so the two always agree.
   const wideRow = matchMedia('(min-width: 640px)');
-  const SOURCE_ROWS = 3;
+  const SOURCE_ROWS = 4;
   let sourcesOpen = false;
   // Whether the closed row has more sources than fit, which is when it gets a More button.
   let railOverflows = false;
@@ -884,47 +860,6 @@ const tabBtn =
 
   const keepKnown = (names: Iterable<string>) => new Set([...names].filter((c) => categories.includes(c)));
 
-  // The filter sheet: the sources in the chosen category (untick one to leave it out).
-  function buildSheet(count: number) {
-    sheetSourcesTitle.textContent = chosen.size ? `Sources in ${[...chosen].join(', ')}` : 'Sources';
-    const inCat = sourcesInCategory();
-    sheetSources.replaceChildren(...inCat.map((s) => {
-      const li = el('li');
-      const label = el('label', 'flex min-h-[52px] items-center gap-3');
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      box.className = 'h-[22px] w-[22px] shrink-0 accent-zinc-900 dark:accent-zinc-100';
-      box.checked = !noSources && s.count > 0 && (!selected.size || selected.has(s.source));
-      box.disabled = s.count === 0;
-      box.addEventListener('change', () => {
-        const names = inCat.filter((x) => x.count > 0).map((x) => x.source);
-        if (noSources) { noSources = false; selected.clear(); }
-        else if (!selected.size) for (const n of names) selected.add(n);
-        if (box.checked) selected.add(s.source);
-        else selected.delete(s.source);
-        if (!selected.size) noSources = true; // the last one unticked: nothing is shown
-        else if (selected.size === names.length) selected.clear(); // all on means no source filter
-        visible = PAGE_SIZE;
-        go();
-      });
-      const name = el('span', 'min-w-0 flex-1 truncate', s.source);
-      const note = s.count === 0 && !s.ok
-        ? el('span', 'shrink-0 text-sm text-amber-800 dark:text-amber-400', `Unavailable: ${s.error ?? 'unknown error'}`)
-        : el('span', 'shrink-0 text-sm text-zinc-600 dark:text-zinc-400', `${s.count} posts`);
-      label.append(box, logoEl(s.source, 'h-6 w-6'), name, note);
-      li.append(label);
-      return li;
-    }));
-    const usable = inCat.filter((x) => x.count > 0).length;
-    const on = noSources ? 0 : selected.size || usable;
-    $('sheet-sources-count').textContent = noSources ? 'None selected' : on === usable ? `All ${usable} selected` : `${on} of ${usable} selected`;
-    $<HTMLButtonElement>('sources-all').disabled = !noSources && !selected.size;
-    $<HTMLButtonElement>('sources-none').disabled = noSources;
-    $('sheet-hint').hidden = !noSources;
-    sheetDone.disabled = noSources;
-    sheetDone.textContent = `Show ${count} post${count === 1 ? '' : 's'}`;
-  }
-
   for (const [name, tab] of tabs) tab.addEventListener('click', () => { view = name; visible = PAGE_SIZE; go(); });
   sortEl.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; visible = PAGE_SIZE; setMenu(false); go(); });
   loadMoreBtn.addEventListener('click', () => { visible += PAGE_SIZE; render(); });
@@ -972,23 +907,9 @@ const tabBtn =
     if (e.key === 'Escape') setMenu(false);
   });
 
-  // One sheet, two jobs: the menu entry picks which part is shown.
-  type SheetMode = 'sources' | 'feed';
-  const sheetTitle = $('sheet-title');
-  function openSheet(mode: SheetMode) {
-    setMenu(false);
-    sheetTitle.textContent = mode === 'sources' ? 'Sources' : 'Add feed';
-    $('sheet-sources-block').hidden = mode !== 'sources';
-    $('sheet-feed-block').hidden = mode !== 'feed';
-    $('sheet-footer').hidden = mode === 'feed';
-    sheet.showModal();
-  }
-  $('open-sources').addEventListener('click', () => openSheet('sources'));
-  $('open-feed').addEventListener('click', () => openSheet('feed'));
+  // The sheet only adds feeds; the sources are picked in the rail under the topics.
+  $('open-feed').addEventListener('click', () => { setMenu(false); sheet.showModal(); });
   $('sheet-close').addEventListener('click', () => sheet.close());
-  sheetDone.addEventListener('click', () => sheet.close());
-  $('sources-all').addEventListener('click', () => { noSources = false; selected.clear(); visible = PAGE_SIZE; go(); });
-  $('sources-none').addEventListener('click', () => { noSources = true; selected.clear(); visible = PAGE_SIZE; go(); });
   sheet.addEventListener('click', (e) => {
     if (e.target === sheet) sheet.close();
   });
