@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFeed, fetchFeed, fetchWithRetry, limitFeedText, FeedError, type Source } from './feeds.ts';
+import { parseFeed, fetchFeed, fetchFeedConditional, fetchWithRetry, limitFeedText, FeedError, USER_AGENT, type Source } from './feeds.ts';
 
 const rss = `<?xml version="1.0"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
@@ -220,4 +220,74 @@ test('an Atom feed over the size limit is cut at an entry too', () => {
 
 test('an oversized body with no complete post is an error that is not retried', () => {
   assert.throws(() => limitFeedText('x'.repeat(1000), 100), (e) => e instanceof FeedError && !e.retryable);
+});
+
+// A fetch stand-in that records the request headers and answers with whatever the test hands it.
+async function withReplies(reply: (url: string, headers: Headers) => Response, run: (seen: Headers[]) => Promise<void>) {
+  const real = globalThis.fetch;
+  const seen: Headers[] = [];
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    seen.push(headers);
+    return reply(url, headers);
+  }) as typeof fetch;
+  try {
+    await run(seen);
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+
+const oneFeed = rssOf([['one', 'Mon, 12 Oct 2026 10:00:00 GMT']]);
+
+test('a request names the site in its User-Agent and sends the validators it was given', async () => {
+  await withReplies(() => new Response(oneFeed), async (seen) => {
+    await fetchFeedConditional(src, { etag: '"abc"', lastModified: 'Mon, 12 Oct 2026 10:00:00 GMT' });
+    assert.equal(seen[0].get('user-agent'), USER_AGENT);
+    assert.match(USER_AGENT, /aster\.chan179\.com/);
+    assert.equal(seen[0].get('if-none-match'), '"abc"');
+    assert.equal(seen[0].get('if-modified-since'), 'Mon, 12 Oct 2026 10:00:00 GMT');
+  });
+  await withReplies(() => new Response(oneFeed), async (seen) => {
+    await fetchFeedConditional(src);
+    assert.equal(seen[0].get('if-none-match'), null, 'nothing is sent when there is nothing to send');
+    assert.equal(seen[0].get('if-modified-since'), null);
+  });
+});
+
+test('the validators the server sends come back with the posts, and 304 means not modified', async () => {
+  await withReplies(() => new Response(oneFeed, { headers: { etag: '"v2"', 'last-modified': 'Tue, 13 Oct 2026 10:00:00 GMT' } }), async () => {
+    const fresh = await fetchFeedConditional(src);
+    assert.equal(fresh.items!.length, 1);
+    assert.equal(fresh.etag, '"v2"');
+    assert.equal(fresh.lastModified, 'Tue, 13 Oct 2026 10:00:00 GMT');
+  });
+  await withReplies(() => new Response(null, { status: 304 }), async () => {
+    const same = await fetchFeedConditional(src, { etag: '"v2"' });
+    assert.equal(same.items, null);
+    assert.equal(same.etag, '"v2"');
+  });
+});
+
+test('a source with extra feeds always fetches them in full, without validators', async () => {
+  const merged: Source = { name: 'Go', siteUrl: 'https://go.dev', feedUrl: 'https://a.test/feed', extraFeedUrls: ['https://b.test/rss'] };
+  await withReplies(() => new Response(oneFeed), async (seen) => {
+    const result = await fetchFeedConditional(merged, { etag: '"x"' });
+    assert.equal(result.items!.length, 1);
+    assert.ok(seen.every((h) => h.get('if-none-match') === null));
+  });
+});
+
+test('a 429 is not retried, and the site\'s Retry-After is kept on the error', async () => {
+  let calls = 0;
+  await withReplies(() => ((calls += 1), new Response('', { status: 429, headers: { 'retry-after': '7200' } })), async () => {
+    await assert.rejects(
+      fetchWithRetry(src, { sleep: async () => {} }),
+      (e) => e instanceof FeedError && !e.retryable && e.retryAfterMs === 7_200_000 && e.message === 'HTTP 429',
+    );
+  });
+  assert.equal(calls, 1, 'asked once, not six times');
+  await withReplies(() => new Response('', { status: 503 }), async () => {
+    await assert.rejects(fetchFeedConditional(src), (e) => e instanceof FeedError && e.retryable && e.retryAfterMs === undefined);
+  });
 });

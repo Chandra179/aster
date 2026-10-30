@@ -120,13 +120,31 @@ export function parseFeedWithTitle(xml: string, source: string, fallbackCategory
 }
 
 // retryable tells fetchWithRetry whether another attempt can help: network or TLS failures,
-// timeouts, 408, 429 and 5xx do; 404, 406 and unparseable bodies do not.
+// timeouts, 408 and 5xx do; 404, 406, 429 and unparseable bodies do not. A 429 means the site asked us to slow down,
+// so it is not asked again straight away (the cron waits out the cache time instead). retryAfterMs is the site's own
+// Retry-After, when it sent one.
 export class FeedError extends Error {
   retryable: boolean;
-  constructor(message: string, retryable: boolean) {
+  retryAfterMs?: number;
+  constructor(message: string, retryable: boolean, retryAfterMs?: number) {
     super(message);
     this.retryable = retryable;
+    this.retryAfterMs = retryAfterMs;
   }
+}
+
+// Says who is asking, with a place to read about it; sites tolerate a named bot more than an anonymous one.
+export const USER_AGENT = 'engineering-blog-aggregator/1.0 (+https://aster.chan179.com)';
+
+// What a feed server told us about the copy we already hold, sent back so an unchanged feed answers 304 with no body.
+export interface Validators {
+  etag?: string;
+  lastModified?: string;
+}
+
+// items is null when the server said the feed has not changed since the validators were issued.
+export interface FetchResult extends Validators {
+  items: FeedItem[] | null;
 }
 
 // All feed URLs of a source, as one string: changes when any of them changes.
@@ -135,33 +153,53 @@ export const feedKey = (source: Source) => [source.feedUrl, ...(source.extraFeed
 // Fetches the main feed and any extra ones together. Posts are merged, deduplicated by link and
 // capped. If some feeds fail, the ones that worked are used; only when all fail does it throw.
 export async function fetchFeed(source: Source): Promise<FeedItem[]> {
-  if (!source.feedUrl) throw new FeedError('No feed URL configured', false);
-  const urls = [source.feedUrl, ...(source.extraFeedUrls ?? [])];
-  const results = await Promise.allSettled(urls.map((url) => fetchOne(url, source.name, source.category)));
-  const fulfilled = results.filter((r): r is PromiseFulfilledResult<FeedItem[]> => r.status === 'fulfilled');
-  if (!fulfilled.length) throw (results[0] as PromiseRejectedResult).reason;
-  const byLink = new Map<string, FeedItem>();
-  for (const { value } of fulfilled) for (const item of value) if (!byLink.has(item.link)) byLink.set(item.link, item);
-  return [...byLink.values()].sort((a, b) => b.date.valueOf() - a.date.valueOf()).slice(0, MAX_PER_SOURCE);
+  return (await fetchFeedConditional(source)).items!;
 }
 
-async function fetchOne(url: string, sourceName: string, category?: string): Promise<FeedItem[]> {
+// Like fetchFeed, but a source with a single feed sends the validators from its last good fetch and may get "not
+// modified" back (items null). A source with extra feeds always fetches them all, since one set of validators cannot
+// describe several feeds.
+export async function fetchFeedConditional(source: Source, previous?: Validators): Promise<FetchResult> {
+  if (!source.feedUrl) throw new FeedError('No feed URL configured', false);
+  if (!source.extraFeedUrls?.length) return fetchOne(source.feedUrl, source.name, source.category, previous);
+  const urls = [source.feedUrl, ...source.extraFeedUrls];
+  const results = await Promise.allSettled(urls.map((url) => fetchOne(url, source.name, source.category)));
+  const fulfilled = results.filter((r): r is PromiseFulfilledResult<FetchResult> => r.status === 'fulfilled');
+  if (!fulfilled.length) throw (results[0] as PromiseRejectedResult).reason;
+  const byLink = new Map<string, FeedItem>();
+  for (const { value } of fulfilled) for (const item of value.items!) if (!byLink.has(item.link)) byLink.set(item.link, item);
+  return { items: [...byLink.values()].sort((a, b) => b.date.valueOf() - a.date.valueOf()).slice(0, MAX_PER_SOURCE) };
+}
+
+// Retry-After is either a number of seconds or a date; only a usable, positive wait is returned.
+function retryAfterMs(res: Response): number | undefined {
+  const raw = res.headers.get('retry-after');
+  if (!raw) return undefined;
+  const ms = /^\d+$/.test(raw.trim()) ? Number(raw) * 1000 : Date.parse(raw) - Date.now();
+  return Number.isFinite(ms) && ms > 0 ? ms : undefined;
+}
+
+async function fetchOne(url: string, sourceName: string, category?: string, previous?: Validators): Promise<FetchResult> {
   let res: Response;
   try {
     res = await fetch(url, {
       headers: {
-        'user-agent': 'Mozilla/5.0 (compatible; engineering-blog-aggregator)',
+        'user-agent': USER_AGENT,
         accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
+        ...(previous?.etag ? { 'if-none-match': previous.etag } : {}),
+        ...(previous?.lastModified ? { 'if-modified-since': previous.lastModified } : {}),
       },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
   } catch (err) {
     throw new FeedError(err instanceof Error ? err.message : String(err), true);
   }
+  if (res.status === 304 && (previous?.etag || previous?.lastModified)) return { items: null, ...previous };
   if (!res.ok) {
-    throw new FeedError(`HTTP ${res.status}`, res.status === 408 || res.status === 429 || res.status >= 500);
+    throw new FeedError(`HTTP ${res.status}`, res.status === 408 || res.status >= 500, res.status === 429 || res.status === 503 ? retryAfterMs(res) : undefined);
   }
-  return parseFeed(limitFeedText(await res.text()), sourceName, category);
+  const items = parseFeed(limitFeedText(await res.text()), sourceName, category);
+  return { items, etag: res.headers.get('etag') ?? undefined, lastModified: res.headers.get('last-modified') ?? undefined };
 }
 
 // Parsing is CPU work and a scheduled run only has a few milliseconds of it. A feed longer than this keeps its
@@ -183,11 +221,11 @@ export interface RetryOptions {
 }
 
 // Retries transient failures with exponential backoff: baseMs, 2x, 4x, ... (5, 10, 20, 40, 80 s by default).
-export async function fetchWithRetry(
+export async function fetchWithRetry<T = FeedItem[]>(
   source: Source,
   { retries = 5, baseMs = 5000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }: RetryOptions = {},
-  fetcher: (source: Source) => Promise<FeedItem[]> = fetchFeed,
-): Promise<FeedItem[]> {
+  fetcher: (source: Source) => Promise<T> = fetchFeed as unknown as (source: Source) => Promise<T>,
+): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await fetcher(source);

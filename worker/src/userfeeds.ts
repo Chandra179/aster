@@ -1,6 +1,6 @@
 import { getSessionUser, type AuthEnv } from './auth.ts';
 import { checkFeedUrl } from '../../src/lib/feed-url.ts';
-import { FeedError, parseFeedWithTitle } from '../../src/lib/feeds.ts';
+import { FeedError, USER_AGENT, parseFeedWithTitle } from '../../src/lib/feeds.ts';
 import { json, sameOrigin, sha256Hex } from './http.ts';
 import { BadRequest } from './state.ts';
 import type { StoredItem } from './ingest.ts';
@@ -75,7 +75,7 @@ export async function fetchUserFeed(rawUrl: string, fetcher: Fetcher = fetch): P
       res = await fetcher(url, {
         redirect: 'manual',
         headers: {
-          'user-agent': 'Mozilla/5.0 (compatible; engineering-blog-aggregator)',
+          'user-agent': USER_AGENT,
           accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
         },
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -93,7 +93,7 @@ export async function fetchUserFeed(rawUrl: string, fetcher: Fetcher = fetch): P
       }
       continue;
     }
-    if (!res.ok) throw new FeedError(`HTTP ${res.status}`, res.status === 408 || res.status === 429 || res.status >= 500);
+    if (!res.ok) throw new FeedError(`HTTP ${res.status}`, res.status === 408 || res.status >= 500);
     let parsed;
     try {
       parsed = parseFeedWithTitle(await readCapped(res), '');

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runIngest, renderRss, CACHE_VERSION, CACHE_TTL_MS, RETRY_AFTER_MS, KEY, ATTEMPT_KEY, READS_KEY, HEAD_KEY, CRASH_ERROR, type Env, type IngestResult } from './ingest.ts';
 import { parseAggregate, serializeAggregate, MAX_ITEMS_PER_SOURCE, LIST_ITEMS, HEAD_PER_SOURCE } from './store.ts';
-import { FeedError, type FeedItem, type Source } from '../../src/lib/feeds.ts';
+import { FeedError, type FeedItem, type Source, type Validators } from '../../src/lib/feeds.ts';
 
 const sources: Source[] = [
   { name: 'A', siteUrl: 'https://a.example', feedUrl: 'https://a.example/feed' },
@@ -343,4 +343,69 @@ test('a repeated failure with the same message does not rewrite the lists the pa
   assert.equal(writes() - before, 2, 'only the attempt note and the state: the page shows the same thing');
   assert.equal(store.get(READS_KEY), published);
   assert.ok(JSON.parse(published!).sources[0].error, 'the first failure was published');
+});
+
+test('a feed that has not changed keeps its posts, hands its validators back, and rewrites nothing the page shows', async () => {
+  const { kv, store, writes } = fakeKv();
+  const one = [sources[0]];
+  const seen: (Validators | undefined)[] = [];
+  const fetcher = async (_s: Source, previous?: Validators) => {
+    seen.push(previous);
+    return previous?.etag ? { items: null, etag: previous.etag } : { items: [item('A', 'p', '2026-10-01T00:00:00Z')], etag: '"v1"' };
+  };
+  await runIngest(envWith(kv), one, fetcher, T0);
+  const published = store.get(READS_KEY);
+  const before = writes();
+  const state = await runIngest(envWith(kv), one, fetcher, after(CACHE_TTL_MS));
+  assert.deepEqual(seen, [undefined, { etag: '"v1"', lastModified: undefined }]);
+  assert.equal(find(state, 'A')?.ok, true);
+  assert.equal(find(state, 'A')?.count, 1);
+  assert.deepEqual(state.posts().map((i) => i.title), ['p']);
+  assert.equal(writes() - before, 2, 'the attempt note and the state only');
+  assert.equal(store.get(READS_KEY), published);
+  assert.equal(parseAggregate(store.get(KEY)!)!.lines.get('A')!.meta.etag, '"v1"');
+});
+
+test('after a failure the next read is a full one, not a conditional one', async () => {
+  const { kv } = fakeKv();
+  const one = [sources[0]];
+  const seen: (Validators | undefined)[] = [];
+  let n = 0;
+  const fetcher = async (_s: Source, previous?: Validators) => {
+    seen.push(previous);
+    n += 1;
+    if (n === 2) throw new Error('HTTP 500');
+    return { items: [item('A', 'p', '2026-10-01T00:00:00Z')], etag: '"v1"' };
+  };
+  await runIngest(envWith(kv), one, fetcher, T0);
+  await runIngest(envWith(kv), one, fetcher, after(CACHE_TTL_MS));
+  await runIngest(envWith(kv), one, fetcher, after(CACHE_TTL_MS + RETRY_AFTER_MS + MIN));
+  assert.equal(seen[1]?.etag, '"v1"');
+  assert.equal(seen[2], undefined);
+});
+
+test('a 429 waits the cache time, and a longer Retry-After waits that long, up to a day', async () => {
+  const { kv } = fakeKv();
+  const one = [sources[0]];
+  let calls = 0;
+  let wait: number | undefined;
+  const limited = async () => {
+    calls += 1;
+    throw new FeedError('HTTP 429', false, wait);
+  };
+  await runIngest(envWith(kv), one, limited, T0);
+  await runIngest(envWith(kv), one, limited, after(CACHE_TTL_MS - MIN));
+  assert.equal(calls, 1, 'not asked again inside the cache time');
+  await runIngest(envWith(kv), one, limited, after(CACHE_TTL_MS));
+  assert.equal(calls, 2);
+
+  wait = 3 * 24 * 60 * 60 * 1000; // asks for three days; we wait one
+  const t = after(2 * CACHE_TTL_MS);
+  const state = await runIngest(envWith(kv), one, limited, t);
+  assert.equal(calls, 3);
+  assert.equal(find(state, 'A')?.error, 'HTTP 429');
+  await runIngest(envWith(kv), one, limited, new Date(t.getTime() + 24 * 60 * 60 * 1000 - MIN));
+  assert.equal(calls, 3, 'still waiting');
+  await runIngest(envWith(kv), one, limited, new Date(t.getTime() + 24 * 60 * 60 * 1000 + MIN));
+  assert.equal(calls, 4);
 });

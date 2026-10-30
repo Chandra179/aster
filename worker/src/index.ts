@@ -1,5 +1,5 @@
 import sources from '../../src/data/sources.json';
-import { fetchWithRetry } from '../../src/lib/feeds.ts';
+import { fetchFeedConditional, fetchWithRetry } from '../../src/lib/feeds.ts';
 import { handleCallback, handleLogin, handleLogout } from './auth.ts';
 import { handleGetState, handleMeWithState, handlePostState } from './state.ts';
 import { readsFromAggregate, serveReadsJson } from './reads.ts';
@@ -72,7 +72,7 @@ export default {
     // Only the cron path retries: it can wait minutes, a visitor's request cannot.
     ctx.waitUntil(
       (async () => {
-        const state = await runIngest(env, sources, (s) => fetchWithRetry(s), new Date(), aiOn(env) ? makeClassifier(env) : undefined);
+        const state = await runIngest(env, sources, (s, previous) => fetchWithRetry(s, {}, (src) => fetchFeedConditional(src, previous)), new Date(), aiOn(env) ? makeClassifier(env) : undefined);
         // Builds the AI stage's topic centres from posts the rules were sure about, once enough exist.
         await ensureTopics(env, state.posts).catch(() => null);
       })(),

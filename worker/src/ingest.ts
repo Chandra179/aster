@@ -1,4 +1,4 @@
-import { fetchFeed, feedKey, FeedError, type FeedItem, type Source } from '../../src/lib/feeds.ts';
+import { fetchFeedConditional, feedKey, FeedError, type FeedItem, type FetchResult, type Source, type Validators } from '../../src/lib/feeds.ts';
 import { DAILY_TOKEN_CAP, type AiClassifier } from './ai-classify.ts';
 import {
   MAX_ITEMS_PER_SOURCE,
@@ -63,7 +63,11 @@ export interface IngestResult {
   posts(): StoredItem[];
 }
 
-type SourceFetcher = (source: Source) => Promise<FeedItem[]>;
+// A fetcher may return just the posts, or a FetchResult carrying the validators and "not modified" (items null).
+type SourceFetcher = (source: Source, previous?: Validators) => Promise<FeedItem[] | FetchResult>;
+const asResult = (r: FeedItem[] | FetchResult): FetchResult => (Array.isArray(r) ? { items: r } : r);
+// The longest a site's own Retry-After can keep a source waiting.
+const MAX_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
 
 // Posts a feed no longer lists stay in the archive. A post seen again takes the fresh copy.
 function mergeItems(old: StoredItem[], fresh: StoredItem[]): StoredItem[] {
@@ -104,6 +108,7 @@ ${entries}
 
 function isDue(meta: SourceMeta | undefined, source: Source, now: Date): boolean {
   if (!meta?.checkedAt || meta.feedUrl !== feedKey(source) || meta.version !== CACHE_VERSION) return true;
+  if (meta.retryAt && now.getTime() < Date.parse(meta.retryAt)) return false;
   const age = now.getTime() - Date.parse(meta.checkedAt);
   return age >= (meta.ok || meta.permanent ? CACHE_TTL_MS : RETRY_AFTER_MS);
 }
@@ -126,7 +131,7 @@ const shows = (a: StoredLine | undefined, b: StoredLine) =>
 export async function runIngest(
   env: Env,
   sources: Source[],
-  fetcher: SourceFetcher = fetchFeed,
+  fetcher: SourceFetcher = fetchFeedConditional,
   now: Date = new Date(),
   ai?: AiClassifier,
 ): Promise<IngestResult> {
@@ -171,7 +176,13 @@ export async function runIngest(
     const open = Object.fromEntries(crashed.map((s) => [s.name, attempt[s.name]]));
     await env.FEEDS.put(ATTEMPT_KEY, JSON.stringify({ sources: { ...open, ...Object.fromEntries(picks.map((s) => [s.name, checkedAt])) } }));
   }
-  const results = await Promise.allSettled(picks.map((s) => fetcher(s)));
+  // What the site told us about the copy we hold, so an unchanged feed can answer "not modified". Only sent for a
+  // source whose last read worked, with the same feed address, so the stored posts really are that copy.
+  const validators = (s: Source): Validators | undefined => {
+    const m = lines.get(s.name)?.meta;
+    return m?.ok && m.feedUrl === feedKey(s) && m.version === CACHE_VERSION && (m.etag || m.lastModified) ? { etag: m.etag, lastModified: m.lastModified } : undefined;
+  };
+  const results = await Promise.allSettled(picks.map(async (s) => asResult(await fetcher(s, validators(s)))));
   const before = new Map(picks.map((s) => [s.name, lines.get(s.name)]));
   const old = new Map(picks.map((s) => [s.name, before.get(s.name) ? readPosts(before.get(s.name)!.posts) : []]));
 
@@ -184,7 +195,7 @@ export async function runIngest(
   let aiTokens = 0;
   if (ai) {
     const candidates = results
-      .flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+      .flatMap((r) => (r.status === 'fulfilled' ? r.value.items ?? [] : []))
       .filter((i) => (i.by === 'weak' || i.by === 'label') && stored.get(i.link)?.by !== 'ai')
       .sort((a, b) => b.date.valueOf() - a.date.valueOf());
     if (candidates.length) ({ topics: aiTopics, tokens: aiTokens } = await ai(candidates, DAILY_TOKEN_CAP - usedToday));
@@ -194,10 +205,18 @@ export async function runIngest(
     const outcome = results[i];
     const was = before.get(source.name);
     let line: StoredLine;
-    if (outcome.status === 'fulfilled') {
+    if (outcome.status === 'fulfilled' && outcome.value.items === null) {
+      // Not modified: the stored posts stand; only the check time and the answer are new, which the page does not show.
+      const kept = was ?? { meta: { name: source.name, ok: true, checkedAt, count: 0 }, posts: NO_POSTS };
+      line = {
+        meta: { ...kept.meta, feedUrl: feedKey(source), version: CACHE_VERSION, ok: true, error: undefined, permanent: undefined, retryAt: undefined, checkedAt, etag: outcome.value.etag ?? kept.meta.etag, lastModified: outcome.value.lastModified ?? kept.meta.lastModified },
+        posts: kept.posts,
+      };
+    } else if (outcome.status === 'fulfilled') {
+      const fresh = outcome.value.items!;
       const items = mergeItems(
         old.get(source.name)!,
-        outcome.value.map((item) => {
+        fresh.map((item) => {
           const base = { ...item, date: item.date.toISOString() };
           const known = stored.get(item.link);
           if (known?.by === 'ai' && known.categories) return { ...base, categories: known.categories, by: 'ai' as const };
@@ -205,7 +224,7 @@ export async function runIngest(
           return picked ? { ...base, categories: picked, by: 'ai' as const } : base;
         }),
       );
-      line = { meta: { name: source.name, feedUrl: feedKey(source), version: CACHE_VERSION, fetched: outcome.value.length, ok: true, checkedAt, count: items.length }, posts: writePosts(items) };
+      line = { meta: { name: source.name, feedUrl: feedKey(source), version: CACHE_VERSION, fetched: fresh.length, ok: true, checkedAt, count: items.length, etag: outcome.value.etag, lastModified: outcome.value.lastModified }, posts: writePosts(items) };
     } else {
       // Keep the last good items so a temporary failure does not empty the list.
       line = {
@@ -217,6 +236,8 @@ export async function runIngest(
           ok: false,
           error: message(outcome.reason),
           permanent: outcome.reason instanceof FeedError && !outcome.reason.retryable,
+          // A site that says how long to wait (Retry-After) is left alone at least that long, up to a day.
+          retryAt: outcome.reason instanceof FeedError && (outcome.reason.retryAfterMs ?? 0) > CACHE_TTL_MS ? new Date(now.getTime() + Math.min(outcome.reason.retryAfterMs!, MAX_RETRY_AFTER_MS)).toISOString() : undefined,
           checkedAt,
           count: was?.meta.count ?? 0,
         },
