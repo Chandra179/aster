@@ -57,6 +57,40 @@ const RULES: [category: string, words: string[], strong?: string[]][] = [
   ], ['pricing', 'billing', 'revenue', 'acquiring', 'acquisition', 'acquires', 'funding', 'stablecoin']],
 ];
 
+// Second level, only under a topic that is broad enough to need it. A sub-topic is looked for only in a post that already
+// has the parent, and is stored in the same list as "Parent: Name", so filters and search treat it like any topic. Kept
+// apart from RULES on purpose: the AI stage builds one centre per RULES entry, and sub-topics inside one parent overlap
+// too much for that (its agreement check could then switch the stage off for every topic).
+const SUBRULES: Record<string, [label: string, words: string[], strong?: string[]][]> = {
+  'AI and ML': [
+    ['Language and Agents', [
+      'llm', 'language model', 'agent', 'agentic', 'chatbot', 'chatgpt', 'gpt', 'claude', 'gemini', 'prompt', 'prompting',
+      'rag', 'retrieval', 'reasoning', 'mcp', 'tool use', 'coding assistant', 'code generation', 'nlp', 'translation',
+      'speech', 'tokenizer', 'context window', 'fine tuning', 'instruction tuning', 'codex', 'copilot',
+    ], ['llm', 'language model', 'agentic', 'chatgpt', 'gpt', 'claude', 'gemini']],
+    ['Vision and Robotics', [
+      'computer vision', 'image', 'vision', 'video generation', 'diffusion', 'segmentation', 'object detection', 'robot',
+      'robotics', 'robotic', 'manipulation', 'autonomous driving', 'self driving', 'point cloud', 'multimodal', 'visual',
+    ], ['computer vision', 'robotics', 'diffusion', 'self driving']],
+    ['Safety and Alignment', [
+      'safety', 'alignment', 'misalignment', 'red teaming', 'jailbreak', 'interpretability', 'bias', 'fairness',
+      'responsible', 'oversight', 'guardrail', 'hallucination', 'ethics', 'misuse',
+    ], ['alignment', 'red teaming', 'jailbreak', 'interpretability', 'misalignment']],
+    ['ML Systems', [
+      'training', 'inference', 'serving', 'gpu', 'tpu', 'cuda', 'kernel', 'quantization', 'distillation', 'mlops',
+      'distributed training', 'checkpoint', 'accelerator', 'compiler', 'mojo', 'batching', 'kv cache', 'trainium',
+    ], ['gpu', 'tpu', 'cuda', 'mlops', 'quantization', 'inference', 'accelerator']],
+    ['Applied ML', [
+      'recommendation', 'recommender', 'ranking', 'personalization', 'forecasting', 'fraud detection', 'click through',
+      'prediction', 'demand', 'eta', 'matching', 'classification', 'embedding',
+    ], ['recommendation', 'recommender', 'personalization', 'forecasting']],
+  ],
+};
+
+export const SUB_SEP = ': ';
+// A sub-topic needs at least this score (one title or tag word), so a single mention in the summary adds nothing.
+export const SUB_MIN_SCORE = 2;
+
 const wordRe = (words: string[]) => new RegExp(`\\b(?:${words.join('|')})(?:s|es)?\\b`, 'g');
 const matchers = RULES.map(([category, words, strong = []]) => ({
   category,
@@ -118,3 +152,41 @@ export function categorize(post: PostText, fallback?: string): Categorized {
 
 // The topic names, for the AI stage, which may only pick from these.
 export const TOPICS = RULES.map(([category]) => category);
+
+const subMatchers = Object.entries(SUBRULES).map(([parent, subs]) => ({
+  parent,
+  subs: subs.map(([label, words, strong = []]) => ({
+    name: `${parent}${SUB_SEP}${label}`,
+    re: wordRe([...words, ...strong]),
+    strongRe: strong.length ? wordRe(strong) : null,
+  })),
+}));
+
+export const SUBTOPICS = subMatchers.flatMap((m) => m.subs.map((s) => s.name));
+
+// The parent of a sub-topic ("AI and ML: ML Systems" -> "AI and ML"), or null for a top-level topic.
+export const parentOf = (name: string): string | null => (name.includes(SUB_SEP) ? name.split(SUB_SEP)[0] : null);
+
+// Only the top-level topics of a list that may also hold sub-topics.
+export const topLevel = (categories: string[] | undefined): string[] => (categories ?? []).filter((c) => !c.includes(SUB_SEP));
+
+// The post's top-level topics followed by up to two sub-topics of the parents among them (scored like topics, with the
+// same weights and runner-up rule). Anything already a sub-topic in the list is dropped first, so it can be re-run.
+export function withSubtopics(categories: string[], post: PostText): string[] {
+  const tops = topLevel(categories);
+  const parts: [string, number][] = [
+    [post.tags.map(normalize).join(' '), WEIGHTS.tags],
+    [normalize(post.title), WEIGHTS.title],
+    [normalize((post.summary ?? '').slice(0, SUMMARY_CHARS)), WEIGHTS.summary],
+  ];
+  const headline = `${parts[0][0]} ${parts[1][0]}`;
+  const found = subMatchers
+    .filter((m) => tops.includes(m.parent))
+    .flatMap((m) => m.subs.map((s) => ({
+      name: s.name,
+      score: parts.reduce((sum, [text, weight]) => sum + (text.match(s.re) ?? []).length * weight, 0) + (s.strongRe ? (headline.match(s.strongRe) ?? []).length * STRONG_BONUS : 0),
+    })))
+    .filter((s) => s.score >= SUB_MIN_SCORE)
+    .sort((a, b) => b.score - a.score);
+  return [...tops, ...found.filter((s) => s.score * 2 >= found[0].score).slice(0, 2).map((s) => s.name)];
+}

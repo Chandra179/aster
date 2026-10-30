@@ -35,7 +35,7 @@ The Worker is the entry point for the whole site: `assets.run_worker_first` rout
 
 ```
 src/
-  data/sources.json      curated source list (name, siteUrl, feedUrl, logo, category) – single source of truth
+  data/sources.json      curated source list (name, siteUrl, feedUrl, logo, category, kind) – single source of truth
   lib/                   code shared by page and Worker (feeds, categories, search, read-state, sync, url helpers)
   pages/index.astro      the only page: markup + ~1,000-line client script
   layouts/BaseLayout.astro, styles/global.css
@@ -46,7 +46,7 @@ worker/
   src/userfeeds.ts                           feeds that signed-in users add themselves
   src/ai-classify.ts, ai-topics.ts, ai-eval.ts   AI topic fallback (+ evaluation endpoint)
   src/summary.ts                             on-demand AI summaries
-  eval/labels.json       hand-labelled posts for scoring the topic method
+  eval/labels.json       hand-labelled posts for scoring the topic method; eval/score.ts scores the rules on them (`npm run eval:rules`)
   wrangler.jsonc, README.md
 migrations/              D1 schema 0001..0004
 docs/ai-classification-design.md
@@ -62,7 +62,7 @@ public/                  logos, favicon, _headers (cache + security headers)
 1. **Pick one source** – the most overdue (`SOURCES_PER_RUN = 1`, to stay under 10 ms CPU). A source is trusted for an adaptive time (`ttlMs` in its meta, `refreshAfterMs` in `ingest.ts`): a quarter of the median gap between its latest posts, clamped to 2–24 h, and never more than the 6 h default (`CACHE_TTL_MS`) when the read found new posts or there are fewer than 5 dated posts; a transiently failed one is retried after 1 h; a site's `Retry-After` is honoured up to 24 h. A marker (`ingest-attempt`) is written first so a run killed by the CPU limit demotes that source instead of retrying it forever. `CACHE_VERSION` forces refetch after parser changes.
 2. **Fetch** – `fetchFeedConditional` (`src/lib/feeds.ts`) sends `If-None-Match`/`If-Modified-Since`; a 304 costs nothing. The cron path wraps it in `fetchWithRetry` (exponential backoff 5–80 s for network/408/5xx; 429 is not retried).
 3. **Parse** – `fast-xml-parser` handles RSS and Atom; text is stripped to a ≤200-char summary, ≤100 items per source, feed text capped at 100 KB.
-4. **Categorize** – `categorize()` (`src/lib/categories.ts`) scores tags/title/summary against keyword rules for 7 fixed topics and returns up to 2 topics plus a confidence (`by: rules | weak | label | ai`).
+4. **Categorize** – `categorize()` (`src/lib/categories.ts`) scores tags/title/summary against keyword rules for 7 fixed topics and returns up to 2 topics plus a confidence (`by: rules | weak | label | ai`). `withSubtopics()` then adds up to 2 sub-topics of AI and ML ("AI and ML: ML Systems", stored in the same `categories` list; see §5).
 5. **AI fallback** – for low-confidence *new* posts only, if `AI_CLASSIFY=on`, the classifier assigns a topic via embeddings (see §5).
 6. **Merge** – fresh posts merge into that source's archive (`MAX_ITEMS_PER_SOURCE` = 30 listed + 20 older kept; posts that fall out of the feed stay).
 7. **Write** – the `aggregate` KV key, plus derived `reads-json` (full) and `reads-head` (the 3 newest posts per source, `HEAD_PER_SOURCE`, small) copies. Runs with nothing due write nothing (KV write budget: ≤288/day from this cron).
@@ -102,7 +102,7 @@ Sign-in is off until `DB`, `GOOGLE_CLIENT_ID` and the `GOOGLE_CLIENT_SECRET` sec
 
 - **State**: fetched items, source info, read/saved maps (localStorage via `read-state.ts`), selected sources/topics, tab (All / Read / Unread / Saved), sort, query.
 - **Search**: client-side `minisearch` index (`search.ts`) over title, source, topics and summary with field boosts, typo tolerance only for longer terms, and highlight segments.
-- **Filtering**: topic chips and a Sources & feeds dialog (select all/none, per-source status); "My feeds" form calls `/api/feeds` after a client-side `checkFeedUrl`.
+- **Filtering**: topic chips (built from the topics the posts have, one chip per topic with ≥10 posts, not from the sources' own labels), sub-topic chips that appear when AI and ML is chosen (`matchesTopics` in `filters.ts`: a chosen sub-topic narrows its parent), a type row (Engineering / Research / News, from the source's `kind`, shown only when more than one kind has posts), and a Sources & feeds dialog (select all/none, per-source status); "My feeds" form calls `/api/feeds` after a client-side `checkFeedUrl`.
 - **Pagination**: "load more" over the filtered list.
 - **Security**: Astro's `security.csp` emits hashes for inline scripts; `connect-src` is `self` plus Cloudflare Insights; `public/_headers` adds `frame-ancestors 'none'`, `nosniff`, referrer policy, and immutable caching for `/_astro/*`.
 
@@ -110,7 +110,7 @@ Sign-in is off until `DB`, `GOOGLE_CLIENT_ID` and the `GOOGLE_CLIENT_SECRET` sec
 
 Detailed in [`docs/ai-classification-design.md`](docs/ai-classification-design.md). Summary:
 
-1. **Rules first** (`categories.ts`): weighted keyword match (tags 3, title 2, summary 1) over 7 topics: AI and ML, Infrastructure, Security, Data, Languages, Web and Mobile, Product and Business. Max 2 topics. Below `LOW_SCORE` the post is low-confidence and falls back to the source's label.
+1. **Rules first** (`categories.ts`): weighted keyword match (tags 3, title 2, summary 1) over 7 topics: AI and ML, Infrastructure, Security, Data, Languages, Web and Mobile, Product and Business. Max 2 topics. Sub-topics (`SUBRULES`: Language and Agents, Vision and Robotics, Safety and Alignment, ML Systems, Applied ML) are scored the same way but only for a post that already has the parent, need a score of 2 (a title or tag word), and are kept out of `RULES` on purpose: every `RULES` entry becomes an AI centre, and overlapping sub-topics could pull the agreement check below its floor and switch the stage off. Below `LOW_SCORE` the post is low-confidence and falls back to the source's label.
 2. **Embedding fallback** (`ai-classify.ts`, `ai-topics.ts`): topic "centres" are the mean embeddings (`bge-small-en-v1.5`) of real posts the rules were sure about (≤8 per blog, ≤40 per topic), cached in KV (`topics:v2`), rebuilt every 14 days. A leave-one-out `agreement` ≥ 0.6 gates the stage (`ready`). Posts are embedded ≤20 per run in one batched call; nearest centre by cosine similarity wins, with a second topic if within 0.04, and posts below `minSim` keep the label.
 3. **Budget guard**: estimated tokens per UTC day capped at 3 M (`DAILY_TOKEN_CAP`, ≈60% of the free allowance); the classifier never throws – on any failure the rules' answer stands.
 4. `/api/ai-status` reports readiness/agreement; `/api/ai-eval` (temporary, unauthenticated, and currently left `AI_EVAL=on` in `wrangler.jsonc`, so live in production; it should be removed) scores the method against `worker/eval/labels.json`.
@@ -151,6 +151,7 @@ Detailed in [`docs/ai-classification-design.md`](docs/ai-classification-design.m
 - Throughput: one source per 5 minutes means a full refresh of 47 sources takes ~235 minutes; adding sources lengthens it. Adaptive refresh times let quiet blogs use fewer slots, so more sources fit before some go stale.
 - CPU headroom shrinks with every source. A run decodes the whole aggregate, rebuilds both published lists and encodes all three KV values, and that work grows with the number of stored posts, not with the one feed it reads. In a local benchmark (Node, 50 posts per source) going from 34 to 47 sources took that part from about 10 ms to about 16 ms on a slow shared machine, against a 10 ms limit; the absolute figures are not production's, but the ratio is. Watch the Worker's CPU time and any "Could not be read in time" errors in `/reads.json` after adding sources. Feeds that list hundreds of items (arXiv) are cut to 100,000 characters after the body is downloaded and decoded; a multi-MB body costs a few ms of decoding on top.
 - The aggregate lives in a single KV value, so archive size is bounded (50 posts/source, 25 MiB KV value limit) and each write rewrites it.
+- Topic accuracy is measured only on 91 hand-labelled posts from 18 older sources (`npm run eval:rules`: main topic right 80%, exact set 58%, rules only). The labels need extending for the newer sources, the sub-topics have none, and a linear classifier trained on the stored embeddings is untried.
 - `index.astro` concentrates UI state and logic in one script; `src/lib` holds the testable parts.
 - Last-write-wins sync by client clock; clock skew can reorder edits across devices.
 - The summary model is small and summaries are cached permanently per link.

@@ -5,7 +5,7 @@ import sources from '../data/sources.json';
 
 // Logos and categories come from the build, so they show even before the Worker's stored feed includes them.
 const sourceMeta = Object.fromEntries(
-  sources.map((s) => [s.name, { logo: s.logo, color: s.logoColor, category: s.category }]),
+  sources.map((s) => [s.name, { logo: s.logo, color: s.logoColor, category: s.category, kind: s.kind }]),
 );
 
 const iconBtn =
@@ -67,6 +67,8 @@ const tabBtn =
 
   <div id="category-bar" class="mt-3">
     <div id="category-chips" class="chips-fade -mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" role="group" aria-label="Filter by category"></div>
+    <div id="sub-chips" hidden class="-mx-4 mt-2 flex min-w-0 gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" role="group" aria-label="Filter by subtopic"></div>
+    <div id="kind-chips" hidden class="-mx-4 mt-2 flex min-w-0 gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" role="group" aria-label="Filter by type of blog"></div>
   </div>
 
   <p id="reads-status" class="mt-4 whitespace-pre-line rounded-xl bg-zinc-50 px-4 py-10 text-center text-zinc-600 empty:hidden dark:bg-zinc-900 dark:text-zinc-400" role="status">Loading posts…</p>
@@ -147,6 +149,8 @@ const tabBtn =
   import { getMe } from '../lib/account.ts';
   import { isHttpUrl } from '../lib/url.ts';
   import { fetchServerState, pushPending } from '../lib/sync.ts';
+  import { SUBTOPICS, SUB_SEP, TOPICS, parentOf } from '../lib/categories.ts';
+  import { DEFAULT_KIND, KINDS, MIN_SUB_POSTS, matchesTopics, visibleTopics } from '../lib/filters.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
 
   interface Item { source: string; title: string; link: string; date: string; summary: string; categories?: string[]; category?: string }
@@ -160,6 +164,8 @@ const tabBtn =
   const sourcesSummary = $('sources-summary');
   const categoryBar = $('category-bar');
   const categoryChips = $('category-chips');
+  const subChips = $('sub-chips');
+  const kindChips = $('kind-chips');
   const filterBadge = $('filter-badge');
   const tabAll = $('tab-all');
   const tabRead = $('tab-read');
@@ -308,6 +314,7 @@ const tabBtn =
   const byLink = new Map<string, Item>();
   let view: 'all' | 'read' | 'unread' | 'saved' = 'all';
   let chosen = new Set<string>();
+  let chosenKinds = new Set<string>();
   let selected = new Set<string>();
   // Every source is unticked: no post matches. (An empty `selected` means all sources.)
   let noSources = false;
@@ -320,10 +327,12 @@ const tabBtn =
   let closeMatches = false;
   // False while only the newest posts are on the page, so "Mark all" does not act on a partial list.
   let fullLoaded = false;
-  const meta = new Map<string, { logo?: string; color?: string; category?: string }>(
+  const meta = new Map<string, { logo?: string; color?: string; category?: string; kind?: string }>(
     Object.entries(JSON.parse($('source-meta').textContent ?? '{}')),
   );
   let categories: string[] = [];
+  let subCategories: string[] = [];
+  let kinds: string[] = [];
 
   const el = (tag: string, className = '', text = '') => {
     const node = document.createElement(tag);
@@ -565,8 +574,10 @@ const tabBtn =
   const itemCategories = (i: { source: string; categories?: string[]; category?: string }): string[] =>
     i.categories ?? [i.category ?? meta.get(i.source)?.category ?? ''];
 
+  const kindOf = (source: string) => meta.get(source)?.kind ?? DEFAULT_KIND;
+
   const matches = (i: { source: string; categories?: string[]; category?: string }) =>
-    !noSources && (!chosen.size || itemCategories(i).some((c) => chosen.has(c))) && (!selected.size || selected.has(i.source));
+    !noSources && matchesTopics(itemCategories(i), chosen) && (!chosenKinds.size || chosenKinds.has(kindOf(i.source))) && (!selected.size || selected.has(i.source));
 
   // What the current tab lists, before the read/unread split: the feed under its filters, or saved posts.
   function baseItems(): Item[] {
@@ -670,6 +681,7 @@ const tabBtn =
     const params = new URLSearchParams();
     if (view !== 'all') params.set('view', view);
     for (const c of chosen) params.append('category', c);
+    for (const k of chosenKinds) params.append('kind', k);
     if (noSources) params.set('source', 'none');
     else if (selected.size) params.set('source', [...selected].join(','));
     if (sortDir === 'asc') params.set('sort', 'asc');
@@ -695,7 +707,7 @@ const tabBtn =
 
     searchEmpty.hidden = !(searchOn && !filtered.length);
     searchEmptyTitle.textContent = `No posts match “${query}”`;
-    const scope = [{ all: 'All', read: 'Read', unread: 'Unread', saved: 'Saved' }[view], ...(view === 'saved' ? [] : chosen)].join(' · ');
+    const scope = [{ all: 'All', read: 'Read', unread: 'Unread', saved: 'Saved' }[view], ...(view === 'saved' ? [] : [...chosen, ...chosenKinds])].join(' · ');
     searchInfo.textContent = searchOn && filtered.length
       ? `${closeMatches ? 'Close matches: ' : ''}${filtered.length} result${filtered.length === 1 ? '' : 's'} in ${scope} · best match first`
       : '';
@@ -721,6 +733,8 @@ const tabBtn =
     for (const [name, tab] of tabs) tab.setAttribute('aria-selected', String(view === name));
     categoryBar.hidden = view === 'saved';
     syncChips(categoryChips);
+    buildSubChips();
+    buildKindChips();
     buildSheet(filtered.length);
     syncUrl();
   }
@@ -732,6 +746,7 @@ const tabBtn =
   function toggleCategory(value: string) {
     if (!value) chosen.clear();
     else if (!chosen.delete(value)) chosen.add(value);
+    else for (const c of [...chosen]) if (parentOf(c) === value) chosen.delete(c);
     selected.clear();
     noSources = false;
     visible = PAGE_SIZE;
@@ -762,19 +777,66 @@ const tabBtn =
   categoryChips.addEventListener('scroll', fadeChips, { passive: true });
   window.addEventListener('resize', fadeChips);
 
+  const topicLabel = (c: string) => (parentOf(c) ? c.split(SUB_SEP)[1] : c);
+
+  // Chips come from the topics the posts actually have (the sources' own labels would hide Security, and any topic no
+  // blog is filed under), with a chip only where there are enough posts. Sub-topics show when their parent is chosen.
   function buildCategories() {
-    const withPosts = new Set(allItems.flatMap(itemCategories));
-    categories = [...new Set([...meta.values()].map((m) => m.category))].filter((c): c is string => !!c && withPosts.has(c));
+    const counts = new Map<string, number>();
+    const kindCounts = new Set<string>();
+    for (const i of allItems) {
+      for (const c of new Set(itemCategories(i))) counts.set(c, (counts.get(c) ?? 0) + 1);
+      kindCounts.add(kindOf(i.source));
+    }
+    categories = [...visibleTopics(counts, TOPICS), ...(counts.has(MY_CATEGORY) ? [MY_CATEGORY] : [])];
+    subCategories = visibleTopics(counts, SUBTOPICS, MIN_SUB_POSTS);
+    kinds = KINDS.filter((k) => kindCounts.has(k));
     categoryChips.replaceChildren(categoryChip('All', ''), ...categories.map((c) => categoryChip(c, c)));
     fadeChips();
   }
 
+  // A sub-topic only narrows a parent that is chosen, so a choice without its parent is dropped.
+  const keepKnown = (names: Iterable<string>) => {
+    const known = new Set([...categories, ...subCategories]);
+    const kept = new Set([...names].filter((c) => known.has(c)));
+    for (const c of kept) if (parentOf(c) && !kept.has(parentOf(c)!)) kept.delete(c);
+    return kept;
+  };
+
+  function buildSubChips() {
+    const subs = subCategories.filter((c) => chosen.has(parentOf(c)!));
+    subChips.hidden = !subs.length;
+    subChips.replaceChildren(...subs.map((c) => categoryChip(topicLabel(c), c)));
+    syncChips(subChips);
+  }
+
+  function toggleKind(value: string) {
+    if (!value) chosenKinds.clear();
+    else if (!chosenKinds.delete(value)) chosenKinds.add(value);
+    selected.clear();
+    noSources = false;
+    visible = PAGE_SIZE;
+    go();
+  }
+
+  // The type row only shows when the posts come in more than one kind.
+  function buildKindChips() {
+    kindChips.hidden = kinds.length < 2;
+    kindChips.replaceChildren(
+      ...['', ...kinds].map((k) => {
+        const btn = el('button', chipClass, k || 'All types');
+        btn.setAttribute('type', 'button');
+        btn.setAttribute('aria-pressed', String(k ? chosenKinds.has(k) : !chosenKinds.size));
+        btn.addEventListener('click', () => toggleKind(k));
+        return btn;
+      }),
+    );
+  }
+
   // The filter sheet: categories, then the sources in the chosen category (untick one to leave it out).
   function buildSheet(count: number) {
-    sheetCats.replaceChildren(...[''].concat(categories).map((c) => {
-      const btn = categoryChip(c || 'All', c);
-      return btn;
-    }));
+    const subs = subCategories.filter((c) => chosen.has(parentOf(c)!));
+    sheetCats.replaceChildren(...[''].concat(categories, subs).map((c) => categoryChip(c ? topicLabel(c) : 'All', c)));
     syncChips(sheetCats);
     sheetSourcesTitle.textContent = chosen.size ? `Sources in ${[...chosen].join(', ')}` : 'Sources';
     const inCat = sourcesInCategory();
@@ -995,7 +1057,8 @@ const tabBtn =
     byLink.clear();
     for (const i of allItems) byLink.set(i.link, i);
     buildCategories();
-    chosen = new Set([...chosen].filter((c) => categories.includes(c)));
+    chosen = keepKnown(chosen);
+    chosenKinds = new Set([...chosenKinds].filter((k) => kinds.includes(k)));
     const known = new Set(allItems.map((i) => i.source));
     selected = new Set([...selected].filter((n) => known.has(n)));
     const bad = sourceInfos.filter((s) => !s.ok).length;
@@ -1007,7 +1070,8 @@ const tabBtn =
   function applyUrl(params: URLSearchParams, known: Set<string>) {
     const wanted = params.get('view') ?? (params.get('unread') === '1' ? 'unread' : 'all');
     view = tabs.find(([name]) => name === wanted)?.[0] ?? 'all';
-    chosen = new Set(params.getAll('category').filter((c) => categories.includes(c)));
+    chosen = keepKnown(params.getAll('category'));
+    chosenKinds = new Set(params.getAll('kind').filter((k) => kinds.includes(k)));
     noSources = params.get('source') === 'none';
     selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n)));
     sortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
@@ -1035,7 +1099,7 @@ const tabBtn =
   async function load() {
     const params = new URLSearchParams(location.search);
     // The newest posts alone cannot answer a category, source or search link, so those wait for the full list.
-    const narrow = params.has('category') || params.has('source') || !!params.get('q')?.trim();
+    const narrow = params.has('category') || params.has('kind') || params.has('source') || !!params.get('q')?.trim();
     let drawn = false;
     let failed = 0;
     let firstDraw!: () => void;

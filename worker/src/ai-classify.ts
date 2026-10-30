@@ -1,4 +1,4 @@
-import { TOPICS, type CategoryBy } from '../../src/lib/categories.ts';
+import { TOPICS, topLevel, type CategoryBy } from '../../src/lib/categories.ts';
 import type { FeedItem } from '../../src/lib/feeds.ts';
 import { buildTopics, decide, type Prior, MAX_EXAMPLES_PER_SOURCE, MAX_EXAMPLES_PER_TOPIC, MIN_EXAMPLES, type Topics } from './ai-topics.ts';
 
@@ -57,7 +57,7 @@ export function pickExamples(items: ExampleItem[]): Record<string, ExampleItem[]
   const byTopic: Record<string, ExampleItem[]> = {};
   for (const topic of TOPICS) {
     const pool = items
-      .filter((i) => i.by === 'rules' && i.categories?.length === 1 && i.categories[0] === topic)
+      .filter((i) => i.by === 'rules' && topLevel(i.categories).length === 1 && i.categories?.[0] === topic)
       .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
     const perSource = new Map<string, number>();
     byTopic[topic] = pool
@@ -138,7 +138,7 @@ export function makeClassifier(env: AiEnv, sourceTopics: Map<string, string> = n
       const vectors = await embed(env, texts);
       const out = new Map<string, string[]>();
       batch.forEach((item, i) => {
-        const prior: Prior = { rules: item.by === 'weak' ? item.categories : undefined, source: sourceTopics.get(item.source) };
+        const prior: Prior = { rules: item.by === 'weak' ? topLevel(item.categories) : undefined, source: sourceTopics.get(item.source) };
         const picked = decide(vectors[i], topics, prior);
         if (picked) out.set(item.link, picked);
       });

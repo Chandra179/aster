@@ -197,7 +197,7 @@ test('a post gets up to two fixed topics from its tags, title and summary, else 
 test('a weak second topic is dropped, and Atom term attributes count as tags', () => {
   const entry = (extra: string) =>
     `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Post about Kubernetes and a database</title><link href="https://e.com/a"/><updated>2030-01-01T00:00:00Z</updated>${extra}</entry></feed>`;
-  assert.deepEqual(parseFeed(entry('<category term="Machine-Learning"/><category term="llm"/><category term="AI"/>'), 'A', 'Data')[0].categories, ['AI and ML']);
+  assert.deepEqual(parseFeed(entry('<category term="Machine-Learning"/><category term="llm"/><category term="AI"/>'), 'A', 'Data')[0].categories, ['AI and ML', 'AI and ML: Language and Agents']);
   assert.deepEqual(parseFeed(entry(''), 'A', 'Data')[0].categories, ['Infrastructure', 'Data']);
 });
 
@@ -290,4 +290,14 @@ test('a 429 is not retried, and the site\'s Retry-After is kept on the error', a
   await withReplies(() => new Response('', { status: 503 }), async () => {
     await assert.rejects(fetchFeedConditional(src), (e) => e instanceof FeedError && e.retryable && e.retryAfterMs === undefined);
   });
+});
+
+test('arXiv revisions are left out and the boilerplate before the abstract is dropped', () => {
+  const entry = (title: string, type: string, extra = '') =>
+    `<item><title>${title}</title><link>https://arxiv.org/abs/${title}</link><pubDate>Thu, 30 Oct 2026 00:00:00 -0400</pubDate>` +
+    `<description>arXiv:2510.${title}v1 Announce Type: ${type}\nAbstract: We study neural networks.</description>${extra}</item>`;
+  const xml = `<rss version="2.0" xmlns:arxiv="http://arxiv.org/schemas/atom"><channel>${entry('1', 'new')}${entry('2', 'replace')}${entry('3', 'cross')}${entry('4', 'replace-cross')}${entry('5', 'new', '<arxiv:announce_type>replace</arxiv:announce_type>')}</channel></rss>`;
+  const got = parseFeed(xml, 'arXiv', 'AI and ML');
+  assert.deepEqual(got.map((i) => i.title).sort(), ['1', '3']);
+  assert.equal(got[0].summary, 'We study neural networks.');
 });

@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro check && astro build",
+    "eval:rules": "node --disable-warning=ExperimentalWarning --experimental-strip-types worker/eval/score.ts",
     "preview": "astro preview",
-    "test": "node --disable-warning=ExperimentalWarning --test --experimental-strip-types src/lib/feeds.test.ts src/lib/read-state.test.ts src/lib/sync.test.ts src/lib/search.test.ts worker/src/ingest.test.ts worker/src/reads.test.ts worker/src/ai-classify.test.ts worker/src/auth.test.ts worker/src/userfeeds.test.ts worker/src/summary.test.ts"
+    "test": "node --disable-warning=ExperimentalWarning --test --experimental-strip-types src/lib/feeds.test.ts src/lib/categories.test.ts src/lib/filters.test.ts src/lib/read-state.test.ts src/lib/sync.test.ts src/lib/search.test.ts worker/src/ingest.test.ts worker/src/reads.test.ts worker/src/ai-classify.test.ts worker/src/auth.test.ts worker/src/userfeeds.test.ts worker/src/summary.test.ts"
   },
   "dependencies": {
     "astro": "^6.4.8",

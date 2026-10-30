@@ -1,5 +1,5 @@
 import { XMLParser } from 'fast-xml-parser';
-import { categorize, type CategoryBy } from './categories.ts';
+import { categorize, withSubtopics, type CategoryBy } from './categories.ts';
 import { isHttpUrl } from './url.ts';
 
 export interface Source {
@@ -13,6 +13,8 @@ export interface Source {
   logoColor?: string;
   // Topic used by the category filter, e.g. "AI and ML".
   category?: string;
+  // What kind of blog it is: Engineering (the default), Research or News (see KINDS in filters.ts).
+  kind?: string;
 }
 
 export interface FeedItem {
@@ -52,6 +54,12 @@ function text(value: unknown): string {
 
 const plainText = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
+// arXiv's feeds list revised papers again ("replace", "replace-cross") next to new ones ("new", "cross"). A revision is
+// an old post, not news, so it is left out. The description starts "arXiv:ID Announce Type: new Abstract: ", which says
+// nothing about the paper and would use up a quarter of the summary.
+const arxivRevision = (item: Node): boolean => /^replace/i.test(text(item['arxiv:announce_type']) || /Announce Type:\s*(\S+)/i.exec(text(item.description))?.[1] || '');
+const ARXIV_PREFIX = /^arXiv:\S+\s+Announce Type:\s*\S+\s+Abstract:\s*/i;
+
 function summarize(html: string): string {
   const plain = plainText(html);
   return plain.length > SUMMARY_MAX ? `${plain.slice(0, SUMMARY_MAX - 1).trimEnd()}…` : plain;
@@ -71,13 +79,15 @@ function atomLink(links: unknown): string {
 
 function rawEntries(doc: Node): Node[] {
   if (doc.rss?.channel) {
-    return toArray(doc.rss.channel.item).map((i: Node) => ({
-      title: text(i.title),
-      link: text(i.link),
-      date: text(i.pubDate ?? i['dc:date']),
-      summary: text(i.description ?? i['content:encoded']),
-      tags: tags(i.category),
-    }));
+    return toArray(doc.rss.channel.item)
+      .filter((i: Node) => !arxivRevision(i))
+      .map((i: Node) => ({
+        title: text(i.title),
+        link: text(i.link),
+        date: text(i.pubDate ?? i['dc:date']),
+        summary: text(i.description ?? i['content:encoded']).replace(ARXIV_PREFIX, ''),
+        tags: tags(i.category),
+      }));
   }
   if (doc.feed) {
     return toArray(doc.feed.entry).map((e: Node) => ({
@@ -103,7 +113,9 @@ export function parseFeedWithTitle(xml: string, source: string, fallbackCategory
   const items = rawEntries(doc)
     .filter((e) => e.title && isHttpUrl(e.link) && !Number.isNaN(Date.parse(e.date)))
     .map((e) => {
-      const { categories, by } = categorize({ tags: e.tags, title: e.title, summary: plainText(e.summary) }, fallbackCategory);
+      const post = { tags: e.tags, title: e.title, summary: plainText(e.summary) };
+      const { categories: topics, by } = categorize(post, fallbackCategory);
+      const categories = withSubtopics(topics, post);
       return {
         source,
         title: e.title,

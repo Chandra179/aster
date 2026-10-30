@@ -1,4 +1,5 @@
 import { fetchFeedConditional, feedKey, FeedError, type FeedItem, type FetchResult, type Source, type Validators } from '../../src/lib/feeds.ts';
+import { withSubtopics } from '../../src/lib/categories.ts';
 import { DAILY_TOKEN_CAP, type AiClassifier } from './ai-classify.ts';
 import {
   MAX_ITEMS_PER_SOURCE,
@@ -36,7 +37,7 @@ export const SOURCES_PER_RUN = 1;
 export const RSS_ITEMS = 50;
 // Bump when fetching or parsing changes (caps, summary length): cached sources from an older version
 // are fetched again instead of waiting out the cache time.
-export const CACHE_VERSION = 6;
+export const CACHE_VERSION = 7;
 // A source that fetched fine, or failed for good (404, 406, bad body), is cached for 6 hours; one that failed for a
 // transient reason is tried again after an hour. Every retry costs KV writes, and the free plan allows 1,000 a day.
 export const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -249,7 +250,7 @@ export async function runIngest(
           const known = stored.get(item.link);
           if (known?.by === 'ai' && known.categories) return { ...base, categories: known.categories, by: 'ai' as const };
           const picked = aiTopics.get(item.link);
-          return picked ? { ...base, categories: picked, by: 'ai' as const } : base;
+          return picked ? { ...base, categories: withSubtopics(picked, { tags: [], title: item.title, summary: item.summary }), by: 'ai' as const } : base;
         }),
       );
       line = { meta: { name: source.name, feedUrl: feedKey(source), version: CACHE_VERSION, fetched: fresh.length, ok: true, checkedAt, count: items.length, ttlMs: refreshAfterMs(items, fresh.some((i) => !oldLinks.has(i.link))), etag: outcome.value.etag, lastModified: outcome.value.lastModified }, posts: writePosts(items) };
