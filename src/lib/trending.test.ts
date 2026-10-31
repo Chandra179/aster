@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY, isFresh, LAUNCH, logLikelihood, trendingPhrases, type TrendItem } from './trending.ts';
+import { DAY, logLikelihood, trendingPhrases, type TrendItem } from './trending.ts';
 
 const NOW = Date.UTC(2026, 10, 7, 12);
 let n = 0;
@@ -127,10 +127,4 @@ test('the log-likelihood is 0 for equal rates and grows with the gap', () => {
   assert.equal(logLikelihood(3, 6, 3, 6), 0);
   assert.ok(logLikelihood(6, 8, 1, 8) > logLikelihood(4, 8, 2, 8));
   assert.ok(Math.abs(logLikelihood(7, 8, 1, 8) - 10.1) < 0.1);
-});
-
-test('the New badge shows for five days after the launch and then goes', () => {
-  assert.equal(isFresh(LAUNCH + 4 * DAY), true);
-  assert.equal(isFresh(LAUNCH + 5 * DAY), false);
-  assert.equal(isFresh(LAUNCH + 6 * DAY), false);
 });

@@ -54,6 +54,26 @@ test('parseBullets gives nothing when the reply is not a summary', () => {
   assert.deepEqual(parseBullets(''), []);
 });
 
+test('parseBullets drops a label line, a "Bullet 1:" prefix and a line that repeats the prompt', () => {
+  assert.deepEqual(
+    parseBullets(
+      [
+        'Article Summary',
+        '* Google Cloud released Agent Compute Engine and other AI infrastructure updates in October.',
+        '* Bullet 2: The key method, evidence, or details that support these updates include microVM sandboxes.',
+        '* Bullet 3: GKE gets a CPU startup boost and llm-d 1.0 is open source.',
+        '* Customers such as AI21 cut time-to-start by 83 percent.',
+      ].join('\n'),
+    ),
+    [
+      'Google Cloud released Agent Compute Engine and other AI infrastructure updates in October.',
+      'GKE gets a CPU startup boost and llm-d 1.0 is open source.',
+      'Customers such as AI21 cut time-to-start by 83 percent.',
+    ],
+  );
+  assert.deepEqual(parseBullets('Article Summary\n* Only one real bullet is here in this reply.'), []);
+});
+
 test('parseBullets shortens a very long line', () => {
   const [first] = parseBullets(`- ${'word '.repeat(200)}\n- A second short bullet here.`);
   assert.ok(first!.length <= 450);
@@ -78,7 +98,9 @@ test('buildMessages quotes the page text and neutralises triple quotes', () => {
 test('buildMessages passes the author description as quoted data and asks for the main claim first', () => {
   const [system, user] = buildMessages('T', 'text', 'About \"\"\" caching');
   assert.ok(user!.content.includes("Author description: About ''' caching"));
-  assert.ok(system!.content.includes('main claim'));
+  assert.ok(system!.content.includes('main point'));
+  assert.ok(system!.content.includes('only the 3 bullet lines'));
+  assert.ok(!system!.content.includes('key method'));
   assert.ok(!buildMessages('T', 'text')[1]!.content.includes('Author description'));
 });
 

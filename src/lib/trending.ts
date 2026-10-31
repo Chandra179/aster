@@ -16,9 +16,6 @@ export const CRITICAL = 6.63;
 export const MAX_PHRASES = 8;
 // Two phrases whose posts overlap by at least this share are one story.
 const SAME_STORY = 0.6;
-// The "New" badge on the Trending chip shows for this long after the launch.
-export const LAUNCH = Date.UTC(2026, 9, 31);
-export const NEW_DAYS = 5;
 
 export interface TrendItem {
   source: string;
@@ -35,8 +32,6 @@ export interface Trend {
   // The posts of the last 7 days that contain it, newest first.
   links: string[];
 }
-
-export const isFresh = (now: number, launch = LAUNCH, days = NEW_DAYS) => now < launch + days * DAY;
 
 // Function words and the filler of engineering blog titles. A phrase never starts or ends with one of these.
 const STOP = new Set(

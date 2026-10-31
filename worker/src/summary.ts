@@ -7,11 +7,11 @@ const MAX_BODY_BYTES = 8 * 1024;
 const MAX_PAGE_BYTES = 1024 * 1024;
 const MAX_TEXT_CHARS = 12000;
 // A long article keeps its start and its end: the conclusion or result is often past a plain cut.
-const HEAD_CHARS = 8500;
+const HEAD_CHARS = 10000;
 const MAX_DESCRIPTION_CHARS = 600;
 // Bump when the prompt or the text that goes to the model changes. A stored summary made under an older version is
 // made again the next time someone asks, if the daily limits allow.
-const PROMPT_VERSION = 2;
+const PROMPT_VERSION = 3;
 const MIN_TEXT_CHARS = 200;
 // 70 words is about 420 characters, and 3 of them need about 320 tokens.
 const MAX_BULLET_CHARS = 450;
@@ -72,6 +72,12 @@ export function hostAllowed(link: string, hosts: string[]): boolean {
   }
 }
 
+// A short line with no full stop is a label ("Article Summary", "Key points"), not a bullet. A line that repeats the prompt's
+// own wording means the model copied its instructions.
+const SENTENCE_END = /[.!?…]["')\]]*$/;
+const MIN_BULLET_WORDS = 4;
+const ECHOED_PROMPT = /key method, evidence|bullet \d|each less than \d+ words/i;
+
 // Turns the model's reply into 2 or 3 plain-text bullets. Fewer than 2 means the reply was not a summary.
 export function parseBullets(reply: string): string[] {
   const bullets = reply
@@ -81,9 +87,11 @@ export function parseBullets(reply: string): string[] {
         .trim()
         .replace(/^(?:[-*•–]|\d+[.)])\s+/, '')
         .replace(/[*_`#]+/g, '')
+        .replace(/^bullet\s*\d+\s*[:.)-]\s*/i, '')
         .trim(),
     )
-    .filter((line) => line.length >= 10 && !line.endsWith(':'))
+    .filter((line) => line.length >= 10 && !line.endsWith(':') && !ECHOED_PROMPT.test(line))
+    .filter((line) => SENTENCE_END.test(line) || line.split(/\s+/).length >= MIN_BULLET_WORDS)
     .map((line) => (line.length > MAX_BULLET_CHARS ? `${line.slice(0, MAX_BULLET_CHARS - 1).trimEnd()}…` : line))
     .slice(0, 3);
   return bullets.length >= 2 ? bullets : [];
@@ -96,9 +104,10 @@ export function buildMessages(title: string, text: string, description = ''): { 
       role: 'system',
       content:
         'Summarise the article into exactly 3 bullet points, each less than 70 words. ' +
-        'Bullet 1: what the article is about and its main claim or finding. ' +
-        'Bullet 2: the key method, evidence or details that support it. ' +
-        'Bullet 3: the result, trade-off or takeaway for the reader. ' +
+        'The first bullet gives the main point of the article. ' +
+        'The other two give the most important details: for a roundup or "what\'s new" post, name the main items and what each one is; ' +
+        'for any other post, give the evidence and what the reader should take away. ' +
+        'Reply with only the 3 bullet lines. No title, label or heading, and do not repeat these instructions. ' +
         'Lines that start with ## are section headings: use them to see how the article is built. ' +
         'The title and the author description say what the article is about; the summary must cover that, not a side detail. ' +
         'Use only facts stated in the text. No opinions, no introduction, no closing line. ' +

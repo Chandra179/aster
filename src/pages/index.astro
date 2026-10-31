@@ -141,7 +141,7 @@ const tabBtn =
   import { isHttpUrl } from '../lib/url.ts';
   import { fetchServerState, pushPending } from '../lib/sync.ts';
   import { TOPICS } from '../lib/categories.ts';
-  import { isFresh, trendingPhrases, type Trend } from '../lib/trending.ts';
+  import { trendingPhrases, type Trend } from '../lib/trending.ts';
   import { matchesTopics, toggleSource, visibleTopics } from '../lib/filters.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
 
@@ -748,12 +748,10 @@ const tabBtn =
     go();
   }
 
-  // Shown for a few days after the launch so readers notice the new chip.
   function trendChip() {
-    const btn = el('button', chipClass, 'Trending');
+    const btn = el('button', `${chipClass} ring-1 ring-inset ring-indigo-600 dark:ring-indigo-400`, 'Trending');
     btn.setAttribute('type', 'button');
     btn.dataset.trending = '1';
-    if (isFresh(Date.now())) btn.append(el('span', 'ml-2 rounded-full bg-indigo-600 px-2 py-0.5 align-middle text-xs font-semibold text-white', 'New'));
     btn.addEventListener('click', () => {
       trendOn = !trendOn;
       trendPhrase = '';
