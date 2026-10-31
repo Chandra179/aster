@@ -3,6 +3,8 @@
 //   node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/trending-now.ts
 //
 // It downloads every built-in feed, so it needs a network that can reach the blogs. Add --json for machine-readable output.
+// To use a saved copy of /reads.json instead (no network), pass --file reads.json.
+import { readFileSync } from 'node:fs';
 import sources from '../src/data/sources.json' with { type: 'json' };
 import { parseFeed, USER_AGENT, type Source } from '../src/lib/feeds.ts';
 import { trendingPhrases, type TrendItem } from '../src/lib/trending.ts';
@@ -25,18 +27,24 @@ async function load(source: Source): Promise<TrendItem[]> {
 
 const items: TrendItem[] = [];
 const failed: string[] = [];
-const queue = [...(sources as Source[])];
-await Promise.all(
-  Array.from({ length: CONCURRENCY }, async () => {
-    for (let source = queue.shift(); source; source = queue.shift()) {
-      try {
-        items.push(...(await load(source)));
-      } catch (err) {
-        failed.push(`${source.name} (${(err as Error).message})`);
+const fileAt = process.argv.indexOf('--file');
+if (fileAt > 0) {
+  items.push(...(JSON.parse(readFileSync(process.argv[fileAt + 1]!, 'utf8')) as { items: TrendItem[] }).items);
+} else {
+  const queue = [...(sources as Source[])];
+  await Promise.all(
+    Array.from({ length: CONCURRENCY }, async () => {
+      for (let source = queue.shift(); source; source = queue.shift()) {
+        try {
+          items.push(...(await load(source)));
+        } catch (err) {
+          failed.push(`${source.name} (${(err as Error).message})`);
+        }
       }
-    }
-  }),
-);
+    }),
+  );
+}
+const sourceCount = new Set(items.map((i) => i.source)).size;
 
 const trends = trendingPhrases(items, Date.now());
 const byLink = new Map(items.map((i) => [i.link, i]));
@@ -44,7 +52,7 @@ const byLink = new Map(items.map((i) => [i.link, i]));
 if (process.argv.includes('--json')) {
   console.log(JSON.stringify({ posts: items.length, failed, trends: trends.map((t) => ({ ...t, posts: t.links.map((l) => byLink.get(l)) })) }, null, 2));
 } else {
-  console.log(`${items.length} posts from ${(sources as Source[]).length - failed.length} of ${(sources as Source[]).length} sources`);
+  console.log(`${items.length} posts from ${sourceCount} sources`);
   if (failed.length) console.log(`Unreachable: ${failed.join(', ')}`);
   if (!trends.length) console.log('\nNothing is trending.');
   for (const t of trends) {

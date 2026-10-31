@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY, logLikelihood, trendingPhrases, type TrendItem } from './trending.ts';
+import { DAY, trendingPhrases, type TrendItem } from './trending.ts';
 
 const NOW = Date.UTC(2026, 10, 7, 12);
 let n = 0;
@@ -35,7 +35,7 @@ test('nothing trends without an earlier week to compare with', () => {
 });
 
 test('blogs are counted once however many posts they write', () => {
-  const items = [post('Alpha', 'Valkey one', 1), post('Alpha', 'Valkey two', 2), post('Alpha', 'Valkey three', 3), post('Beta', 'Valkey four', 1), ...quiet(['Alpha', 'Beta'], 9)];
+  const items = [post('Alpha', 'Valkey one', 1), post('Alpha', 'Valkey two', 2), post('Alpha', 'Valkey three', 3), post('Beta', 'Weekly notes', 1), ...quiet(['Alpha', 'Beta'], 9)];
   assert.deepEqual(phrases(items), []);
 });
 
@@ -123,18 +123,6 @@ test('bad dates and repeated links are skipped', () => {
   assert.deepEqual(phrases([{ ...dup, date: 'nonsense' }, dup, dup, post('B', 'Valkey', 1), ...quiet(['A', 'B'], 9)]), []);
 });
 
-test('a plain lowercase word does not trend even when it rises sharply', () => {
-  const items = [
-    post('A', 'Thoughts on learning', 1, 'The team spent a lot of time on learning this year.'),
-    post('B', 'Why learning matters', 1, 'We wrote down what we saw in learning and testing.'),
-    post('C', 'More learning', 2, 'There is plenty of learning to share.'),
-    ...quiet(['A', 'B', 'C'], 9),
-  ];
-  assert.deepEqual(phrases(items), []);
-  const named = items.map((i) => ({ ...i, summary: i.summary!.replaceAll('learning', 'Valkey') }));
-  assert.equal(trendingPhrases(named, NOW).length, 1);
-});
-
 test('a rise of less than three times is not news', () => {
   const blogs = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
   const items = [
@@ -177,8 +165,32 @@ test('at most five trends are shown', () => {
   assert.equal(trendingPhrases(items, NOW).length, 5);
 });
 
-test('the log-likelihood is 0 for equal rates and grows with the gap', () => {
-  assert.equal(logLikelihood(3, 6, 3, 6), 0);
-  assert.ok(logLikelihood(6, 8, 1, 8) > logLikelihood(4, 8, 2, 8));
-  assert.ok(Math.abs(logLikelihood(7, 8, 1, 8) - 10.1) < 0.1);
+test('two blogs trend when the jump is big, even with one mention before', () => {
+  const blogs = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+  const items = [
+    post('A', 'Our response to the eMudhra incident', 1),
+    post('B', 'Tracking eMudhra weak keys', 2),
+    ...quiet(blogs.slice(2), 1),
+    post('C', 'PHP2Shell and eMudhra patched', 9),
+    ...[9, 16, 23].flatMap((days) => quiet(blogs, days)),
+  ];
+  const [top] = trendingPhrases(items, NOW);
+  assert.equal(top!.phrase.toLowerCase(), 'emudhra');
+  assert.equal(top!.sources, 2);
+});
+
+test('two blogs do not trend when it was just as common before', () => {
+  const blogs = ['A', 'B', 'C', 'D', 'E', 'F'];
+  const items = [
+    ...blogs.slice(0, 2).map((s) => post(s, 'Notes on Valkey', 1)),
+    ...quiet(blogs.slice(2), 1),
+    ...[9, 16, 23].flatMap((days) => [...blogs.slice(0, 2).map((s) => post(s, 'Notes on Valkey', days)), ...quiet(blogs.slice(2), days)]),
+  ];
+  assert.deepEqual(phrases(items), []);
+});
+
+test('a phrase that is common every week does not trend however many blogs use it', () => {
+  const blogs = ['A', 'B', 'C', 'D', 'E', 'F'];
+  const items = [1, 9, 16, 23].flatMap((days) => blogs.map((s) => post(s, 'Agentic AI notes', days)));
+  assert.deepEqual(phrases(items), []);
 });

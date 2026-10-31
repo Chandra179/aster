@@ -1,27 +1,20 @@
-// What several blogs are writing about this week. Phrases of one to three words are taken from post titles and counted by how many different blogs used them in the last 7 days, against the 3 weeks before. Counting blogs, not
-// posts, keeps one busy blog from making a topic trend. Each phrase is then tested with Dunning's log-likelihood ratio (G²)
-// on the share of active blogs that used it this week against the share of active blog-weeks that used it before, so a
-// quiet or busy week moves every phrase alike and a 2-to-3 wobble is not mistaken for a rise. Words that are always
-// common ("AI", "agents") have the same share in both and never pass.
+// What several blogs are writing about this week. Phrases of one to three words are taken from post titles and counted by
+// how many different blogs used them in the last 7 days, against the 3 weeks before. Counting blogs, not posts, keeps one
+// busy blog from making a topic trend. A phrase trends when at least 2 blogs used it and its share of active blogs is at
+// least 3 times the share before, so words that are always common ("AI", "agents") never pass.
 
 export const DAY = 24 * 60 * 60 * 1000;
 export const WINDOW_DAYS = 7;
 // A phrase needs this many different blogs in the last 7 days.
-export const MIN_SOURCES = 3;
+export const MIN_SOURCES = 2;
 // The weeks before the last 7 days that make the baseline.
 export const BASELINE_WEEKS = 3;
-// G² above this is a rise that chance explains less than 1 time in 100 (chi-square, 1 degree of freedom).
-export const CRITICAL = 6.63;
 export const MAX_PHRASES = 5;
-// This week's share of blogs must be at least this many times the share before. G² says a rise is real; this says it is big
-// enough to be news, which keeps out words that are only a little more common than usual.
+// This week's share of blogs must be at least this many times the share before.
 export const MIN_LIFT = 3;
 // Two phrases are one story when their posts overlap by at least this share of all the posts either has. (Not the share of
 // the smaller one: a big generic phrase would then swallow every topic whose posts it happens to contain.)
 const SAME_STORY = 0.4;
-// A single word must be written with a capital (a name or an acronym: "Valkey", "MCP") in at least this share of its
-// mid-sentence uses in summaries (titles are no use for this: headlines capitalise every word); "learning" and "process" are almost always lowercase.
-const NAMED_SHARE = 0.5;
 
 export interface TrendItem {
   source: string;
@@ -74,8 +67,6 @@ const ALIASES: [RegExp, string][] = [
   [/\bk8s\b/gi, 'kubernetes'],
 ];
 
-const ALIAS_TARGETS = new Set(ALIASES.map(([, to]) => to));
-
 // Where a phrase cannot continue: punctuation ends a clause, so words either side of it are not neighbours.
 const CLAUSE = /[.,;:!?()[\]{}"“”‘’|–—\n]+/;
 const WORD = /[\p{L}\p{N}]+/gu;
@@ -107,30 +98,6 @@ function phrasesOf(text: string, ignore: Set<string>): Map<string, string> {
   return found;
 }
 
-// Counts, for each word, how often it is written with a capital and how often without, where a capital is not just the start
-// of a sentence: [capitalised, plain].
-function tallyCasing(text: string, tally: Map<string, [number, number]>) {
-  for (const clause of text.split(CLAUSE)) {
-    const shown = clause.match(WORD) ?? [];
-    for (let i = 1; i < shown.length; i++) {
-      const word = shown[i]!;
-      const lower = word.toLowerCase();
-      if (isNumber(lower) || lower.length < 2) continue;
-      const entry = tally.get(lower) ?? [0, 0];
-      entry[word === lower ? 1 : 0]++;
-      tally.set(lower, entry);
-    }
-  }
-}
-
-// Phrases of several words and spellings from ALIASES are taken as they are. A single word with no evidence is given the
-// benefit of the doubt.
-function isNamed(key: string, tally: Map<string, [number, number]>): boolean {
-  if (key.includes(' ') || ALIAS_TARGETS.has(key)) return true;
-  const [capital, plain] = tally.get(key) ?? [0, 0];
-  return capital + plain === 0 || capital / (capital + plain) >= NAMED_SHARE;
-}
-
 interface Counts {
   shown: string;
   // Blogs that used the phrase in the last 7 days.
@@ -140,27 +107,10 @@ interface Counts {
   links: Map<string, number>;
 }
 
-// Dunning's G² for the 2x2 table [[a, n1 - a], [c, n2 - c]]: how unlikely it is that this week and the baseline use the
-// phrase at the same rate. 0 when they do.
-export function logLikelihood(a: number, n1: number, c: number, n2: number): number {
-  const total = n1 + n2;
-  const used = a + c;
-  const cells: [number, number, number][] = [
-    [a, n1, used],
-    [n1 - a, n1, total - used],
-    [c, n2, used],
-    [n2 - c, n2, total - used],
-  ];
-  let g = 0;
-  for (const [observed, row, column] of cells) if (observed > 0) g += observed * Math.log((observed * total) / (row * column));
-  return 2 * g;
-}
-
 export function trendingPhrases(items: TrendItem[], now: number): Trend[] {
   const counts = new Map<string, Counts>();
   const names = new Map<string, Set<string>>();
   const seen = new Set<string>();
-  const casing = new Map<string, [number, number]>();
   // Blogs that posted this week, and blog-weeks that posted before: what the shares are taken of.
   const activeRecent = new Set<string>();
   const activePrior = new Set<string>();
@@ -178,7 +128,6 @@ export function trendingPhrases(items: TrendItem[], now: number): Trend[] {
     // A blog's own name does not count as news in its own posts ("Stripe" on Stripe's blog).
     if (!names.has(item.source)) names.set(item.source, new Set((item.source.toLowerCase().match(WORD) ?? []).filter((w) => w.length >= 3)));
     const ignore = names.get(item.source)!;
-    if (item.summary) tallyCasing(item.summary, casing);
     for (const [key, shown] of phrasesOf(item.title, ignore)) {
       let c = counts.get(key);
       if (!c) counts.set(key, (c = { shown, recent: new Set(), prior: new Set(), links: new Map() }));
@@ -194,12 +143,11 @@ export function trendingPhrases(items: TrendItem[], now: number): Trend[] {
           const recent = c.recent.size;
           const rising = recent * activePrior.size > c.prior.size * activeRecent.size;
           const lift = recent / activeRecent.size / ((c.prior.size + 0.5) / (activePrior.size + 1));
-          const score = recent >= MIN_SOURCES && rising && lift >= MIN_LIFT && isNamed(key, casing) ? logLikelihood(recent, activeRecent.size, c.prior.size, activePrior.size) : 0;
-          return { key, c, recent, score };
+          return { key, c, recent, lift, ok: recent >= MIN_SOURCES && rising && lift >= MIN_LIFT };
         })
-        .filter((r) => r.score >= CRITICAL)
-        // Best first; for equal scores the shorter, which is the name itself ("valkey" over "valkey arrives").
-        .sort((a, b) => b.score - a.score || a.key.length - b.key.length || (a.key < b.key ? -1 : 1))
+        .filter((r) => r.ok)
+        // Most blogs first, then the biggest jump, then the shorter phrase, which is the name itself ("valkey" over "valkey arrives").
+        .sort((a, b) => b.recent - a.recent || b.lift - a.lift || a.key.length - b.key.length || (a.key < b.key ? -1 : 1))
     : [];
 
   // Phrases that come from the same posts ("zig", "compiler" and "zig compiler" in three posts about one compiler) are one
