@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sha256Hex } from './http.ts';
 import { fakeD1, skip } from './test-db.ts';
-import { allowedHosts, buildMessages, extractText, fetchPageText, handleSummary, hostAllowed, parseBullets, Unreadable, type SummaryDeps, type SummaryEnv } from './summary.ts';
+import { allowedHosts, buildMessages, extractText, fetchPageText, handleSummary, hostAllowed, parseBullets, sample, Unreadable, type SummaryDeps, type SummaryEnv } from './summary.ts';
 
 const ORIGIN = 'https://site.example';
 const NOW = Date.UTC(2026, 9, 30, 12);
@@ -73,6 +73,35 @@ test('buildMessages quotes the page text and neutralises triple quotes', () => {
   const [, user] = buildMessages('Title', 'say """ stop');
   assert.ok(user!.content.includes("say ''' stop"));
   assert.ok(user!.content.startsWith('Title: Title'));
+});
+
+test('buildMessages passes the author description as quoted data and asks for the main claim first', () => {
+  const [system, user] = buildMessages('T', 'text', 'About \"\"\" caching');
+  assert.ok(user!.content.includes("Author description: About ''' caching"));
+  assert.ok(system!.content.includes('main claim'));
+  assert.ok(!buildMessages('T', 'text')[1]!.content.includes('Author description'));
+});
+
+test('sample keeps the start and the end of a long text and leaves a short one alone', () => {
+  assert.equal(sample('short'), 'short');
+  const long = `START ${'a '.repeat(10000)} END`;
+  const out = sample(long);
+  assert.ok(out.startsWith('START') && out.endsWith('END') && out.includes('[...]'));
+  assert.ok(out.length <= 12010);
+});
+
+test('a summary made under an older prompt is made again, or served as it was when the limit is reached', { skip }, async () => {
+  const { env, db, user, deps, calls } = await setup({ SUMMARY_PER_USER_DAY: '1' });
+  const cookie = await user('u');
+  db.prepare('INSERT INTO summaries (link, bullets, model, created_at) VALUES (?, ?, ?, 0)').run(LINK, JSON.stringify(['old one', 'old two']), 'some-model');
+  const again = (await (await handleSummary(post({ link: LINK }, cookie), env, HOSTS, deps, NOW)).json()) as { bullets: string[]; cached: boolean };
+  assert.equal(again.cached, false);
+  assert.equal(again.bullets.length, 3);
+  assert.equal(calls.ask, 1);
+  db.prepare('UPDATE summaries SET model = ? WHERE link = ?').run('some-model', LINK);
+  const limited = (await (await handleSummary(post({ link: LINK }, cookie), env, HOSTS, deps, NOW)).json()) as { bullets: string[]; cached: boolean };
+  assert.deepEqual(limited, { bullets: again.bullets, cached: true });
+  assert.equal(calls.ask, 1);
 });
 
 test('signed out gets 401, and a foreign origin or content type gets 403', { skip }, async () => {
@@ -209,6 +238,12 @@ test('extractText reads arXiv\'s abstract and leaves the footer out', { skip: no
   const text = await extractText(page(`<blockquote class="abstract"><span>Abstract:</span>${LONG}</blockquote><footer><p>arXivLabs is a framework for features.</p></footer>`));
   assert.ok(text.startsWith('This paragraph'));
   assert.ok(!text.includes('arXivLabs'));
+});
+
+test('extractText keeps section headings and drops link-only list items', { skip: noRewriter }, async () => {
+  const text = await extractText(page(`<article><h2>Why the cache failed</h2><p>${LONG}</p><ul><li><a href="/x">Another long related post title that is only a link</a></li></ul></article>`));
+  assert.ok(text.includes('## Why the cache failed'));
+  assert.ok(!text.includes('related post'));
 });
 
 test('extractText keeps the article and drops banners, sidebars and footers', { skip: noRewriter }, async () => {

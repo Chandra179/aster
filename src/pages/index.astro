@@ -476,7 +476,7 @@ const tabBtn =
       const res = await fetch('/api/summary', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ link, title: item.title }),
+        body: JSON.stringify({ link, title: item.title, description: item.summary?.slice(0, 600) }),
       });
       const body = (await res.json().catch(() => ({}))) as { bullets?: string[]; error?: string; reason?: string };
       if (res.ok && Array.isArray(body.bullets) && body.bullets.length) {
