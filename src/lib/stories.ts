@@ -9,7 +9,10 @@
 import { DAY, RESEARCH_VAGUE, VAGUE, WINDOW_DAYS, WORD, paperKey, phrasesOf, type Trend, type TrendItem } from './trending.ts';
 
 // Two posts are linked when their pair is at least this many standard deviations above the week's average...
+// (Checked on a week of real vectors: 3 finds the engineering stories two blogs covered, and at 3.5 and above most are
+// missed. Papers need 4: at 3 five unrelated arXiv papers that all say "Large Language Models" form a group.)
 export const Z_LINK = 4;
+const Z_LINK_ENGINEERING = 3;
 // ...and each is among the other's closest posts.
 export const NEIGHBOURS = 5;
 // A story whose posts are on average less than this far above the average is cut down to its tightest posts.
@@ -26,7 +29,7 @@ export interface StoryOptions {
   extraVague?: ReadonlySet<string>;
 }
 
-export const ENGINEERING_STORIES: StoryOptions = { unit: 'source', minCount: 2, maxGroups: 5 };
+export const ENGINEERING_STORIES: StoryOptions = { unit: 'source', minCount: 2, maxGroups: 5, zLink: Z_LINK_ENGINEERING };
 export const RESEARCH_STORIES: StoryOptions = { unit: 'post', minCount: 5, maxGroups: 3, extraVague: RESEARCH_VAGUE };
 
 const norm = (v: ArrayLike<number>): number => {
