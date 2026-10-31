@@ -1072,6 +1072,8 @@ const tabBtn =
   let railOverflows = false;
   let railBase = '';
   let railSig = '';
+  // The width the open rows were laid out for.
+  let railWidth = 0;
 
   // The outlets of the news in the picked section, the busiest first, in the same shape as the blog sources.
   function railNewsSources() {
@@ -1096,6 +1098,29 @@ const tabBtn =
     return btn;
   }
 
+  // Open, the chips fill as many rows as they need at this width (at most SOURCE_ROWS), in order, each row about as long
+  // as the others. A few chips make a few rows; fifty make five that scroll sideways together. The chips are measured in
+  // one unbroken row first, since their width depends on their names.
+  function railRows(chips: HTMLElement[]) {
+    // Measured as they will be shown: the closed row hides the names on a phone and leaves room for the More button.
+    sourceChips.className = 'min-w-0 flex-1 src-rows';
+    sourceMore.hidden = true;
+    const measure = el('div', 'src-row');
+    measure.append(...chips);
+    sourceChips.replaceChildren(measure);
+    railWidth = sourceChips.clientWidth;
+    const widths = chips.map((c) => c.offsetWidth + 8);
+    const total = widths.reduce((a, b) => a + b, 0);
+    const count = Math.max(1, Math.min(SOURCE_ROWS, Math.ceil(total / Math.max(railWidth, 1))));
+    const rows = Array.from({ length: count }, () => el('div', 'src-row'));
+    let used = 0;
+    chips.forEach((chip, i) => {
+      rows[Math.min(count - 1, Math.floor(((used + widths[i]! / 2) / total) * count))]!.append(chip);
+      used += widths[i]!;
+    });
+    return rows;
+  }
+
   function buildSourceRail() {
     const infos = railSources();
     sourceBar.hidden = view === 'saved' || infos.length < 2;
@@ -1110,14 +1135,8 @@ const tabBtn =
       const lead = sourcesOpen ? [] : infos.filter((s) => selected.has(s.source));
       const ordered = [...lead, ...infos.filter((s) => !lead.includes(s))];
       const chips = [sourceChip(''), ...ordered.map((s) => sourceChip(s.source))];
-      // Open, the chips are dealt out across the rows so the rows come out about the same length.
-      if (sourcesOpen) {
-        sourceChips.replaceChildren(...Array.from({ length: SOURCE_ROWS }, (_, r) => {
-          const row = el('div', 'src-row');
-          row.append(...chips.filter((_c, i) => i % SOURCE_ROWS === r));
-          return row;
-        }));
-      } else sourceChips.replaceChildren(...chips);
+      if (sourcesOpen) sourceChips.replaceChildren(...railRows(chips));
+      else sourceChips.replaceChildren(...chips);
     }
     sourceChips.className = `min-w-0 flex-1 ${sourcesOpen ? 'src-rows' : 'src-list src-closed'}`;
     for (const btn of sourceChips.querySelectorAll('button')) {
@@ -1143,7 +1162,14 @@ const tabBtn =
   }
   sourceMore.addEventListener('click', () => setSourcesOpen(true));
   sourceLess.addEventListener('click', () => setSourcesOpen(false));
-  window.addEventListener('resize', fitSourceRail);
+  window.addEventListener('resize', () => {
+    // The rows were laid out for one width: lay them out again when it changes (not on the height changes of a phone's address bar).
+    if (sourcesOpen && sourceChips.clientWidth !== railWidth) {
+      railSig = '';
+      buildSourceRail();
+    }
+    fitSourceRail();
+  });
   // A mouse wheel only scrolls vertically, so over the closed row it moves the row sideways instead.
   sourceChips.addEventListener('wheel', (e) => {
     if (sourcesOpen || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || sourceChips.scrollWidth <= sourceChips.clientWidth) return;
