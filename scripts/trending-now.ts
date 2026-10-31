@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import sources from '../src/data/sources.json' with { type: 'json' };
 import { parseFeed, USER_AGENT, type Source } from '../src/lib/feeds.ts';
-import { trendingPhrases, type TrendItem } from '../src/lib/trending.ts';
+import { RESEARCH_TRENDING, trendingPhrases, type TrendItem } from '../src/lib/trending.ts';
 
 const CONCURRENCY = 8;
 const TIMEOUT_MS = 15_000;
@@ -46,20 +46,28 @@ if (fileAt > 0) {
 }
 const sourceCount = new Set(items.map((i) => i.source)).size;
 
-const trends = trendingPhrases(items, Date.now());
+// Research sources (kind Research in sources.json) trend apart from engineering blogs, as on the site.
+const research = new Set((sources as Source[]).filter((s) => s.kind === 'Research').map((s) => s.name));
+const groups = [
+  { name: 'Engineering', unit: 'blogs', trends: trendingPhrases(items.filter((i) => !research.has(i.source)), Date.now()) },
+  { name: 'Research', unit: 'papers', trends: trendingPhrases(items.filter((i) => research.has(i.source)), Date.now(), RESEARCH_TRENDING) },
+];
 const byLink = new Map(items.map((i) => [i.link, i]));
 
 if (process.argv.includes('--json')) {
-  console.log(JSON.stringify({ posts: items.length, failed, trends: trends.map((t) => ({ ...t, posts: t.links.map((l) => byLink.get(l)) })) }, null, 2));
+  console.log(JSON.stringify({ posts: items.length, failed, groups: groups.map((g) => ({ name: g.name, trends: g.trends.map((t) => ({ ...t, posts: t.links.map((l) => byLink.get(l)) })) })) }, null, 2));
 } else {
   console.log(`${items.length} posts from ${sourceCount} sources`);
   if (failed.length) console.log(`Unreachable: ${failed.join(', ')}`);
-  if (!trends.length) console.log('\nNothing is trending.');
-  for (const t of trends) {
-    console.log(`\n${t.phrase} · ${t.sources} blogs · ${t.links.length} posts`);
-    for (const link of t.links.slice(0, 6)) {
-      const post = byLink.get(link)!;
-      console.log(`  ${post.source}: ${post.title}`);
+  for (const g of groups) {
+    console.log(`\n== ${g.name} ==`);
+    if (!g.trends.length) console.log('Nothing is trending.');
+    for (const t of g.trends) {
+      console.log(`\n${t.phrase} · ${t.sources} ${g.unit} · ${t.links.length} posts`);
+      for (const link of t.links.slice(0, 6)) {
+        const post = byLink.get(link)!;
+        console.log(`  ${post.source}: ${post.title}`);
+      }
     }
   }
 }

@@ -141,7 +141,7 @@ const tabBtn =
   import { isHttpUrl } from '../lib/url.ts';
   import { fetchServerState, pushPending } from '../lib/sync.ts';
   import { TOPICS } from '../lib/categories.ts';
-  import { trendingPhrases, type Trend } from '../lib/trending.ts';
+  import { RESEARCH_TRENDING, trendingPhrases, type Trend } from '../lib/trending.ts';
   import { matchesTopics, toggleSource, visibleTopics } from '../lib/filters.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
 
@@ -305,10 +305,15 @@ const tabBtn =
   const byLink = new Map<string, Item>();
   let view: 'all' | 'read' | 'unread' | 'saved' = 'all';
   let chosen = new Set<string>();
-  // The Trending chip: phrases that several blogs used this week (src/lib/trending.ts). `trendPhrase` narrows it to one.
+  // The Trending chip: phrases that several blogs used this week (src/lib/trending.ts). "Research trends" is the same for
+  // papers (sources of kind Research), counted apart because research is a different world from engineering blogs.
+  // `trendOn` is the group that is switched on, `trendPhrase` narrows it to one phrase.
+  type TrendGroup = '' | 'eng' | 'research';
   let trends: Trend[] = [];
-  let trendOn = false;
+  let researchTrends: Trend[] = [];
+  let trendOn: TrendGroup = '';
   let trendPhrase = '';
+  const activeTrends = () => (trendOn === 'research' ? researchTrends : trends);
   let selected = new Set<string>();
   // Every source is unticked: no post matches. (An empty `selected` means all sources.)
   let noSources = false;
@@ -571,7 +576,8 @@ const tabBtn =
 
   // The feed's filters plus Trending: only posts that contain a trending phrase (or the one picked).
   function trendMatches(base: (i: Item) => boolean) {
-    const links = new Set((trendPhrase ? trends.filter((t) => t.phrase === trendPhrase) : trends).flatMap((t) => t.links));
+    const active = activeTrends();
+    const links = new Set((trendPhrase ? active.filter((t) => t.phrase === trendPhrase) : active).flatMap((t) => t.links));
     return (i: Item) => links.has(i.link) && base(i);
   }
 
@@ -675,7 +681,8 @@ const tabBtn =
     const params = new URLSearchParams();
     if (view !== 'all') params.set('view', view);
     for (const c of chosen) params.append('category', c);
-    if (trendOn) params.set('trending', trendPhrase || '1');
+    if (trendOn === 'eng') params.set('trending', trendPhrase || '1');
+    if (trendOn === 'research') params.set('research-trending', trendPhrase || '1');
     if (noSources) params.set('source', 'none');
     else if (selected.size) params.set('source', [...selected].join(','));
     if (sortDir === 'asc') params.set('sort', 'asc');
@@ -739,7 +746,7 @@ const tabBtn =
   function toggleCategory(value: string) {
     if (!value) {
       chosen.clear();
-      trendOn = false;
+      trendOn = '';
       trendPhrase = '';
     } else if (!chosen.delete(value)) chosen.add(value);
     selected.clear();
@@ -748,12 +755,12 @@ const tabBtn =
     go();
   }
 
-  function trendChip() {
-    const btn = el('button', `${chipClass} ring-1 ring-inset ring-indigo-600 dark:ring-indigo-400`, 'Trending');
+  function trendChip(group: 'eng' | 'research', label: string) {
+    const btn = el('button', `${chipClass} ring-1 ring-inset ring-indigo-600 dark:ring-indigo-400`, label);
     btn.setAttribute('type', 'button');
-    btn.dataset.trending = '1';
+    btn.dataset.trending = group;
     btn.addEventListener('click', () => {
-      trendOn = !trendOn;
+      trendOn = trendOn === group ? '' : group;
       trendPhrase = '';
       visible = PAGE_SIZE;
       go();
@@ -763,14 +770,16 @@ const tabBtn =
 
   // The phrases behind the chip, shown while it is on. Picking one narrows the feed to the posts that use it.
   function renderTrendRow() {
-    trendRow.hidden = !trendOn || !trends.length;
+    const shown = activeTrends();
+    trendRow.hidden = !trendOn || !shown.length;
     if (trendRow.hidden) return;
+    const unit = trendOn === 'research' ? 'papers' : 'blogs';
     trendRow.replaceChildren(
-      ...trends.map((t) => {
+      ...shown.map((t) => {
         const btn = el(
           'button',
           'h-9 rounded-full border border-zinc-300 px-3.5 text-sm text-zinc-700 hover:bg-zinc-100 aria-pressed:border-indigo-600 aria-pressed:bg-indigo-600 aria-pressed:text-white dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800',
-          `${t.phrase} · ${t.sources} blogs`,
+          `${t.phrase} · ${t.sources} ${unit}`,
         );
         btn.setAttribute('type', 'button');
         btn.setAttribute('aria-pressed', String(trendPhrase === t.phrase));
@@ -795,7 +804,7 @@ const tabBtn =
   const syncChips = (root: Element) => {
     for (const btn of root.querySelectorAll('button')) {
       if (btn.dataset.trending) {
-        btn.setAttribute('aria-pressed', String(trendOn));
+        btn.setAttribute('aria-pressed', String(trendOn === btn.dataset.trending));
         continue;
       }
       const value = btn.dataset.category ?? '';
@@ -819,10 +828,17 @@ const tabBtn =
     for (const i of allItems) for (const c of new Set(itemCategories(i))) counts.set(c, (counts.get(c) ?? 0) + 1);
     categories = [...visibleTopics(counts, TOPICS), ...(counts.has(MY_CATEGORY) ? [MY_CATEGORY] : [])];
     // Only the whole list can say what is trending; the newest posts alone would give a partial count.
-    trends = fullLoaded ? trendingPhrases(curatedItems, Date.now()) : [];
-    if (!trends.length) trendOn = false;
-    if (trendPhrase && !trends.some((t) => t.phrase === trendPhrase)) trendPhrase = '';
-    categoryChips.replaceChildren(categoryChip('All', ''), ...(trends.length ? [trendChip()] : []), ...categories.map((c) => categoryChip(c, c)));
+    const isResearch = (i: Item) => meta.get(i.source)?.kind === 'Research';
+    trends = fullLoaded ? trendingPhrases(curatedItems.filter((i) => !isResearch(i)), Date.now()) : [];
+    researchTrends = fullLoaded ? trendingPhrases(curatedItems.filter(isResearch), Date.now(), RESEARCH_TRENDING) : [];
+    if (trendOn && !activeTrends().length) trendOn = '';
+    if (trendPhrase && !activeTrends().some((t) => t.phrase === trendPhrase)) trendPhrase = '';
+    categoryChips.replaceChildren(
+      categoryChip('All', ''),
+      ...(trends.length ? [trendChip('eng', 'Trending')] : []),
+      ...(researchTrends.length ? [trendChip('research', 'Research trends')] : []),
+      ...categories.map((c) => categoryChip(c, c)),
+    );
     fadeChips();
   }
 
@@ -1091,9 +1107,10 @@ const tabBtn =
     const wanted = params.get('view') ?? (params.get('unread') === '1' ? 'unread' : 'all');
     view = tabs.find(([name]) => name === wanted)?.[0] ?? 'all';
     chosen = keepKnown(params.getAll('category'));
-    const trend = params.get('trending');
-    trendOn = !!trend && trends.length > 0;
-    trendPhrase = trendOn && trend !== '1' && trends.some((t) => t.phrase === trend) ? trend! : '';
+    const research = params.get('research-trending');
+    const trend = research ?? params.get('trending');
+    trendOn = research && researchTrends.length ? 'research' : !research && trend && trends.length ? 'eng' : '';
+    trendPhrase = trendOn && trend !== '1' && activeTrends().some((t) => t.phrase === trend) ? trend! : '';
     noSources = params.get('source') === 'none';
     selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n)));
     sortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
@@ -1121,7 +1138,7 @@ const tabBtn =
   async function load() {
     const params = new URLSearchParams(location.search);
     // The newest posts alone cannot answer a category, source or search link, so those wait for the full list.
-    const narrow = params.has('category') || params.has('trending') || params.has('source') || !!params.get('q')?.trim();
+    const narrow = params.has('category') || params.has('trending') || params.has('research-trending') || params.has('source') || !!params.get('q')?.trim();
     let drawn = false;
     let failed = 0;
     let firstDraw!: () => void;

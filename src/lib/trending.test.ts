@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY, trendingPhrases, type TrendItem } from './trending.ts';
+import { DAY, RESEARCH_TRENDING, trendingPhrases, type TrendItem } from './trending.ts';
 
 const NOW = Date.UTC(2026, 10, 7, 12);
 let n = 0;
@@ -192,5 +192,41 @@ test('two blogs do not trend when it was just as common before', () => {
 test('a phrase that is common every week does not trend however many blogs use it', () => {
   const blogs = ['A', 'B', 'C', 'D', 'E', 'F'];
   const items = [1, 9, 16, 23].flatMap((days) => blogs.map((s) => post(s, 'Agentic AI notes', days)));
+  assert.deepEqual(phrases(items), []);
+});
+
+// Research: one feed holds many papers, so papers are counted, not blogs.
+const paper = (feed: string, title: string, daysAgo: number) => post(feed, title, daysAgo);
+const oldPapers = (n: number, daysAgo: number) => Array.from({ length: n }, (_, i) => paper('arXiv cs.AI', `Unrelated study number ${i} at ${daysAgo}`, daysAgo));
+const research = (items: TrendItem[]) => trendingPhrases(items, NOW, RESEARCH_TRENDING).map((t) => t.phrase.toLowerCase());
+
+test('research counts papers from one feed, and a cross-listed paper once', () => {
+  const five = Array.from({ length: 5 }, (_, i) => paper('arXiv cs.AI', `Mamba variant ${i}`, 1));
+  assert.ok(research([...five, ...oldPapers(10, 9)]).includes('mamba'));
+  const four = five.slice(0, 4);
+  const crossListed = four.map((p) => ({ ...p, source: 'arXiv cs.LG', link: p.link + '/lg' }));
+  assert.deepEqual(research([...four, ...crossListed, ...oldPapers(10, 9)]), []);
+});
+
+test('research needs a 3x jump over earlier weeks', () => {
+  const now = Array.from({ length: 6 }, (_, i) => paper('arXiv cs.AI', `Diffusion trick ${i}`, 1));
+  const before = Array.from({ length: 6 }, (_, i) => paper('arXiv cs.AI', `Diffusion trick ${i}`, 9));
+  assert.deepEqual(research([...now, ...before]), []);
+});
+
+test('research ignores words that open every paper title', () => {
+  const items = [...Array.from({ length: 6 }, (_, i) => paper('JMLR', `Learning in world ${i} web report`, 1)), ...oldPapers(10, 9)];
+  const found = research(items);
+  assert.ok(!found.some((p) => ['learning', 'world', 'web', 'report'].includes(p)));
+});
+
+test('research shows at most three chips', () => {
+  const topics = ['Mamba', 'Qwerty', 'Zorblax', 'Quixotic', 'Nebulon'];
+  const items = [...topics.flatMap((t) => Array.from({ length: 5 }, (_, i) => paper('arXiv cs.AI', `${t} paper ${t}${i}`, 1))), ...oldPapers(30, 9)];
+  assert.equal(trendingPhrases(items, NOW, RESEARCH_TRENDING).length, 3);
+});
+
+test('default options still count blogs, not posts', () => {
+  const items = [...Array.from({ length: 6 }, (_, i) => post('Alpha', `Valkey ${i}`, 1)), ...quiet(['Alpha'], 9)];
   assert.deepEqual(phrases(items), []);
 });
