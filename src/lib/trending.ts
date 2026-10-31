@@ -28,8 +28,8 @@ export interface Trend {
   phrase: string;
   // Different blogs (or papers, with `unit: 'post'`) that used it in the last 7 days.
   sources: number;
-  // Different blogs (or papers) that used it in the 3 weeks before: what "up from N" says.
-  before: number;
+  // Different blogs (or papers) that used it in the 3 weeks before: what "up from N" says. Story groups (stories.ts) have none.
+  before?: number;
   // The posts of the last 7 days that contain it, newest first.
   links: string[];
 }
@@ -51,7 +51,7 @@ const STOP = new Set(
 );
 
 // Real words that say nothing alone ("open" and "source" in "open source"). They may sit inside a longer phrase.
-const VAGUE = new Set(
+export const VAGUE = new Set(
   (
     'launching launch launches launched release released releases post posts available open source access model models data system systems ' +
     'code software tool tools platform performance security developer developers design help helps real time service services product products ' +
@@ -71,7 +71,7 @@ const ALIASES: [RegExp, string][] = [
 
 // Where a phrase cannot continue: punctuation ends a clause, so words either side of it are not neighbours.
 const CLAUSE = /[.,;:!?()[\]{}"“”‘’|–—\n]+/;
-const WORD = /[\p{L}\p{N}]+/gu;
+export const WORD = /[\p{L}\p{N}]+/gu;
 
 const isNumber = (w: string) => /^\d+$/.test(w);
 
@@ -98,10 +98,10 @@ export const RESEARCH_VAGUE = new Set(
 
 export const RESEARCH_TRENDING: TrendOptions = { unit: 'post', minCount: 5, minLift: 3, maxPhrases: 3, extraVague: RESEARCH_VAGUE };
 
-const paperKey = (title: string) => (title.toLowerCase().match(WORD) ?? []).join(' ');
+export const paperKey = (title: string) => (title.toLowerCase().match(WORD) ?? []).join(' ');
 
 // The phrases of one post, lowercased, each with the spelling it had where it first appeared.
-function phrasesOf(text: string, ignore: Set<string>, vague: ReadonlySet<string> = VAGUE): Map<string, string> {
+export function phrasesOf(text: string, ignore: Set<string>, vague: ReadonlySet<string> = VAGUE): Map<string, string> {
   const found = new Map<string, string>();
   let clean = text;
   for (const [pattern, to] of ALIASES) clean = clean.replace(pattern, to);

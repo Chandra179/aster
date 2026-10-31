@@ -10,6 +10,7 @@ import { HEAD_KEY, RSS_ITEMS, renderRss, runIngest, type Env, type Reads } from 
 import { newestFirst } from './store.ts';
 import { allowedHosts, handleSummary } from './summary.ts';
 import { evaluate, type Label } from './ai-eval.ts';
+import { runVectors, serveVectors, VECTORS_CRON } from './vectors.ts';
 import labels from '../eval/labels.json';
 
 const CACHE = 'public, max-age=300';
@@ -74,6 +75,9 @@ export default {
       return Response.json(body, { headers: { 'cache-control': 'private, max-age=600' } });
     }
 
+    // The embeddings the page groups posts by (src/lib/stories.ts).
+    if (pathname === '/api/vectors') return serveVectors(env);
+
     if (pathname === '/api/feeds') return handleFeeds(request, env);
 
     // Everything else is the static Astro site.
@@ -84,6 +88,10 @@ export default {
     // The two crons are separate invocations so each gets its own CPU budget.
     if (controller.cron === USER_FEEDS_CRON) {
       ctx.waitUntil(refreshUserFeed(env));
+      return;
+    }
+    if (controller.cron === VECTORS_CRON) {
+      ctx.waitUntil(runVectors(env));
       return;
     }
     // Only the cron path retries: it can wait minutes, a visitor's request cannot.

@@ -15,6 +15,7 @@ Engineering Reads (repo `aster`, served at <https://aster.chan179.com>) aggregat
                        ├─► /api/feeds ───────────────────────────► userfeeds.ts ──► D1 + KV  ◄── refreshUserFeed (cron 2)│──► user-supplied feeds
                        ├─► /api/summary ─────────────────────────► summary.ts ───► D1 + Workers AI (LLM) + blog pages  │
                        ├─► /api/ai-status, /api/ai-eval ─────────► ai-classify.ts / ai-eval.ts                         │
+                       ├─► /api/vectors ─────────────────────────► vectors.ts (KV `vec:v1`, cron 3 embeds recent posts)  │
                        └─► anything else ───────────────────────► ASSETS (dist/, the built Astro site)                 │
                        └───────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -114,6 +115,15 @@ Detailed in [`docs/ai-classification-design.md`](docs/ai-classification-design.m
 2. **Embedding fallback** (`ai-classify.ts`, `ai-topics.ts`): topic "centres" are the mean embeddings (`bge-small-en-v1.5`) of real posts the rules were sure about (≤8 per blog, ≤40 per topic), cached in KV (`topics:v2`), rebuilt every 14 days. A leave-one-out `agreement` ≥ 0.6 gates the stage (`ready`). Posts are embedded ≤20 per run in one batched call; nearest centre by cosine similarity wins, with a second topic if within 0.04, and posts below `minSim` keep the label.
 3. **Budget guard**: estimated tokens per UTC day capped at 3 M (`DAILY_TOKEN_CAP`, ≈60% of the free allowance); the classifier never throws – on any failure the rules' answer stands.
 4. `/api/ai-status` reports readiness/agreement; `/api/ai-eval` (unauthenticated and closed unless `AI_EVAL` is set to `on` in the dashboard; it is no longer in `wrangler.jsonc`) scores the method against `worker/eval/labels.json`.
+
+### Trending by meaning
+The Trending and Research trends chips group posts by what they are about, not by shared words (`src/lib/stories.ts`).
+- **Vectors:** a third cron (`1-59/10 * * * *`, `VECTORS_CRON`, own CPU budget) embeds up to 20 recent posts per run with the same model as the topic stage (`worker/src/vectors.ts`), keeps them in KV key `vec:v1` (one byte per number, base64) and forgets posts older than 8 days. `GET /api/vectors` serves them. Needs `AI_CLASSIFY` `on`.
+- **Grouping runs in the browser,** because comparing every post with every other is too much CPU for a Worker run on the free plan. Every pair is turned into a z-score against the week's own pairs (the model scores unrelated posts very high, so a fixed cosine cutoff would join everything). Two posts link when z is at least `Z_LINK` and each is among the other's `NEIGHBOURS` closest; linked posts form a story, cut down to its tightest posts when their average z is under `Z_AVG`. A story needs 2 blogs (research and news: 5 different papers; a paper listed in two feeds counts once). At most 5 and 3 stories. The name is the phrase most of its titles share, else the title of its most central post.
+- **Fallback:** until at least 80% of the week's posts have a vector (AI off, first fill, endpoint down) the page counts words in titles as before (`src/lib/trending.ts`).
+- **Groups:** `kind` Research or News in `sources.json` is the research group; everything else is engineering.
+- **Tuning:** save `/reads.json` and `/api/vectors` and run `scripts/stories-now.ts reads.json vectors.json --pairs`; it prints the stories and the z of the labelled pairs in `worker/eval/stories.json`. Change `Z_LINK`, `NEIGHBOURS`, `Z_AVG` from the data, not by guess.
+
 
 ## 6. Data model
 

@@ -146,7 +146,8 @@ const tabBtn =
   import { isHttpUrl } from '../lib/url.ts';
   import { fetchServerState, pushPending } from '../lib/sync.ts';
   import { TOPICS } from '../lib/categories.ts';
-  import { RESEARCH_TRENDING, trendingPhrases, type Trend } from '../lib/trending.ts';
+  import { RESEARCH_TRENDING, trendingPhrases, WINDOW_DAYS, DAY, type Trend } from '../lib/trending.ts';
+  import { decodeVector, ENGINEERING_STORIES, RESEARCH_STORIES, storyTrends } from '../lib/stories.ts';
   import { matchesTopics, toggleSource, visibleTopics } from '../lib/filters.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
 
@@ -321,6 +322,10 @@ const tabBtn =
   let trendOn: TrendGroup = '';
   let trendPhrase = '';
   const activeTrends = () => (trendOn === 'research' ? researchTrends : trends);
+  // One embedding per recent post (/api/vectors). With them Trending groups posts by meaning; without them (AI off, or
+  // still filling) it falls back to counting words in titles.
+  let storyVectors: Map<string, Int8Array> | null = null;
+  let byMeaning = false;
   let selected = new Set<string>();
   // Every source is unticked: no post matches. (An empty `selected` means all sources.)
   let noSources = false;
@@ -785,8 +790,11 @@ const tabBtn =
     trendState.hidden = trendRow.hidden || !trendPhrase;
     if (trendRow.hidden) return;
     const unit = trendOn === 'research' ? 'papers' : 'blogs';
-    trendNote.textContent =
-      trendOn === 'research'
+    trendNote.textContent = byMeaning
+      ? trendOn === 'research'
+        ? 'Groups of 5 or more papers from the last 7 days about the same thing. A paper listed in two feeds counts once.'
+        : 'Posts from 2 or more blogs in the last 7 days about the same thing.'
+      : trendOn === 'research'
         ? 'Phrases in 5 or more papers in the last 7 days, at 3 times their usual share. A paper listed in two feeds counts once.'
         : 'Phrases that 2 or more blogs used in the last 7 days, at 3 times their usual share.';
     const picked = shown.find((t) => t.phrase === trendPhrase);
@@ -800,9 +808,9 @@ const tabBtn =
         btn.append(
           el('b', 'font-semibold', t.phrase),
           el('span', 'tabular-nums', `${t.sources} ${unit}`),
-          el('span', 'text-xs font-semibold text-green-700 group-aria-pressed:text-white dark:text-green-400', `↑ from ${t.before}`),
+          ...(t.before === undefined ? [] : [el('span', 'text-xs font-semibold text-green-700 group-aria-pressed:text-white dark:text-green-400', `↑ from ${t.before}`)]),
         );
-        btn.setAttribute('aria-label', `${t.phrase}, ${t.sources} ${unit}, up from ${t.before}`);
+        btn.setAttribute('aria-label', `${t.phrase}, ${t.sources} ${unit}${t.before === undefined ? '' : `, up from ${t.before}`}`);
         btn.setAttribute('type', 'button');
         btn.setAttribute('aria-pressed', String(trendPhrase === t.phrase));
         btn.addEventListener('click', () => {
@@ -856,9 +864,16 @@ const tabBtn =
     for (const i of allItems) for (const c of new Set(itemCategories(i))) counts.set(c, (counts.get(c) ?? 0) + 1);
     categories = [...visibleTopics(counts, TOPICS), ...(counts.has(MY_CATEGORY) ? [MY_CATEGORY] : [])];
     // Only the whole list can say what is trending; the newest posts alone would give a partial count.
-    const isResearch = (i: Item) => meta.get(i.source)?.kind === 'Research';
-    trends = fullLoaded ? trendingPhrases(curatedItems.filter((i) => !isResearch(i)), Date.now()) : [];
-    researchTrends = fullLoaded ? trendingPhrases(curatedItems.filter(isResearch), Date.now(), RESEARCH_TRENDING) : [];
+    // Research and news (arXiv, JMLR, MIT) are a different world from engineering blogs, so they trend apart.
+    const isResearch = (i: Item) => ['Research', 'News'].includes(meta.get(i.source)?.kind ?? '');
+    const now = Date.now();
+    const recent = curatedItems.filter((i) => now - Date.parse(i.date) < WINDOW_DAYS * DAY);
+    // Only when most of the week's posts have a vector: a half-filled set would miss stories.
+    byMeaning = !!storyVectors && recent.length > 0 && recent.filter((i) => storyVectors!.has(i.link)).length >= recent.length * 0.8;
+    const engineering = curatedItems.filter((i) => !isResearch(i));
+    const research = curatedItems.filter(isResearch);
+    trends = !fullLoaded ? [] : byMeaning ? storyTrends(engineering, storyVectors!, now, ENGINEERING_STORIES) : trendingPhrases(engineering, now);
+    researchTrends = !fullLoaded ? [] : byMeaning ? storyTrends(research, storyVectors!, now, RESEARCH_STORIES) : trendingPhrases(research, now, RESEARCH_TRENDING);
     if (trendOn && !activeTrends().length) trendOn = '';
     if (trendPhrase && !activeTrends().some((t) => t.phrase === trendPhrase)) trendPhrase = '';
     categoryChips.replaceChildren(
@@ -1155,6 +1170,19 @@ const tabBtn =
     render();
   });
 
+  // The embeddings behind Trending. Never throws: without them Trending counts words instead.
+  async function fetchVectors(): Promise<Map<string, Int8Array> | null> {
+    try {
+      const res = await fetch('/api/vectors');
+      if (!res.ok) return null;
+      const body = (await res.json()) as { vectors?: Record<string, string> };
+      const map = new Map(Object.entries(body.vectors ?? {}).map(([link, v]) => [link, decodeVector(v)] as const));
+      return map.size ? map : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function fetchReads(url: string): Promise<Reads> {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1192,8 +1220,20 @@ const tabBtn =
     }
 
     const requests = [{ url: '/reads.json', complete: true }, ...(narrow ? [] : [{ url: '/reads-head.json', complete: false }])];
+    // A link to a Trending view has to wait for the vectors, or its groups would not exist yet when the address is read.
+    const vectors = fetchVectors().then((v) => void (storyVectors = v));
+    const needVectors = params.has('trending') || params.has('research-trending');
+    // Otherwise the list is drawn first and Trending is regrouped when the vectors arrive.
+    vectors.then(() => {
+      if (!fullLoaded) return;
+      rebuildAll();
+      render();
+    });
     for (const { url, complete } of requests) {
-      fetchReads(url).then((data) => show(data, complete)).catch(() => {
+      fetchReads(url).then(async (data) => {
+        if (complete && needVectors) await vectors;
+        show(data, complete);
+      }).catch(() => {
         failed += 1;
         if (failed === requests.length && !drawn) {
           status.textContent = 'Posts could not be loaded. Try again later.';
