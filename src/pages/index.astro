@@ -1056,7 +1056,7 @@ const tabBtn =
   async function load() {
     const params = new URLSearchParams(location.search);
     // The newest posts alone cannot answer a category, source or search link, so those wait for the full list.
-    const narrow = params.has('category') || params.has('kind') || params.has('source') || !!params.get('q')?.trim();
+    const narrow = params.has('category') || params.has('source') || !!params.get('q')?.trim();
     let drawn = false;
     let failed = 0;
     let firstDraw!: () => void;

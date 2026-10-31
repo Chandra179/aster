@@ -1,5 +1,5 @@
 import { fetchFeedConditional, feedKey, FeedError, type FeedItem, type FetchResult, type Source, type Validators } from '../../src/lib/feeds.ts';
-import { withSubtopics } from '../../src/lib/categories.ts';
+import { categorize, withSubtopics } from '../../src/lib/categories.ts';
 import { DAILY_TOKEN_CAP, type AiClassifier } from './ai-classify.ts';
 import {
   MAX_ITEMS_PER_SOURCE,
@@ -35,9 +35,10 @@ export const CRASH_ERROR = 'Could not be read in time. The feed may be too large
 export const SOURCES_PER_RUN = 1;
 // /reads.xml is for feed readers, which only need the latest posts.
 export const RSS_ITEMS = 50;
-// Bump when fetching or parsing changes (caps, summary length): cached sources from an older version
-// are fetched again instead of waiting out the cache time.
-export const CACHE_VERSION = 8;
+// Bump when fetching, parsing or the topic rules change (caps, summary length, the word lists and source labels in
+// categories.ts and sources.json): cached sources from an older version are fetched again instead of waiting out the
+// cache time, and the posts they kept are sorted into topics again.
+export const CACHE_VERSION = 9;
 // A source that fetched fine, or failed for good (404, 406, bad body), is cached for 6 hours; one that failed for a
 // transient reason is tried again after an hour. Every retry costs KV writes, and the free plan allows 1,000 a day.
 export const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -90,6 +91,18 @@ function mergeItems(old: StoredItem[], fresh: StoredItem[]): StoredItem[] {
   return [...byLink.values()].sort(newestFirst).slice(0, MAX_ITEMS_PER_SOURCE);
 }
 
+// A kept post the feed no longer lists is sorted into topics again from its stored title and summary (its tags were not
+// kept), so a change to the rules reaches posts already stored. A clear rules match wins; otherwise an earlier AI answer
+// stands, since asking the AI again would cost tokens for every kept post.
+function recategorize(item: StoredItem, fallback?: string): StoredItem {
+  const post = { tags: [], title: item.title, summary: item.summary };
+  const { categories: topics, by } = categorize(post, fallback);
+  if (by !== 'rules' && item.by === 'ai' && item.categories) return item;
+  const categories = withSubtopics(topics, post);
+  const { categories: _old, ...rest } = item;
+  return { ...rest, ...(categories.length && { categories }), by };
+}
+
 const message = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
 
 const escapeXml = (s: string) =>
@@ -134,8 +147,11 @@ export function refreshAfterMs(items: { date: string }[], foundNew: boolean): nu
 }
 
 function isDue(meta: SourceMeta | undefined, source: Source, now: Date): boolean {
-  if (!meta?.checkedAt || meta.feedUrl !== feedKey(source) || meta.version !== CACHE_VERSION) return true;
+  if (!meta?.checkedAt || meta.feedUrl !== feedKey(source)) return true;
   if (meta.retryAt && now.getTime() < Date.parse(meta.retryAt)) return false;
+  // A new code version re-reads the sources that work at once. One that is failing keeps its own schedule (a site's
+  // Retry-After, an hour, or the full cache time); its kept posts are sorted again when that read ends.
+  if (meta.ok && meta.version !== CACHE_VERSION) return true;
   const age = now.getTime() - Date.parse(meta.checkedAt);
   return age >= (meta.ok ? (meta.ttlMs ?? CACHE_TTL_MS) : meta.permanent ? CACHE_TTL_MS : RETRY_AFTER_MS);
 }
@@ -185,7 +201,8 @@ export async function runIngest(
   });
   for (const s of crashed) {
     const before = lines.get(s.name);
-    const meta: SourceMeta = { name: s.name, feedUrl: feedKey(s), version: CACHE_VERSION, fetched: before?.meta.fetched, ok: false, error: CRASH_ERROR, permanent: true, checkedAt, count: before?.meta.count ?? 0 };
+    // The kept posts are not touched here, so the line does not claim the current version: the next read sorts them again.
+    const meta: SourceMeta = { name: s.name, feedUrl: feedKey(s), version: before?.meta.version, fetched: before?.meta.fetched, ok: false, error: CRASH_ERROR, permanent: true, checkedAt, count: before?.meta.count ?? 0 };
     lines.set(s.name, { meta, posts: before?.posts ?? NO_POSTS });
     changed.add(s.name);
   }
@@ -212,13 +229,18 @@ export async function runIngest(
   const results = await Promise.allSettled(picks.map(async (s) => asResult(await fetcher(s, validators(s)))));
   const before = new Map(picks.map((s) => [s.name, lines.get(s.name)]));
   const old = new Map(picks.map((s) => [s.name, before.get(s.name) ? readPosts(before.get(s.name)!.posts) : []]));
+  // Kept posts stored under an older version are sorted into topics again; the ones the feed still lists are replaced by
+  // fresh copies below, so this matters for the archive.
+  const current = (s: Source) => before.get(s.name)?.meta.version === CACHE_VERSION;
+  const archive = new Map(picks.map((s) => [s.name, current(s) ? old.get(s.name)! : old.get(s.name)!.map((i) => recategorize(i, s.category))]));
+  const archivePosts = (s: Source) => (before.get(s.name) && !current(s) ? writePosts(archive.get(s.name)!) : before.get(s.name)?.posts ?? NO_POSTS);
 
   // Posts the rules were unsure about (weak match or only the blog's label) go to the AI stage, newest first, unless
   // the AI already placed them on an earlier fetch (that answer is kept, so a post is never embedded twice).
   const today = checkedAt.slice(0, 10);
   const usedToday = prev?.header.aiUsage?.day === today ? prev.header.aiUsage.tokens : 0;
   // An AI answer from an older code version is not kept: the topic list or the rules changed, so the post is decided again.
-  const stored = new Map(picks.flatMap((s) => (before.get(s.name)?.meta.version === CACHE_VERSION ? old.get(s.name)! : [])).map((i) => [i.link, i]));
+  const stored = new Map(picks.flatMap((s) => (current(s) ? old.get(s.name)! : [])).map((i) => [i.link, i]));
   let aiTopics = new Map<string, string[]>();
   let aiTokens = 0;
   if (ai) {
@@ -238,13 +260,13 @@ export async function runIngest(
       const kept = was ?? { meta: { name: source.name, ok: true, checkedAt, count: 0 }, posts: NO_POSTS };
       line = {
         meta: { ...kept.meta, feedUrl: feedKey(source), version: CACHE_VERSION, ok: true, error: undefined, permanent: undefined, retryAt: undefined, checkedAt, etag: outcome.value.etag ?? kept.meta.etag, lastModified: outcome.value.lastModified ?? kept.meta.lastModified },
-        posts: kept.posts,
+        posts: archivePosts(source),
       };
     } else if (outcome.status === 'fulfilled') {
       const fresh = outcome.value.items!;
       const oldLinks = new Set(old.get(source.name)!.map((i) => i.link));
       const items = mergeItems(
-        old.get(source.name)!,
+        archive.get(source.name)!,
         fresh.map((item) => {
           const base = { ...item, date: item.date.toISOString() };
           const known = stored.get(item.link);
@@ -270,7 +292,7 @@ export async function runIngest(
           checkedAt,
           count: was?.meta.count ?? 0,
         },
-        posts: was?.posts ?? NO_POSTS,
+        posts: archivePosts(source),
       };
     }
     lines.set(source.name, line);

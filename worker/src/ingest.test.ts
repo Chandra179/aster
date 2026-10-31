@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runIngest, renderRss, refreshAfterMs, MIN_TTL_MS, MAX_TTL_MS, CACHE_VERSION, CACHE_TTL_MS, RETRY_AFTER_MS, KEY, ATTEMPT_KEY, READS_KEY, HEAD_KEY, CRASH_ERROR, type Env, type IngestResult } from './ingest.ts';
-import { parseAggregate, serializeAggregate, MAX_ITEMS_PER_SOURCE, LIST_ITEMS, HEAD_PER_SOURCE } from './store.ts';
+import { parseAggregate, serializeAggregate, MAX_ITEMS_PER_SOURCE, LIST_ITEMS, HEAD_PER_SOURCE, type SourceMeta } from './store.ts';
 import { FeedError, type FeedItem, type Source, type Validators } from '../../src/lib/feeds.ts';
 
 const sources: Source[] = [
@@ -162,6 +162,74 @@ test('a source cached under an older code version is fetched again, and records 
   store.set(KEY, serializeAggregate(stored.header, [...stored.lines.values()]));
   await runIngest(envWith(kv), one, fetcher, after(2 * MIN));
   assert.equal(calls.length, 2, 'older version is re-fetched at once');
+});
+
+// Rewinds one source's stored line to an older code version, as a deploy that bumps CACHE_VERSION would leave it.
+function ageVersion(store: Map<string, string>, name: string, edit: (meta: SourceMeta) => void = () => {}) {
+  const stored = parseAggregate(store.get(KEY)!)!;
+  const meta = stored.lines.get(name)!.meta;
+  meta.version = CACHE_VERSION - 1;
+  edit(meta);
+  store.set(KEY, serializeAggregate(stored.header, [...stored.lines.values()]));
+}
+
+test('after a version bump, posts the feed no longer lists are sorted into topics again', async () => {
+  const { kv, store } = fakeKv();
+  const one = [{ ...sources[0], category: 'Fallback' }];
+  const stale = { ...item('A', 'Rust compiler internals', '2026-10-01T00:00:00Z'), categories: ['Old'], by: 'rules' as const };
+  const aiPlaced = { ...item('A', 'Quiet announcement', '2026-10-02T00:00:00Z'), categories: ['Security'], by: 'ai' as const };
+  const aiOverruled = { ...item('A', 'Rust compiler internals again', '2026-10-03T00:00:00Z'), categories: ['Security'], by: 'ai' as const };
+  const unmatched = { ...item('A', 'Nothing to match', '2026-10-04T00:00:00Z'), categories: ['Old'], by: 'rules' as const };
+  await runIngest(envWith(kv), one, async () => [stale, aiPlaced, aiOverruled, unmatched], T0);
+  ageVersion(store, 'A');
+
+  const state = await runIngest(envWith(kv), one, async (s) => [item(s.name, 'Brand new', '2026-10-20T00:00:00Z')], after(MIN));
+
+  const byTitle = new Map(state.posts().map((p) => [p.title, p]));
+  assert.deepEqual(byTitle.get('Rust compiler internals')!.categories, ['Languages'], 'a clear rules match replaces the old topics');
+  assert.equal(byTitle.get('Rust compiler internals')!.by, 'rules');
+  assert.deepEqual(byTitle.get('Quiet announcement')!.categories, ['Security'], 'an AI answer stands when the rules are unsure');
+  assert.equal(byTitle.get('Quiet announcement')!.by, 'ai');
+  assert.deepEqual(byTitle.get('Rust compiler internals again')!.categories, ['Languages'], 'a clear rules match beats an earlier AI answer');
+  assert.deepEqual(byTitle.get('Nothing to match')!.categories, ['Fallback'], 'a post nothing matches takes the blog label');
+  assert.equal(byTitle.get('Nothing to match')!.by, 'label');
+  assert.equal(byTitle.get('Brand new')!.categories, undefined, 'a post the feed still lists is the fresh copy, not re-sorted here');
+});
+
+test('a failed read after a version bump still sorts the kept posts again', async () => {
+  const { kv, store } = fakeKv();
+  const one = [sources[0]];
+  await runIngest(envWith(kv), one, async () => [{ ...item('A', 'Rust compiler internals', '2026-10-01T00:00:00Z'), categories: ['Old'], by: 'rules' as const }], T0);
+  ageVersion(store, 'A', (meta) => {
+    meta.ok = false;
+    meta.checkedAt = T0.toISOString();
+  });
+
+  // A failing source keeps its own schedule: not due until its retry time, then the failure records the sorted posts.
+  let calls = 0;
+  const failing = async (): Promise<FeedItem[]> => {
+    calls += 1;
+    throw new FeedError('down', true);
+  };
+  await runIngest(envWith(kv), one, failing, after(MIN));
+  assert.equal(calls, 0, 'a version bump alone does not re-read a failing source early');
+  const state = await runIngest(envWith(kv), one, failing, after(RETRY_AFTER_MS + MIN));
+
+  assert.equal(calls, 1);
+  assert.deepEqual(state.posts()[0].categories, ['Languages']);
+  assert.equal(parseAggregate(store.get(KEY)!)!.lines.get('A')!.meta.version, CACHE_VERSION);
+});
+
+test('a version bump does not re-read a source that was told to wait', async () => {
+  const { kv, store } = fakeKv();
+  const one = [sources[0]];
+  await runIngest(envWith(kv), one, async () => [item('A', 'p1', '2026-10-01T00:00:00Z')], T0);
+  ageVersion(store, 'A', (meta) => {
+    meta.retryAt = after(24 * 60 * MIN).toISOString();
+  });
+  let calls = 0;
+  await runIngest(envWith(kv), one, async () => { calls += 1; return []; }, after(MIN));
+  assert.equal(calls, 0);
 });
 
 test('a changed feed URL is fetched at once even though the old one was cached', async () => {
