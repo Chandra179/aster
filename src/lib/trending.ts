@@ -13,9 +13,16 @@ export const MIN_SOURCES = 3;
 export const BASELINE_WEEKS = 3;
 // G² above this is a rise that chance explains less than 1 time in 100 (chi-square, 1 degree of freedom).
 export const CRITICAL = 6.63;
-export const MAX_PHRASES = 8;
-// Two phrases whose posts overlap by at least this share are one story.
-const SAME_STORY = 0.6;
+export const MAX_PHRASES = 5;
+// This week's share of blogs must be at least this many times the share before. G² says a rise is real; this says it is big
+// enough to be news, which keeps out words that are only a little more common than usual.
+export const MIN_LIFT = 3;
+// Two phrases are one story when their posts overlap by at least this share of all the posts either has. (Not the share of
+// the smaller one: a big generic phrase would then swallow every topic whose posts it happens to contain.)
+const SAME_STORY = 0.4;
+// A single word must be written with a capital (a name or an acronym: "Valkey", "MCP") in at least this share of its
+// mid-sentence uses in summaries; "learning" and "process" are almost always lowercase.
+const NAMED_SHARE = 0.5;
 
 export interface TrendItem {
   source: string;
@@ -68,6 +75,8 @@ const ALIASES: [RegExp, string][] = [
   [/\bk8s\b/gi, 'kubernetes'],
 ];
 
+const ALIAS_TARGETS = new Set(ALIASES.map(([, to]) => to));
+
 // Where a phrase cannot continue: punctuation ends a clause, so words either side of it are not neighbours.
 const CLAUSE = /[.,;:!?()[\]{}"“”‘’|–—\n]+/;
 const WORD = /[\p{L}\p{N}]+/gu;
@@ -97,6 +106,30 @@ function phrasesOf(text: string, ignore: Set<string>): Map<string, string> {
     }
   }
   return found;
+}
+
+// Counts, for each word, how often it is written with a capital and how often without, where a capital is not just the start
+// of a sentence: [capitalised, plain].
+function tallyCasing(text: string, tally: Map<string, [number, number]>) {
+  for (const clause of text.split(CLAUSE)) {
+    const shown = clause.match(WORD) ?? [];
+    for (let i = 1; i < shown.length; i++) {
+      const word = shown[i]!;
+      const lower = word.toLowerCase();
+      if (isNumber(lower) || lower.length < 2) continue;
+      const entry = tally.get(lower) ?? [0, 0];
+      entry[word === lower ? 1 : 0]++;
+      tally.set(lower, entry);
+    }
+  }
+}
+
+// Phrases of several words and spellings from ALIASES are taken as they are. A single word with no evidence is given the
+// benefit of the doubt.
+function isNamed(key: string, tally: Map<string, [number, number]>): boolean {
+  if (key.includes(' ') || ALIAS_TARGETS.has(key)) return true;
+  const [capital, plain] = tally.get(key) ?? [0, 0];
+  return capital + plain === 0 || capital / (capital + plain) >= NAMED_SHARE;
 }
 
 interface Counts {
@@ -130,6 +163,7 @@ export function trendingPhrases(items: TrendItem[], now: number): Trend[] {
   const counts = new Map<string, Counts>();
   const names = new Map<string, Set<string>>();
   const seen = new Set<string>();
+  const casing = new Map<string, [number, number]>();
   // Blogs that posted this week, and blog-weeks that posted before: what the shares are taken of.
   const activeRecent = new Set<string>();
   const activePrior = new Set<string>();
@@ -147,6 +181,7 @@ export function trendingPhrases(items: TrendItem[], now: number): Trend[] {
     // A blog's own name does not count as news in its own posts ("Stripe" on Stripe's blog).
     if (!names.has(item.source)) names.set(item.source, new Set((item.source.toLowerCase().match(WORD) ?? []).filter((w) => w.length >= 3)));
     const ignore = names.get(item.source)!;
+    if (item.summary) tallyCasing(item.summary, casing);
     const inTitle = phrasesOf(item.title, ignore);
     for (const [key, shown] of phrasesOf(`${item.title}. ${item.summary ?? ''}`, ignore)) {
       let c = counts.get(key);
@@ -165,7 +200,8 @@ export function trendingPhrases(items: TrendItem[], now: number): Trend[] {
         .map(([key, c]) => {
           const recent = c.recent.size;
           const rising = recent * activePrior.size > c.prior.size * activeRecent.size;
-          const score = recent >= MIN_SOURCES && rising ? logLikelihood(recent, activeRecent.size, c.prior.size, activePrior.size) : 0;
+          const lift = recent / activeRecent.size / ((c.prior.size + 0.5) / (activePrior.size + 1));
+          const score = recent >= MIN_SOURCES && rising && lift >= MIN_LIFT && isNamed(key, casing) ? logLikelihood(recent, activeRecent.size, c.prior.size, activePrior.size) : 0;
           return { key, c, recent, score };
         })
         .filter((r) => r.score >= CRITICAL)
@@ -174,20 +210,24 @@ export function trendingPhrases(items: TrendItem[], now: number): Trend[] {
     : [];
 
   // Phrases that come from the same posts ("zig", "compiler" and "zig compiler" in three posts about one compiler) are one
-  // story: keep only the best of them.
-  const kept: typeof ranked = [];
+  // story: the best-ranked names the group and the group lists all their posts and blogs.
+  const groups: { phrase: string; links: Map<string, number>; sources: Set<string> }[] = [];
   for (const r of ranked) {
-    const twin = kept.some((k) => {
+    const same = groups.find((g) => {
       let both = 0;
-      for (const link of r.c.links.keys()) if (k.c.links.has(link)) both++;
-      return both / (r.c.links.size + k.c.links.size - both) >= SAME_STORY;
+      for (const link of r.c.links.keys()) if (g.links.has(link)) both++;
+      return both / (r.c.links.size + g.links.size - both) >= SAME_STORY;
     });
-    if (!twin) kept.push(r);
-    if (kept.length === MAX_PHRASES) break;
+    if (same) {
+      for (const [link, at] of r.c.links) same.links.set(link, at);
+      for (const source of r.c.recent) same.sources.add(source);
+    } else if (groups.length < MAX_PHRASES) {
+      groups.push({ phrase: r.c.shown, links: new Map(r.c.links), sources: new Set(r.c.recent) });
+    }
   }
-  return kept.map((r) => ({
-    phrase: r.c.shown,
-    sources: r.recent,
-    links: [...r.c.links.entries()].sort((a, b) => b[1] - a[1]).map(([link]) => link),
+  return groups.map((g) => ({
+    phrase: g.phrase,
+    sources: g.sources.size,
+    links: [...g.links.entries()].sort((a, b) => b[1] - a[1]).map(([link]) => link),
   }));
 }

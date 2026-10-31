@@ -123,6 +123,52 @@ test('bad dates and repeated links are skipped', () => {
   assert.deepEqual(phrases([{ ...dup, date: 'nonsense' }, dup, dup, post('B', 'Valkey', 1), ...quiet(['A', 'B'], 9)]), []);
 });
 
+test('a plain lowercase word does not trend even when it rises sharply', () => {
+  const items = [
+    post('A', 'Thoughts on learning', 1, 'The team spent a lot of time on learning this year.'),
+    post('B', 'Why learning matters', 1, 'We wrote down what we saw in learning and testing.'),
+    post('C', 'More learning', 2, 'There is plenty of learning to share.'),
+    ...quiet(['A', 'B', 'C'], 9),
+  ];
+  assert.deepEqual(phrases(items), []);
+  const named = items.map((i) => ({ ...i, summary: i.summary!.replaceAll('learning', 'Valkey') }));
+  assert.equal(trendingPhrases(named, NOW).length, 1);
+});
+
+test('a rise of less than three times is not news', () => {
+  const blogs = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
+  const items = [
+    ...blogs.slice(0, 8).map((s) => post(s, 'Notes on Valkey', 1)),
+    ...quiet(blogs.slice(8), 1),
+    ...blogs.slice(0, 5).flatMap((s) => [post(s, 'Notes on Valkey', 9), post(s, 'Notes on Valkey', 16), post(s, 'Notes on Valkey', 23)]),
+    ...quiet(blogs.slice(5), 9),
+    ...quiet(blogs.slice(5), 16),
+    ...quiet(blogs.slice(5), 23),
+  ];
+  assert.deepEqual(phrases(items), []);
+});
+
+test('phrases that appear in the same posts are one trend that lists all their blogs and posts', () => {
+  const items = [
+    post('A', 'Valkey and Dragonfly compared', 1),
+    post('B', 'Valkey versus Dragonfly', 1),
+    post('C', 'Moving from Redis to Valkey', 2, 'We also looked at Dragonfly.'),
+    post('D', 'Dragonfly benchmarks', 2),
+    ...quiet(['A', 'B', 'C', 'D'], 9),
+  ];
+  const found = trendingPhrases(items, NOW);
+  assert.equal(found.length, 1);
+  assert.equal(found[0]!.sources, 4);
+  assert.equal(found[0]!.links.length, 4);
+});
+
+test('at most five trends are shown', () => {
+  const topics = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf'];
+  const blogs = ['A', 'B', 'C'];
+  const items = [...topics.flatMap((t) => blogs.map((s) => post(s, `${t} arrives`, 1))), ...quiet(blogs, 9)];
+  assert.equal(trendingPhrases(items, NOW).length, 5);
+});
+
 test('the log-likelihood is 0 for equal rates and grows with the gap', () => {
   assert.equal(logLikelihood(3, 6, 3, 6), 0);
   assert.ok(logLikelihood(6, 8, 1, 8) > logLikelihood(4, 8, 2, 8));
