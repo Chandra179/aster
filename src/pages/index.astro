@@ -60,6 +60,7 @@ const tabBtn =
 
   <div id="category-bar" class="mt-3">
     <div id="category-chips" class="chips-fade -mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" role="group" aria-label="Filter by category"></div>
+    <div id="trend-row" hidden class="mt-2 flex flex-wrap gap-2" role="group" aria-label="Trending phrases"></div>
   </div>
 
   <div id="source-bar" hidden class="mt-3">
@@ -140,6 +141,7 @@ const tabBtn =
   import { isHttpUrl } from '../lib/url.ts';
   import { fetchServerState, pushPending } from '../lib/sync.ts';
   import { TOPICS } from '../lib/categories.ts';
+  import { isFresh, trendingPhrases, type Trend } from '../lib/trending.ts';
   import { matchesTopics, toggleSource, visibleTopics } from '../lib/filters.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
 
@@ -154,6 +156,7 @@ const tabBtn =
   const sourcesSummary = $('sources-summary');
   const categoryBar = $('category-bar');
   const categoryChips = $('category-chips');
+  const trendRow = $('trend-row');
   const sourceBar = $('source-bar');
   const sourceChips = $('source-chips');
   const sourceMore = $<HTMLButtonElement>('source-more');
@@ -302,6 +305,10 @@ const tabBtn =
   const byLink = new Map<string, Item>();
   let view: 'all' | 'read' | 'unread' | 'saved' = 'all';
   let chosen = new Set<string>();
+  // The Trending chip: phrases that several blogs used this week (src/lib/trending.ts). `trendPhrase` narrows it to one.
+  let trends: Trend[] = [];
+  let trendOn = false;
+  let trendPhrase = '';
   let selected = new Set<string>();
   // Every source is unticked: no post matches. (An empty `selected` means all sources.)
   let noSources = false;
@@ -562,6 +569,12 @@ const tabBtn =
   const matches = (i: { source: string; categories?: string[]; category?: string }) =>
     !noSources && matchesTopics(itemCategories(i), chosen) && (!selected.size || selected.has(i.source));
 
+  // The feed's filters plus Trending: only posts that contain a trending phrase (or the one picked).
+  function trendMatches(base: (i: Item) => boolean) {
+    const links = new Set((trendPhrase ? trends.filter((t) => t.phrase === trendPhrase) : trends).flatMap((t) => t.links));
+    return (i: Item) => links.has(i.link) && base(i);
+  }
+
   // What the current tab lists, before the read/unread split: the feed under its filters, or saved posts.
   function baseItems(): Item[] {
     const items =
@@ -570,7 +583,7 @@ const tabBtn =
             const live = byLink.get(link);
             return live ?? { source: s.item.source, title: s.item.title, date: s.item.date, link, summary: '' };
           })
-        : allItems.filter(matches);
+        : allItems.filter(trendOn ? trendMatches(matches) : matches);
     return searching() ? ranked(items) : items;
   }
 
@@ -662,6 +675,7 @@ const tabBtn =
     const params = new URLSearchParams();
     if (view !== 'all') params.set('view', view);
     for (const c of chosen) params.append('category', c);
+    if (trendOn) params.set('trending', trendPhrase || '1');
     if (noSources) params.set('source', 'none');
     else if (selected.size) params.set('source', [...selected].join(','));
     if (sortDir === 'asc') params.set('sort', 'asc');
@@ -713,6 +727,7 @@ const tabBtn =
     for (const [name, tab] of tabs) tab.setAttribute('aria-selected', String(view === name));
     categoryBar.hidden = view === 'saved';
     syncChips(categoryChips);
+    renderTrendRow();
     buildSourceRail();
     syncUrl();
   }
@@ -722,12 +737,53 @@ const tabBtn =
 
   // "All" (empty value) clears the choice; any other category toggles, so several can be combined.
   function toggleCategory(value: string) {
-    if (!value) chosen.clear();
-    else if (!chosen.delete(value)) chosen.add(value);
+    if (!value) {
+      chosen.clear();
+      trendOn = false;
+      trendPhrase = '';
+    } else if (!chosen.delete(value)) chosen.add(value);
     selected.clear();
     noSources = false;
     visible = PAGE_SIZE;
     go();
+  }
+
+  // Shown for a few days after the launch so readers notice the new chip.
+  function trendChip() {
+    const btn = el('button', chipClass, 'Trending');
+    btn.setAttribute('type', 'button');
+    btn.dataset.trending = '1';
+    if (isFresh(Date.now())) btn.append(el('span', 'ml-2 rounded-full bg-indigo-600 px-2 py-0.5 align-middle text-xs font-semibold text-white', 'New'));
+    btn.addEventListener('click', () => {
+      trendOn = !trendOn;
+      trendPhrase = '';
+      visible = PAGE_SIZE;
+      go();
+    });
+    return btn;
+  }
+
+  // The phrases behind the chip, shown while it is on. Picking one narrows the feed to the posts that use it.
+  function renderTrendRow() {
+    trendRow.hidden = !trendOn || !trends.length;
+    if (trendRow.hidden) return;
+    trendRow.replaceChildren(
+      ...trends.map((t) => {
+        const btn = el(
+          'button',
+          'h-9 rounded-full border border-zinc-300 px-3.5 text-sm text-zinc-700 hover:bg-zinc-100 aria-pressed:border-indigo-600 aria-pressed:bg-indigo-600 aria-pressed:text-white dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800',
+          `${t.phrase} · ${t.sources} blogs`,
+        );
+        btn.setAttribute('type', 'button');
+        btn.setAttribute('aria-pressed', String(trendPhrase === t.phrase));
+        btn.addEventListener('click', () => {
+          trendPhrase = trendPhrase === t.phrase ? '' : t.phrase;
+          visible = PAGE_SIZE;
+          go();
+        });
+        return btn;
+      }),
+    );
   }
 
   function categoryChip(label: string, value: string) {
@@ -740,8 +796,12 @@ const tabBtn =
 
   const syncChips = (root: Element) => {
     for (const btn of root.querySelectorAll('button')) {
+      if (btn.dataset.trending) {
+        btn.setAttribute('aria-pressed', String(trendOn));
+        continue;
+      }
       const value = btn.dataset.category ?? '';
-      btn.setAttribute('aria-pressed', String(value ? chosen.has(value) : !chosen.size));
+      btn.setAttribute('aria-pressed', String(value ? chosen.has(value) : !chosen.size && !trendOn));
     }
   };
 
@@ -760,7 +820,11 @@ const tabBtn =
     const counts = new Map<string, number>();
     for (const i of allItems) for (const c of new Set(itemCategories(i))) counts.set(c, (counts.get(c) ?? 0) + 1);
     categories = [...visibleTopics(counts, TOPICS), ...(counts.has(MY_CATEGORY) ? [MY_CATEGORY] : [])];
-    categoryChips.replaceChildren(categoryChip('All', ''), ...categories.map((c) => categoryChip(c, c)));
+    // Only the whole list can say what is trending; the newest posts alone would give a partial count.
+    trends = fullLoaded ? trendingPhrases(curatedItems, Date.now()) : [];
+    if (!trends.length) trendOn = false;
+    if (trendPhrase && !trends.some((t) => t.phrase === trendPhrase)) trendPhrase = '';
+    categoryChips.replaceChildren(categoryChip('All', ''), ...(trends.length ? [trendChip()] : []), ...categories.map((c) => categoryChip(c, c)));
     fadeChips();
   }
 
@@ -1029,6 +1093,9 @@ const tabBtn =
     const wanted = params.get('view') ?? (params.get('unread') === '1' ? 'unread' : 'all');
     view = tabs.find(([name]) => name === wanted)?.[0] ?? 'all';
     chosen = keepKnown(params.getAll('category'));
+    const trend = params.get('trending');
+    trendOn = !!trend && trends.length > 0;
+    trendPhrase = trendOn && trend !== '1' && trends.some((t) => t.phrase === trend) ? trend! : '';
     noSources = params.get('source') === 'none';
     selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n)));
     sortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
@@ -1056,7 +1123,7 @@ const tabBtn =
   async function load() {
     const params = new URLSearchParams(location.search);
     // The newest posts alone cannot answer a category, source or search link, so those wait for the full list.
-    const narrow = params.has('category') || params.has('source') || !!params.get('q')?.trim();
+    const narrow = params.has('category') || params.has('trending') || params.has('source') || !!params.get('q')?.trim();
     let drawn = false;
     let failed = 0;
     let firstDraw!: () => void;
