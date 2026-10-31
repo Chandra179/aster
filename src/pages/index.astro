@@ -11,10 +11,10 @@ const sourceMeta = Object.fromEntries(
 
 // The news outlets for the Sources list (an outlet's feeds count as one), known at build time so the list needs no request.
 const outletMeta = [...newsSources.reduce((byOutlet, n) => {
-  const o = byOutlet.get(n.outlet) ?? { outlet: n.outlet, country: n.country ?? '', logo: n.logo ?? '', feeds: [] as string[] };
+  const o = byOutlet.get(n.outlet) ?? { outlet: n.outlet, country: n.country ?? '', logo: n.logo ?? '', icon: n.icon ?? '', iconColor: n.iconColor ?? '', feeds: [] as string[] };
   o.feeds.push(n.name);
   return byOutlet.set(n.outlet, o);
-}, new Map<string, { outlet: string; country: string; logo: string; feeds: string[] }>()).values()];
+}, new Map<string, { outlet: string; country: string; logo: string; icon: string; iconColor: string; feeds: string[] }>()).values()];
 
 const iconBtn =
   'inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800';
@@ -355,10 +355,12 @@ const tabBtn =
   let closeMatches = false;
   // False while only the newest posts are on the page, so "Mark all" does not act on a partial list.
   let fullLoaded = false;
-  const meta = new Map<string, { logo?: string; color?: string; category?: string; kind?: string }>(
+  const meta = new Map<string, { logo?: string; icon?: string; color?: string; category?: string; kind?: string }>(
     Object.entries(JSON.parse($('source-meta').textContent ?? '{}')),
   );
-  const newsMeta: { outlet: string; country: string; logo: string; feeds: string[] }[] = JSON.parse($('news-outlets').textContent ?? '[]');
+  const newsMeta: { outlet: string; country: string; logo: string; icon: string; iconColor: string; feeds: string[] }[] = JSON.parse($('news-outlets').textContent ?? '[]');
+  // Outlets draw their square icon where a tech source draws its glyph (see logoEl): as a one-colour shape, or as it is.
+  for (const o of newsMeta) if (o.icon) meta.set(o.outlet, o.iconColor === 'original' ? { icon: o.icon } : { logo: o.icon, color: o.iconColor || undefined });
   // What the Worker last found when it read each news feed, by feed name; empty until the News view has loaded.
   let newsFeeds = new Map<string, { ok: number | null; error: string | null; checked_at: string | null }>();
   // The sections that have posts, so the section chips of an empty one stay hidden.
@@ -391,7 +393,14 @@ const tabBtn =
 
   // The SVG is a mask: brand-colored when a color is set, otherwise the text color (readable in both themes).
   function logoEl(source: string, size = 'h-4 w-4') {
-    const { logo: url, color } = meta.get(source) ?? {};
+    const { logo: url, icon: square, color } = meta.get(source) ?? {};
+    if (square) {
+      const img = el('img', `inline-block ${size} shrink-0 rounded-full object-contain`);
+      img.setAttribute('src', square);
+      img.setAttribute('alt', '');
+      img.setAttribute('loading', 'lazy');
+      return img;
+    }
     if (!url) {
       return el('span', `inline-flex ${size} shrink-0 items-center justify-center rounded-full bg-zinc-200 text-[10px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300`, source[0].toUpperCase());
     }

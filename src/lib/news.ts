@@ -13,6 +13,10 @@ export interface NewsSource {
   // Where the outlet is based, and its logo under /logos/news/ (a wide wordmark, shown in the Sources list).
   country?: string;
   logo?: string;
+  // A square icon (128 px) for the round chips and story cards, where a wordmark would be unreadable.
+  icon?: string;
+  // How the icon is drawn: a colour ("#rrggbb", or "" for the text colour) paints it as a one-colour shape like the blog logos; "original" shows it as it is.
+  iconColor?: string;
   // Cut the feed to this many characters before parsing, for a feed that is slow to parse; default NEWS_FEED_CHARS in the Worker.
   maxChars?: number;
   siteUrl: string;

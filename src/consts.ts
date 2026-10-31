@@ -1,3 +1,3 @@
 // Placeholder values. Replace before launch.
-export const SITE_TITLE = 'Engineering Reads';
-export const SITE_DESCRIPTION = 'Engineering posts from companies that publish their own blogs, in one place.';
+export const SITE_TITLE = 'Aster';
+export const SITE_DESCRIPTION = 'Engineering blog posts and world news from many outlets, in one place.';

@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Engineering Reads (`aster`, https://aster.chan179.com): an Astro static page plus one Cloudflare Worker that aggregates ~47 engineering and research blogs. `architecture.md` is the detailed design (read it before changing ingest, storage, AI or auth); `worker/README.md` has deploy and setup steps; `docs/ai-classification-design.md` covers the topic classifier.
+Aster (`aster`, https://aster.chan179.com): an Astro static page plus one Cloudflare Worker that aggregates ~47 engineering and research blogs. `architecture.md` is the detailed design (read it before changing ingest, storage, AI or auth); `worker/README.md` has deploy and setup steps; `docs/ai-classification-design.md` covers the topic classifier.
 
 ## Commands
 

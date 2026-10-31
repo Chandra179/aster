@@ -1,6 +1,6 @@
 # Architecture
 
-Engineering Reads (repo `aster`, served at <https://aster.chan179.com>) aggregates posts from ~47 engineering and research blogs into one fast, filterable reading list. It runs entirely on the **Cloudflare free plan**: one Worker, one KV namespace, one D1 database and the Workers AI binding. Most design decisions follow from that plan's limits (10 ms CPU per invocation, 1,000 KV writes/day, 50 subrequests, 10,000 AI neurons/day).
+Aster (repo `aster`, served at <https://aster.chan179.com>) aggregates posts from ~47 engineering and research blogs into one fast, filterable reading list. It runs entirely on the **Cloudflare free plan**: one Worker, one KV namespace, one D1 database and the Workers AI binding. Most design decisions follow from that plan's limits (10 ms CPU per invocation, 1,000 KV writes/day, 50 subrequests, 10,000 AI neurons/day).
 
 ## 1. System overview
 
