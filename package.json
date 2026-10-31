@@ -8,20 +8,18 @@
     "build": "astro check && astro build",
     "eval:rules": "node --disable-warning=ExperimentalWarning --experimental-strip-types worker/eval/score.ts",
     "preview": "astro preview",
-    "test": "node --disable-warning=ExperimentalWarning --test --experimental-strip-types src/lib/feeds.test.ts src/lib/categories.test.ts src/lib/filters.test.ts src/lib/read-state.test.ts src/lib/sync.test.ts src/lib/search.test.ts src/lib/trending.test.ts src/lib/stories.test.ts worker/src/vectors.test.ts worker/src/ingest.test.ts worker/src/reads.test.ts worker/src/ai-classify.test.ts worker/src/auth.test.ts worker/src/userfeeds.test.ts worker/src/summary.test.ts"
+    "test": "node --disable-warning=ExperimentalWarning --test --experimental-strip-types \"src/**/*.test.ts\" \"worker/src/**/*.test.ts\""
   },
   "dependencies": {
     "astro": "^6.4.8",
     "fast-xml-parser": "^5.11.2",
-    "minisearch": "7.2.0",
-    "validator": "^13.15.35"
+    "minisearch": "7.2.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@cloudflare/workers-types": "^5.20261028.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^22.20.5",
-    "@types/validator": "^13.15.10",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
     "vite": "^7.3.7",

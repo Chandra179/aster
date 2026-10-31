@@ -92,7 +92,7 @@ Sign-in is off until `DB`, `GOOGLE_CLIENT_ID` and the `GOOGLE_CLIENT_SECRET` sec
 `/api/feeds` (`userfeeds.ts`), signed-in users only, max 20 per user.
 
 - D1: `feeds` (one row per URL: fetch state, shared by all followers) and `subscriptions` (private, per user). KV: posts under `userfeed:<hash>`.
-- **SSRF defences**: only plain public `https://` URLs (no IPs, ports, credentials, internal names – `normalizeFeedUrl` / `checkFeedUrl`, validated with `validator`), every redirect re-checked, ≤3 redirects, 1 MB and 8 s limits.
+- **SSRF defences**: only plain public `https://` URLs (no IPs, ports, credentials, internal names – `normalizeFeedUrl` / `checkFeedUrl`, a hostname pattern plus URL parsing), every redirect re-checked, ≤3 redirects, 1 MB and 8 s limits.
 - **Second cron** `2-59/5 * * * *` (`USER_FEEDS_CRON`, separate invocation = its own CPU budget) refreshes the one most-overdue followed feed: every 3 h, exponential backoff 15 min→24 h on failure. A feed nobody follows is deleted.
 - These posts are not AI-categorized.
 

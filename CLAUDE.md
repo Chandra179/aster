@@ -17,7 +17,7 @@ make deploy                   # test, build, apply D1 migrations, wrangler deplo
 npm run eval:rules            # score the word-rule topic classifier on worker/eval/labels.json
 ```
 
-There is no linter. TypeScript runs directly under Node (`--experimental-strip-types`): use `.ts` extensions in relative imports and no TS-only runtime features (enums, parameter properties). New test files must be added to the `test` script in `package.json`.
+There is no linter. TypeScript runs directly under Node (`--experimental-strip-types`): use `.ts` extensions in relative imports and no TS-only runtime features (enums, parameter properties). Tests are picked up by the glob in the `test` script (`*.test.ts` under `src/` and `worker/src/`).
 
 Scripts that use the same code as the site against real data:
 - `scripts/trending-now.ts [--file reads.json] [--json]`: word-count Trending (fetches the feeds unless `--file`).
