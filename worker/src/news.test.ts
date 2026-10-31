@@ -240,6 +240,23 @@ test('/api/news serves the last 48 hours newest first, /api/news-vectors their v
   assert.equal(((await again.json()) as { items: unknown[] }).items.length, 3);
 });
 
+test('/api/news and /api/news-vectors are kept under their path alone: a query string never reaches the database', { skip }, async () => {
+  const { env } = setup();
+  const cache = edge();
+  const c = ctx();
+  await serveNews(new Request('https://site.example/api/news'), env, c, 'posts', cache, NOW);
+  await serveNews(new Request('https://site.example/api/news-vectors'), env, c, 'vectors', cache, NOW);
+  await c.done();
+  assert.deepEqual([...cache.stored.keys()].sort(), ['https://site.example/api/news', 'https://site.example/api/news-vectors']);
+  const broken = { ...env, DB: { prepare: () => { throw new Error('database read'); } } as unknown as D1Database };
+  for (const query of ['?x=1', '?x=2&y=3']) {
+    assert.equal((await serveNews(new Request(`https://site.example/api/news${query}`), broken, c, 'posts', cache, NOW)).status, 200);
+    assert.equal((await serveNews(new Request(`https://site.example/api/news-vectors${query}`), broken, c, 'vectors', cache, NOW)).status, 200);
+  }
+  await c.done();
+  assert.equal(cache.stored.size, 2);
+});
+
 test('/api/news is a 404 where news is not set up, and an empty list is only cached for a minute', { skip }, async () => {
   const off = await serveNews(new Request('https://site.example/api/news'), setup({ AI_CLASSIFY: 'off' }).env, ctx(), 'posts', edge(), NOW);
   assert.equal(off.status, 404);

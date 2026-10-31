@@ -49,3 +49,9 @@ export function sameOrigin(request: Request): boolean {
   const origin = request.headers.get('origin');
   return !origin || origin === new URL(request.url).origin;
 }
+
+// The public read-only endpoints answer GET and HEAD. Anything else would skip the edge copy and read KV or D1 for nothing, so
+// it is turned away first. Null when the method is fine.
+export function readOnlyMethod(request: Request): Response | null {
+  return request.method === 'GET' || request.method === 'HEAD' ? null : json({ error: 'Method not allowed' }, 405, { allow: 'GET, HEAD' });
+}

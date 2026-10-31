@@ -4,7 +4,7 @@ import { NEWS_WINDOW_HOURS, encodeVector } from '../../src/lib/stories.ts';
 import { DAY } from '../../src/lib/trending.ts';
 import { AI_BATCH, aiOn, embed, modelOf, postText } from './ai-classify.ts';
 import { refreshAfterMs, type Env, type TtlBounds } from './ingest.ts';
-import type { Edge } from './reads.ts';
+import { viaEdge, type Edge } from './edge.ts';
 
 // News Trending's data: general news feeds, read by their own cron into D1, with one embedding per post. The page loads it
 // only when the News view is opened (GET /api/news, then /api/news-vectors) and groups the posts in the browser, as for
@@ -167,27 +167,23 @@ export async function serveNews(
   // a visitor who never opens News does not download any news.
   if (kind === 'status') return new Response(JSON.stringify({ on: newsOn(env) }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
   if (!newsOn(env)) return new Response('{"items":[]}', { status: 404, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
-  const edge = cache ?? (typeof caches === 'undefined' ? undefined : (caches as unknown as { default: Edge }).default);
-  const hit = request.method === 'GET' ? await edge?.match(request) : undefined;
-  if (hit) return hit;
-
-  const db = env.DB!;
-  const since = iso(now.getTime() - NEWS_WINDOW_HOURS * HOUR);
-  let body: string;
-  let any: boolean;
-  if (kind === 'posts') {
-    const rows = (await db.prepare('SELECT link, outlet AS source, section, title, summary, date FROM news_posts WHERE date >= ?1 ORDER BY date DESC').bind(since).all()).results;
-    any = rows.length > 0;
-    // Each feed's last read, so the page can tell a feed that failed from one that is quiet (24 small rows).
-    const feeds = (await db.prepare('SELECT name, ok, error, checked_at FROM news_feeds').all()).results;
-    body = JSON.stringify({ items: rows, feeds });
-  } else {
-    const model = modelOf(env);
-    const rows = (await db.prepare('SELECT link, vector FROM news_posts WHERE date >= ?1 AND model IS ?2 AND vector IS NOT NULL').bind(since, model).all<{ link: string; vector: string }>()).results;
-    any = rows.length > 0;
-    body = `{"model":${JSON.stringify(any ? model : null)},"vectors":{${rows.map((r) => `${JSON.stringify(r.link)}:"${r.vector}"`).join(',')}}}`;
-  }
-  const response = new Response(body, { headers: headers(any) });
-  if (edge && request.method === 'GET') ctx.waitUntil(edge.put(request, response.clone()));
-  return response;
+  return (await viaEdge(request, ctx, cache, async () => {
+    const db = env.DB!;
+    const since = iso(now.getTime() - NEWS_WINDOW_HOURS * HOUR);
+    let body: string;
+    let any: boolean;
+    if (kind === 'posts') {
+      const rows = (await db.prepare('SELECT link, outlet AS source, section, title, summary, date FROM news_posts WHERE date >= ?1 ORDER BY date DESC').bind(since).all()).results;
+      any = rows.length > 0;
+      // Each feed's last read, so the page can tell a feed that failed from one that is quiet (24 small rows).
+      const feeds = (await db.prepare('SELECT name, ok, error, checked_at FROM news_feeds').all()).results;
+      body = JSON.stringify({ items: rows, feeds });
+    } else {
+      const model = modelOf(env);
+      const rows = (await db.prepare('SELECT link, vector FROM news_posts WHERE date >= ?1 AND model IS ?2 AND vector IS NOT NULL').bind(since, model).all<{ link: string; vector: string }>()).results;
+      any = rows.length > 0;
+      body = `{"model":${JSON.stringify(any ? model : null)},"vectors":{${rows.map((r) => `${JSON.stringify(r.link)}:"${r.vector}"`).join(',')}}}`;
+    }
+    return new Response(body, { headers: headers(any) });
+  }))!;
 }

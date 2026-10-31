@@ -1,4 +1,5 @@
 import type { Source } from '../../src/lib/feeds.ts';
+import { viaEdge, type Edge } from './edge.ts';
 import { HEAD_KEY, KEY, READS_KEY } from './ingest.ts';
 import { parseAggregate, publishedTexts } from './store.ts';
 
@@ -10,11 +11,6 @@ const headers = {
   'content-type': 'application/json; charset=utf-8',
   'cache-control': `public, max-age=${READS_MAX_AGE}, stale-while-revalidate=${READS_STALE}`,
 };
-
-export interface Edge {
-  match(request: Request): Promise<Response | undefined>;
-  put(request: Request, response: Response): Promise<void>;
-}
 
 // The list joined from the stored per-source text, for when the ready-made copy has not been written yet. Returns
 // null when nothing is stored in the current format.
@@ -36,19 +32,15 @@ export async function serveReadsJson(
   kind: 'full' | 'head' = 'full',
   list: Source[] = [],
 ): Promise<Response | null> {
-  const edge = cache ?? (typeof caches === 'undefined' ? undefined : (caches as unknown as { default: Edge }).default);
-  const hit = request.method === 'GET' ? await edge?.match(request) : undefined;
-  if (hit) return hit;
-
-  const key = kind === 'head' ? HEAD_KEY : READS_KEY;
-  let body: BodyInit | null = await env.FEEDS.get(key, 'stream');
-  if (!body) {
-    const text = await readsFromAggregate(env, list, kind);
-    if (text === null) return null;
-    ctx.waitUntil(env.FEEDS.put(key, text));
-    body = text;
-  }
-  const response = new Response(body, { headers });
-  if (edge && request.method === 'GET') ctx.waitUntil(edge.put(request, response.clone()));
-  return response;
+  return viaEdge(request, ctx, cache, async () => {
+    const key = kind === 'head' ? HEAD_KEY : READS_KEY;
+    let body: BodyInit | null = await env.FEEDS.get(key, 'stream');
+    if (!body) {
+      const text = await readsFromAggregate(env, list, kind);
+      if (text === null) return null;
+      ctx.waitUntil(env.FEEDS.put(key, text));
+      body = text;
+    }
+    return new Response(body, { headers });
+  });
 }

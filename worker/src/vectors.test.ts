@@ -101,12 +101,32 @@ test('it does nothing when the AI stage is off, and does not throw when the AI b
   assert.equal(store.size, 0);
 });
 
+const vectorsReq = (query = '') => new Request(`https://site.example/api/vectors${query}`);
+const noCtx = { waitUntil: () => undefined };
+
 test('/api/vectors serves the stored vectors, and an empty answer before there are any', async () => {
   const { kv } = fakeKv();
-  const empty = await (await serveVectors({ FEEDS: kv })).json();
+  const empty = await (await serveVectors(vectorsReq(), { FEEDS: kv }, noCtx, undefined)).json();
   assert.deepEqual(empty, { model: null, vectors: {} });
   await ensureVectors({ FEEDS: kv, AI: aiOf([]), AI_CLASSIFY: 'on' }, [post(1, 1)], NOW);
-  const full = (await (await serveVectors({ FEEDS: kv })).json()) as { model: string; vectors: Record<string, string> };
+  const full = (await (await serveVectors(vectorsReq(), { FEEDS: kv }, noCtx, undefined)).json()) as { model: string; vectors: Record<string, string> };
   assert.equal(full.model, '@cf/baai/bge-small-en-v1.5');
   assert.deepEqual(Object.keys(full.vectors), ['https://s.example/1']);
+});
+
+test('/api/vectors is kept at the edge under its path alone, so a query string does not reach KV again', async () => {
+  const { kv } = fakeKv();
+  await ensureVectors({ FEEDS: kv, AI: aiOf([]), AI_CLASSIFY: 'on' }, [post(1, 1)], NOW);
+  const stored = new Map<string, Response>();
+  const edge = { match: async (r: Request) => stored.get(r.url)?.clone(), put: async (r: Request, res: Response) => void stored.set(r.url, res) };
+  const pending: Promise<unknown>[] = [];
+  const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p) };
+  const first = await serveVectors(vectorsReq(), { FEEDS: kv }, ctx, edge);
+  await Promise.all(pending);
+  assert.deepEqual([...stored.keys()], ['https://site.example/api/vectors']);
+  const unreachable = { get: async () => { throw new Error('KV read'); } } as unknown as KVNamespace;
+  for (const query of ['?x=1', '?x=2', '?x=1&y=2']) {
+    const again = await serveVectors(vectorsReq(query), { FEEDS: unreachable }, ctx, edge);
+    assert.equal(await again.text(), await first.clone().text());
+  }
 });

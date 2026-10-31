@@ -97,10 +97,38 @@ test('with no state at all, or state in the old format, it returns null so the c
   assert.equal(await readsFromAggregate({ FEEDS: old.kv }, list), null);
 });
 
-test('only GET is cached at the edge', async () => {
-  const { kv } = fakeKv({ [READS_KEY]: JSON.stringify(reads) });
+test('HEAD is answered from the edge copy but never stores one, and other methods skip the edge', async () => {
+  const { kv, calls } = fakeKv({ [READS_KEY]: JSON.stringify(reads) });
   const edge = fakeEdge();
   await serveReadsJson(req('HEAD'), { FEEDS: kv }, ctx, edge);
+  await serveReadsJson(req('POST'), { FEEDS: kv }, ctx, edge);
   await Promise.all(waits);
   assert.equal(edge.map.size, 0);
+  await serveReadsJson(req(), { FEEDS: kv }, ctx, edge);
+  await Promise.all(waits);
+  assert.equal(edge.map.size, 1);
+  const before = calls.get;
+  assert.ok(await serveReadsJson(req('HEAD'), { FEEDS: kv }, ctx, edge));
+  assert.equal(calls.get, before, 'a HEAD found the copy a GET made');
+  await serveReadsJson(req('POST'), { FEEDS: kv }, ctx, edge);
+  assert.equal(calls.get, before + 1, 'a POST is not answered from it');
+});
+
+test('the edge copy is kept under the path alone: a query string neither misses it nor makes another one', async () => {
+  const { kv, calls } = fakeKv({ [READS_KEY]: JSON.stringify(reads), [HEAD_KEY]: JSON.stringify(reads) });
+  const edge = fakeEdge();
+  await serveReadsJson(req(), { FEEDS: kv }, ctx, edge);
+  await Promise.all(waits);
+  const before = calls.get;
+  for (const query of ['?x=1', '?x=2', '?cache=bust&y=3', '?']) {
+    const res = await serveReadsJson(new Request(`https://site.example/reads.json${query}`), { FEEDS: kv }, ctx, edge);
+    assert.deepEqual(await res!.json(), reads);
+  }
+  await Promise.all(waits);
+  assert.equal(calls.get, before, 'none of them read KV');
+  assert.deepEqual([...edge.map.keys()], ['https://site.example/reads.json']);
+  // The head copy is a different path, so it is not served the full list.
+  await serveReadsJson(new Request('https://site.example/reads-head.json?x=1'), { FEEDS: kv }, ctx, edge, 'head');
+  await Promise.all(waits);
+  assert.deepEqual([...edge.map.keys()].sort(), ['https://site.example/reads-head.json', 'https://site.example/reads.json']);
 });

@@ -1,6 +1,7 @@
 import { encodeVector } from '../../src/lib/stories.ts';
 import { DAY } from '../../src/lib/trending.ts';
 import { AI_BATCH, aiOn, embed, modelOf, postText, type AiEnv } from './ai-classify.ts';
+import { viaEdge, type Edge } from './edge.ts';
 import { KEY } from './ingest.ts';
 import { newestFirst, parseAggregate, readPosts, type StoredItem } from './store.ts';
 
@@ -77,16 +78,24 @@ export async function ensureVectors(env: AiEnv, posts: StoredItem[], now = new D
   }
 }
 
-// GET /api/vectors: { model, vectors: { link: base64 } }. Empty until the first run has embedded something.
-export async function serveVectors(env: { FEEDS: KVNamespace }): Promise<Response> {
-  const stored = parseVectors(await env.FEEDS.get(VECTORS_KEY, 'text'));
-  const body = `{"model":${JSON.stringify(stored?.model ?? null)},"vectors":{${[...(stored?.vectors ?? [])].map(([l, v]) => `${JSON.stringify(l)}:"${v.vector}"`).join(',')}}}`;
-  return new Response(body, {
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': stored ? 'public, max-age=300, stale-while-revalidate=3600' : 'public, max-age=60',
-    },
-  });
+// GET /api/vectors: { model, vectors: { link: base64 } }. Empty until the first run has embedded something. Kept at the edge
+// like /reads.json, so a crowd of readers costs one read of the stored vectors.
+export async function serveVectors(
+  request: Request,
+  env: { FEEDS: KVNamespace },
+  ctx: { waitUntil(promise: Promise<unknown>): void },
+  cache?: Edge,
+): Promise<Response> {
+  return (await viaEdge(request, ctx, cache, async () => {
+    const stored = parseVectors(await env.FEEDS.get(VECTORS_KEY, 'text'));
+    const body = `{"model":${JSON.stringify(stored?.model ?? null)},"vectors":{${[...(stored?.vectors ?? [])].map(([l, v]) => `${JSON.stringify(l)}:"${v.vector}"`).join(',')}}}`;
+    return new Response(body, {
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': stored ? 'public, max-age=300, stale-while-revalidate=3600' : 'public, max-age=60',
+      },
+    });
+  }))!;
 }
 
 // The posts of the sources this run is responsible for, from the stored state. Which sources those are depends only on the

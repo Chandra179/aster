@@ -46,6 +46,7 @@ worker/
   src/index.ts           router + scheduled() entry
   src/ingest.ts, store.ts, reads.ts          curated-feed pipeline and its read path
   src/auth.ts, state.ts, http.ts             Google sign-in, sessions, read/saved sync, HTTP helpers
+  src/edge.ts, usage.ts                      the edge copy of public JSON (keyed by path, GET/HEAD only); atomic daily allowances in D1
   src/userfeeds.ts                           feeds that signed-in users add themselves
   src/ai-classify.ts, ai-topics.ts, ai-eval.ts   AI topic fallback (+ evaluation endpoint)
   src/summary.ts                             on-demand AI summaries
@@ -105,7 +106,7 @@ Sign-in is off until `DB`, `GOOGLE_CLIENT_ID` and the `GOOGLE_CLIENT_SECRET` sec
 
 ### 3.6 General news (News view)
 
-Full design and the reasons for each number: [`docs/news-trending-design.md`](docs/news-trending-design.md). In short: ~24 general news feeds (`src/data/news-sources.json`, with an `Asia` section; Xinhua's feed is stale and shows no posts, and Viet Nam News is UTF-16, decoded by `decodeFeed`) are read by a fourth cron (`*/2 * * * *`, `NEWS_CRON`) into **D1** (`news_posts`, `news_feeds`, migration 0005), because KV's 1,000 writes a day are already largely spent by the blog ingest. Each run reads the one feed that has waited longest, parses only the first 40 KB of it, keeps posts of the last 48 hours, embeds up to 20 new ones and deletes rows older than 4 days. `GET /api/news`, `/api/news-vectors` (edge-cached 5 minutes) and `/api/news-status` serve it; the page fetches the first two only when the News chip is opened. Needs `DB` and `AI_CLASSIFY` `on`. News posts never enter "All".
+Full design and the reasons for each number: [`docs/news-trending-design.md`](docs/news-trending-design.md). In short: ~24 general news feeds (`src/data/news-sources.json`, with an `Asia` section; Xinhua's feed is stale and shows no posts, and Viet Nam News is UTF-16, decoded by `decodeFeed`) are read by a fourth cron (`*/2 * * * *`, `NEWS_CRON`) into **D1** (`news_posts`, `news_feeds`, migration 0005), because KV's 1,000 writes a day are already largely spent by the blog ingest. Each run reads the one feed that has waited longest, parses only the first 40 KB of it, keeps posts of the last 48 hours, embeds up to 20 new ones and deletes rows older than 4 days. `GET /api/news`, `/api/news-vectors` (edge-cached 5 minutes, under the path alone so a `?x=1` cannot force a fresh D1 read; any method but GET/HEAD gets 405) and `/api/news-status` serve it; the page fetches the first two only when the News chip is opened. Needs `DB` and `AI_CLASSIFY` `on`. News posts never enter "All".
 
 ## 4. Front end
 

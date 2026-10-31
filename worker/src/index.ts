@@ -5,7 +5,7 @@ import { handleCallback, handleLogin, handleLogout } from './auth.ts';
 import { handleGetState, handleMeWithState, handlePostState } from './state.ts';
 import { readsFromAggregate, serveReadsJson } from './reads.ts';
 import { handleFeeds, refreshUserFeed, USER_FEEDS_CRON } from './userfeeds.ts';
-import { json } from './http.ts';
+import { json, readOnlyMethod } from './http.ts';
 import { aiOn, aiStatus, ensureTopics, makeClassifier } from './ai-classify.ts';
 import { HEAD_KEY, RSS_ITEMS, renderRss, runIngest, type Env, type Reads } from './ingest.ts';
 import { newestFirst } from './store.ts';
@@ -17,10 +17,17 @@ import labels from '../eval/labels.json';
 
 const CACHE = 'public, max-age=300';
 const summaryHosts = allowedHosts(sources);
+// Public endpoints that only read. They are served from the edge copy when there is one, so other methods are refused up front.
+const READ_ONLY = new Set(['/reads.json', '/reads-head.json', '/reads.xml', '/api/ai-status', '/api/ai-eval', '/api/vectors', '/api/news', '/api/news-vectors', '/api/news-status']);
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
+
+    if (READ_ONLY.has(pathname)) {
+      const refused = readOnlyMethod(request);
+      if (refused) return refused;
+    }
 
     if (pathname === '/reads.json' || pathname === '/reads-head.json') {
       const kind = pathname === '/reads.json' ? 'full' : 'head';
@@ -78,7 +85,7 @@ export default {
     }
 
     // The embeddings the page groups posts by (src/lib/stories.ts).
-    if (pathname === '/api/vectors') return serveVectors(env);
+    if (pathname === '/api/vectors') return serveVectors(request, env, ctx);
 
     // General news for the News view: the last 48 hours of posts, and their embeddings (worker/src/news.ts).
     if (pathname === '/api/news') return serveNews(request, env, ctx, 'posts');
