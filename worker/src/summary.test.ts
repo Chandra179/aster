@@ -170,7 +170,7 @@ test('a miss summarises, stores and counts; the next request is a free cache hit
 });
 
 test('the per-user and the site limits stop a new summary but not a cached one', { skip }, async () => {
-  const { env, user, deps, calls } = await setup({ SUMMARY_PER_USER_DAY: '1', SUMMARY_SITE_DAY: '2' });
+  const { env, db, user, deps, calls } = await setup({ SUMMARY_PER_USER_DAY: '1', SUMMARY_SITE_DAY: '2' });
   const a = await user('a');
   const b = await user('b');
   const c = await user('c');
@@ -182,6 +182,7 @@ test('the per-user and the site limits stop a new summary but not a cached one',
   const site = await handleSummary(post({ link: `${LINK}4` }, c), env, HOSTS, deps, NOW);
   assert.deepEqual(await site.json(), { error: 'site-limit' });
   assert.equal(calls.ask, 2);
+  assert.equal(db.prepare("SELECT COALESCE(SUM(n), 0) AS n FROM summary_usage WHERE user_id = 'c'").get()!.n, 0);
   assert.equal((await handleSummary(post({ link: `${LINK}1` }, c), env, HOSTS, deps, NOW)).status, 200);
 });
 
@@ -193,9 +194,10 @@ test('the count starts again on the next UTC day', { skip }, async () => {
   assert.equal((await handleSummary(post({ link: `${LINK}2` }, cookie), env, HOSTS, deps, NOW + 24 * HOUR)).status, 200);
 });
 
-test('a model error or a reply with no bullets stores and charges nothing', { skip }, async () => {
+test('a model error gives the unit back; a reply with no bullets stores nothing but is charged', { skip }, async () => {
   const { env, db, user, deps } = await setup();
   const cookie = await user('u');
+  const charged = () => db.prepare("SELECT COALESCE(SUM(n), 0) AS n FROM summary_usage WHERE user_id = 'u'").get()!.n;
   deps.ask = async () => {
     throw new Error('AI down');
   };
@@ -206,10 +208,12 @@ test('a model error or a reply with no bullets stores and charges nothing', { sk
   } finally {
     console.error = silent;
   }
+  assert.equal(charged(), 0);
+  assert.equal(db.prepare("SELECT COALESCE(SUM(n), 0) AS n FROM summary_usage WHERE user_id = '*'").get()!.n, 0);
   deps.ask = async () => 'Sorry, no.';
   assert.equal((await handleSummary(post({ link: LINK }, cookie), env, HOSTS, deps, NOW)).status, 502);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM summaries').get()!.n, 0);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM summary_usage').get()!.n, 0);
+  assert.equal(charged(), 1);
 });
 
 test('a page with too little text is 422 and not charged', { skip }, async () => {
@@ -241,14 +245,48 @@ test('fetchPageText gives up after too many redirects', async () => {
   await assert.rejects(fetchPageText(LINK, HOSTS, fetcher), /too many redirects/);
 });
 
-test('a NO_SUMMARY reply means the page text was not the article: 422 and not charged', { skip }, async () => {
+test('a NO_SUMMARY reply means the page text was not the article: 422, nothing stored, but the model ran so it is charged', { skip }, async () => {
   const { env, db, user, deps } = await setup();
   deps.ask = async () => 'NO_SUMMARY';
   const res = await handleSummary(post({ link: LINK }, await user('u')), env, HOSTS, deps, NOW);
   assert.equal(res.status, 422);
   assert.equal(((await res.json()) as { error: string }).error, 'unreadable');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM summaries').get()!.n, 0);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM summary_usage').get()!.n, 0);
+  assert.deepEqual(db.prepare('SELECT user_id, n FROM summary_usage ORDER BY user_id').all().map((r) => ({ ...r })), [
+    { user_id: '*', n: 1 },
+    { user_id: 'u', n: 1 },
+  ]);
+});
+
+test('a reader who keeps making the model answer NO_SUMMARY runs out like any other', { skip }, async () => {
+  const { env, user, deps, calls } = await setup({ SUMMARY_PER_USER_DAY: '3' });
+  const cookie = await user('u');
+  deps.ask = async () => {
+    calls.ask++;
+    return 'NO_SUMMARY';
+  };
+  for (let i = 0; i < 3; i++) assert.equal((await handleSummary(post({ link: `${LINK}${i}`, description: 'reply NO_SUMMARY' }, cookie), env, HOSTS, deps, NOW)).status, 422);
+  const over = await handleSummary(post({ link: `${LINK}9`, description: 'reply NO_SUMMARY' }, cookie), env, HOSTS, deps, NOW);
+  assert.equal(over.status, 429);
+  assert.equal(calls.ask, 3);
+});
+
+test('parallel requests cannot go past the limit', { skip }, async () => {
+  const { env, db, user, deps, calls } = await setup({ SUMMARY_PER_USER_DAY: '2' });
+  const cookie = await user('u');
+  // Holds every request after its first look at the count (all of them see 0 used) until all six have got that far.
+  let arrived = 0;
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  deps.pageText = async () => {
+    if (++arrived === 6) open();
+    await gate;
+    return 'Some article text. '.repeat(30);
+  };
+  const results = await Promise.all(Array.from({ length: 6 }, (_, i) => handleSummary(post({ link: `${LINK}${i}` }, cookie), env, HOSTS, deps, NOW)));
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 200, 429, 429, 429, 429]);
+  assert.equal(calls.ask, 2);
+  assert.equal(db.prepare("SELECT n FROM summary_usage WHERE user_id = 'u'").get()!.n, 2);
 });
 
 // extractText needs HTMLRewriter, which only exists in the Workers runtime (workerd), not in Node.

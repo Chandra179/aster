@@ -117,3 +117,5 @@ database (migration `0004_summaries.sql`) and the Workers AI binding, and is on 
 sends up to 12,000 characters (the start and end of a longer article) to `SUMMARY_MODEL`, and keeps the 3 bullets in D1, so a post is summarised once. Each UTC
 day it makes at most `SUMMARY_PER_USER_DAY` (20 in wrangler.jsonc, 10 if unset) summaries per reader and `SUMMARY_SITE_DAY` (300) in total, so the free
 10,000-neuron allowance is shared safely with the topic stage. Cached summaries are always free to read.
+A unit of the allowance is taken just before the model runs and given back only if the model errors, so a request that ends
+with no summary (the page text is not the article, or the reply is not bullets) still counts; an unreadable page does not.

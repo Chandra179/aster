@@ -1,6 +1,7 @@
 import { getSessionUser, type AuthEnv } from './auth.ts';
 import { json, sameOrigin } from './http.ts';
 import { isHttpUrl } from '../../src/lib/url.ts';
+import { giveBackBoth, limitOf, takeBoth, utcDay } from './usage.ts';
 
 const MAX_LINK_LENGTH = 2048;
 const MAX_BODY_BYTES = 8 * 1024;
@@ -43,11 +44,6 @@ export interface SummaryDeps {
 }
 
 export class Unreadable extends Error {}
-
-const limitOf = (value: string | undefined, fallback: number) => {
-  const n = Number(value);
-  return Number.isInteger(n) && n > 0 ? n : fallback;
-};
 
 // Only the sites this aggregator reads (and their subdomains) may be fetched, so the endpoint cannot be used to
 // load an arbitrary address.
@@ -326,20 +322,34 @@ export async function handleSummary(
   // A summary made under an older prompt is made again, but only while the limits allow; otherwise the old one is served.
   if (old && hit!.model.endsWith(`|p${PROMPT_VERSION}`)) return json(old);
 
-  const day = new Date(now).toISOString().slice(0, 10);
+  const day = utcDay(now);
+  const limits = { user: limitOf(env.SUMMARY_PER_USER_DAY, PER_USER_DAY), site: limitOf(env.SUMMARY_SITE_DAY, SITE_DAY) };
+  // A cheap look first, so a reader who is over a limit does not cost a page fetch. The charge below is what enforces it.
   const used = await db
     .prepare("SELECT user_id, n FROM summary_usage WHERE day = ? AND user_id IN (?, '*')")
     .bind(day, user.id)
     .all<{ user_id: string; n: number }>();
   const count = (id: string) => used.results.find((r) => r.user_id === id)?.n ?? 0;
-  if (count('*') >= limitOf(env.SUMMARY_SITE_DAY, SITE_DAY)) return old ? json(old) : failure('site-limit', 429);
-  if (count(user.id) >= limitOf(env.SUMMARY_PER_USER_DAY, PER_USER_DAY)) return old ? json(old) : failure('limit', 429);
+  if (count('*') >= limits.site) return old ? json(old) : failure('site-limit', 429);
+  if (count(user.id) >= limits.user) return old ? json(old) : failure('limit', 429);
 
   const model = env.SUMMARY_MODEL || DEFAULT_MODEL;
   let bullets: string[];
   try {
     const text = await deps.pageText(link, hosts);
-    const reply = await deps.ask(env, model, buildMessages(typeof title === 'string' ? title : '', text, typeof description === 'string' ? description : ''));
+    // Charged before the model runs, not after a good summary: a request that makes the model spend neurons but ends with no
+    // summary (the reply is NO_SUMMARY or not bullets, which a caller can ask for through the title and description) must
+    // not be free, or one reader could use up the site's AI allowance. An unreadable page above costs the model nothing.
+    const refused = await takeBoth(db, 'summary_usage', day, user.id, limits);
+    if (refused) return old ? json(old) : failure(refused, 429);
+    let reply: string;
+    try {
+      reply = await deps.ask(env, model, buildMessages(typeof title === 'string' ? title : '', text, typeof description === 'string' ? description : ''));
+    } catch (err) {
+      // The model did not answer, so nothing was spent: the reader keeps the unit.
+      await giveBackBoth(db, 'summary_usage', day, user.id).catch(() => undefined);
+      throw err;
+    }
     if (reply.includes('NO_SUMMARY')) throw new Unreadable('the page text is not about the article');
     bullets = parseBullets(reply);
   } catch (err) {
@@ -350,15 +360,9 @@ export async function handleSummary(
   }
   if (!bullets.length) return old ? json(old) : failure('failed', 502);
 
-  const bump = (id: string) =>
-    db
-      .prepare('INSERT INTO summary_usage (day, user_id, n) VALUES (?, ?, 1) ON CONFLICT (day, user_id) DO UPDATE SET n = n + 1')
-      .bind(day, id);
   await db.batch([
     db.prepare('INSERT OR REPLACE INTO summaries (link, bullets, model, created_at) VALUES (?, ?, ?, ?)').bind(link, JSON.stringify(bullets), `${model}|p${PROMPT_VERSION}`, now),
-    bump(user.id),
-    bump('*'),
-    db.prepare('DELETE FROM summary_usage WHERE day < ?').bind(new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)),
+    db.prepare('DELETE FROM summary_usage WHERE day < ?').bind(utcDay(now - 3 * 24 * 60 * 60 * 1000)),
   ]);
   return json({ bullets, cached: false });
 }

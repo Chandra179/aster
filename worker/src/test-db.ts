@@ -17,13 +17,15 @@ export function fakeD1() {
       db.prepare(sql).run(...(params as never[]));
       return { success: true };
     },
+    // For batch: no await between statements, so two batches in flight never interleave (a real D1 batch is atomic).
+    runNow: () => void db.prepare(sql).run(...(params as never[])),
   });
   const d1 = {
     prepare: (sql: string) => stmt(sql),
     batch: async (list: ReturnType<typeof stmt>[]) => {
       db.exec('BEGIN');
       try {
-        for (const s of list) await s.run();
+        for (const s of list) s.runNow();
         db.exec('COMMIT');
       } catch (e) {
         db.exec('ROLLBACK');
