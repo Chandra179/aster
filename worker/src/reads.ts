@@ -11,7 +11,7 @@ const headers = {
   'cache-control': `public, max-age=${READS_MAX_AGE}, stale-while-revalidate=${READS_STALE}`,
 };
 
-interface Edge {
+export interface Edge {
   match(request: Request): Promise<Response | undefined>;
   put(request: Request, response: Response): Promise<void>;
 }

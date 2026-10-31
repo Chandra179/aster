@@ -1,0 +1,70 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ago, inSection, newsTrends, storyCards, type NewsItem } from './news.ts';
+import { decodeVector, encodeVector } from './stories.ts';
+
+const NOW = Date.UTC(2026, 9, 31, 12);
+const HOUR = 60 * 60 * 1000;
+const post = (source: string, title: string, hoursAgo: number, section = 'World'): NewsItem => ({
+  source,
+  title,
+  link: `https://${source.replaceAll(' ', '').toLowerCase()}.example/${encodeURIComponent(title)}`,
+  date: new Date(NOW - hoursAgo * HOUR).toISOString(),
+  summary: '',
+  section,
+});
+
+test('a story card names its outlets, newest post first, and says when it started and last moved', () => {
+  const a = post('BBC News', 'Binance hacked', 6);
+  const b = post('CNBC', 'Binance loses $6.3bn', 2, 'Business');
+  const c = post('BBC News', 'What we know about the Binance hack', 1);
+  const byLink = new Map([a, b, c].map((p) => [p.link, p]));
+  const [card] = storyCards([{ phrase: 'Binance hacked', sources: 2, links: [c.link, b.link, a.link] }], byLink);
+  assert.deepEqual(card!.outlets, ['BBC News', 'CNBC']);
+  assert.equal(card!.firstAt, NOW - 6 * HOUR);
+  assert.equal(card!.latestAt, NOW - 1 * HOUR);
+  assert.equal(card!.section, 'World');
+  assert.equal(card!.headline, 'Binance hacked');
+});
+
+test('a story whose posts are no longer on the page has no card', () => {
+  assert.deepEqual(storyCards([{ phrase: 'Gone', sources: 2, links: ['https://x.example/1'] }], new Map()), []);
+});
+
+test('time since a post reads in minutes, hours and days', () => {
+  assert.equal(ago(NOW, NOW - 20 * 1000), '1m ago');
+  assert.equal(ago(NOW, NOW - 40 * 60 * 1000), '40m ago');
+  assert.equal(ago(NOW, NOW - 3 * HOUR), '3h ago');
+  assert.equal(ago(NOW, NOW - 47 * HOUR), '47h ago');
+  assert.equal(ago(NOW, NOW - 72 * HOUR), '3d ago');
+  assert.equal(ago(NOW, NOW + HOUR), '1m ago');
+});
+
+test('a section chip keeps its posts, and no chip keeps all', () => {
+  assert.equal(inSection({ section: 'World' }, 'World'), true);
+  assert.equal(inSection({ section: 'World' }, 'Business'), false);
+  assert.equal(inSection({ section: 'World' }, ''), true);
+});
+
+test('news trends use the news settings: outlets, two days, a headline', () => {
+  const vectors = new Map<string, Int8Array>();
+  const direction = (seed: number) => {
+    let s = seed >>> 0;
+    return Array.from({ length: 48 }, () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32 - 0.5));
+  };
+  const common = direction(1);
+  const add = (p: NewsItem, about: number | null, k: number) => {
+    const t = direction(about ?? 1000 + k);
+    const own = direction(5000 + k);
+    vectors.set(p.link, decodeVector(encodeVector(common.map((c, i) => 6 * c + 1.6 * t[i]! + 0.6 * own[i]!))));
+    return p;
+  };
+  const items = [
+    add(post('BBC News', 'Poland court stand-off', 3), 7, 0),
+    add(post('The Guardian', 'Riot police sent to Poland court', 5), 7, 1),
+    ...Array.from({ length: 50 }, (_, i) => add(post(`Outlet ${i % 9}`, `Unrelated ${i}`, 1 + (i % 40)), null, 10 + i)),
+  ];
+  const [story] = newsTrends(items, vectors, NOW);
+  assert.equal(story!.sources, 2);
+  assert.ok(['Poland court stand-off', 'Riot police sent to Poland court'].includes(story!.phrase));
+});

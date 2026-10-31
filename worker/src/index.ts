@@ -1,4 +1,5 @@
 import sources from '../../src/data/sources.json';
+import newsSources from '../../src/data/news-sources.json';
 import { fetchFeedConditional, fetchWithRetry } from '../../src/lib/feeds.ts';
 import { handleCallback, handleLogin, handleLogout } from './auth.ts';
 import { handleGetState, handleMeWithState, handlePostState } from './state.ts';
@@ -10,6 +11,7 @@ import { HEAD_KEY, RSS_ITEMS, renderRss, runIngest, type Env, type Reads } from 
 import { newestFirst } from './store.ts';
 import { allowedHosts, handleSummary } from './summary.ts';
 import { evaluate, type Label } from './ai-eval.ts';
+import { NEWS_CRON, runNews, serveNews } from './news.ts';
 import { runVectors, serveVectors, VECTORS_CRON } from './vectors.ts';
 import labels from '../eval/labels.json';
 
@@ -78,6 +80,11 @@ export default {
     // The embeddings the page groups posts by (src/lib/stories.ts).
     if (pathname === '/api/vectors') return serveVectors(env);
 
+    // General news for the News view: the last 48 hours of posts, and their embeddings (worker/src/news.ts).
+    if (pathname === '/api/news') return serveNews(request, env, ctx, 'posts');
+    if (pathname === '/api/news-vectors') return serveNews(request, env, ctx, 'vectors');
+    if (pathname === '/api/news-status') return serveNews(request, env, ctx, 'status');
+
     if (pathname === '/api/feeds') return handleFeeds(request, env);
 
     // Everything else is the static Astro site.
@@ -85,7 +92,11 @@ export default {
   },
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    // The three crons are separate invocations so each gets its own CPU budget.
+    // The four crons are separate invocations so each gets its own CPU budget.
+    if (controller.cron === NEWS_CRON) {
+      ctx.waitUntil(runNews(env, newsSources));
+      return;
+    }
     if (controller.cron === USER_FEEDS_CRON) {
       ctx.waitUntil(refreshUserFeed(env));
       return;

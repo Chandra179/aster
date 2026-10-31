@@ -47,11 +47,11 @@ if (fileAt > 0) {
 }
 const sourceCount = new Set(items.map((i) => i.source)).size;
 
-// Research and news sources (kind in sources.json) trend apart from engineering blogs, as on the site.
+// Research sources (kind in sources.json) trend apart from engineering blogs, as on the site.
 const research = new Set((sources as Source[]).filter((s) => isResearch(s.kind)).map((s) => s.name));
 const groups = [
   { name: 'Engineering', unit: 'blogs', trends: trendingPhrases(items.filter((i) => !research.has(i.source)), Date.now()) },
-  { name: 'Research and news', unit: 'papers', trends: trendingPhrases(items.filter((i) => research.has(i.source)), Date.now(), RESEARCH_TRENDING) },
+  { name: 'Research', unit: 'papers', trends: trendingPhrases(items.filter((i) => research.has(i.source)), Date.now(), RESEARCH_TRENDING) },
 ];
 const byLink = new Map(items.map((i) => [i.link, i]));
 

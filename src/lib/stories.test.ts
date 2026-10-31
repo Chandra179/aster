@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DAY } from './trending.ts';
-import { decodeVector, encodeVector, RESEARCH_STORIES, storyTrends, type StoryOptions } from './stories.ts';
+import { decodeVector, encodeVector, findStories, NEWS_STORIES, RESEARCH_STORIES, storyTrends, type StoryOptions } from './stories.ts';
 import type { TrendItem } from './trending.ts';
 
 const NOW = Date.UTC(2026, 9, 31, 12);
@@ -129,4 +129,59 @@ test('no more groups than the cap', () => {
 test('nothing to group gives nothing', () => {
   assert.deepEqual(storyTrends([], vectors, NOW), []);
   assert.deepEqual(storyTrends([post('A', 'Only one', 'x')], vectors, NOW), []);
+});
+
+// News: outlets instead of blogs, hours instead of days.
+const HOURS = 1 / 24;
+const outlets = (count: number) => Array.from({ length: count }, (_, i) => post(`Outlet ${i % 9}`, `Unrelated item ${i}`, null, (1 + (i % 40)) * HOURS));
+
+test('news: two outlets within two days are a story, named by a real headline', () => {
+  const items = [
+    post('BBC News', 'Binance hit by record $6.3bn crypto hack', 'binance', 3 * HOURS),
+    post('CNBC', '$6.3 billion Binance hack is largest crypto theft on record', 'binance', 5 * HOURS),
+    ...outlets(60),
+  ];
+  const [story] = storyTrends(items, vectors, NOW, NEWS_STORIES);
+  assert.equal(story!.sources, 2);
+  assert.equal(story!.links.length, 2);
+  // Not the shared word "Binance" (which would also name every other story about Binance).
+  assert.ok(['Binance hit by record $6.3bn crypto hack', '$6.3 billion Binance hack is largest crypto theft on record'].includes(story!.phrase));
+});
+
+test('news: a story older than the window is left out, one older than a day and a half is not trending', () => {
+  const old = [post('BBC News', 'Court ruling one', 'court', 60 * HOURS), post('CNBC', 'Court ruling two', 'court', 61 * HOURS), ...outlets(60)];
+  assert.deepEqual(storyTrends(old, vectors, NOW, NEWS_STORIES), []);
+  const stale = [post('BBC News', 'Tariff talks one', 'tariff', 40 * HOURS), post('CNBC', 'Tariff talks two', 'tariff', 41 * HOURS), ...outlets(60)];
+  assert.deepEqual(storyTrends(stale, vectors, NOW, NEWS_STORIES), []);
+  // The same posts are a story when ranked by size alone.
+  assert.equal(storyTrends(stale, vectors, NOW, { ...NEWS_STORIES, rank: 'size' }).length, 1);
+});
+
+test('news: a fresh story of two outlets ranks above an older one of three', () => {
+  const items = [
+    post('BBC News', 'Old story one', 'older', 30 * HOURS),
+    post('CNBC', 'Old story two', 'older', 31 * HOURS),
+    post('Sky News', 'Old story three', 'older', 32 * HOURS),
+    post('The Guardian', 'Fresh story one', 'fresh', 1 * HOURS),
+    post('Al Jazeera', 'Fresh story two', 'fresh', 2 * HOURS),
+    ...outlets(60),
+  ];
+  const fresh = storyTrends(items, vectors, NOW, NEWS_STORIES);
+  assert.deepEqual(fresh.map((t) => t.sources), [2, 3]);
+  const bySize = storyTrends(items, vectors, NOW, { ...NEWS_STORIES, rank: 'size' });
+  assert.deepEqual(bySize.map((t) => t.sources), [3, 2]);
+});
+
+test('news: one outlet writing many posts about an event is not a story', () => {
+  const items = [...Array.from({ length: 4 }, (_, i) => post('BBC News', `Live: election night update ${i}`, 'election', (i + 1) * HOURS)), ...outlets(60)];
+  assert.deepEqual(storyTrends(items, vectors, NOW, NEWS_STORIES), []);
+});
+
+test('the similarity of two posts is symmetric and compares a post with itself as zero', () => {
+  const items = [post('A', 'Valkey one', 'valkey'), post('B', 'Valkey two', 'valkey'), ...crowd(40)];
+  const { zOf, stories } = findStories(items, vectors, NOW);
+  assert.equal(zOf(0, 0), 0);
+  assert.equal(zOf(0, 1), zOf(1, 0));
+  assert.ok(zOf(0, 1) > zOf(0, 5));
+  assert.equal(stories.length, 1);
 });

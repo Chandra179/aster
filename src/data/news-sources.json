@@ -1,0 +1,18 @@
+[
+  { "name": "BBC News · World", "outlet": "BBC News", "section": "World", "siteUrl": "https://www.bbc.com/news/world", "feedUrl": "https://feeds.bbci.co.uk/news/world/rss.xml" },
+  { "name": "BBC News · Business", "outlet": "BBC News", "section": "Business", "siteUrl": "https://www.bbc.com/news/business", "feedUrl": "https://feeds.bbci.co.uk/news/business/rss.xml" },
+  { "name": "The Guardian · World", "outlet": "The Guardian", "section": "World", "siteUrl": "https://www.theguardian.com/world", "feedUrl": "https://www.theguardian.com/world/rss" },
+  { "name": "The Guardian · Business", "outlet": "The Guardian", "section": "Business", "siteUrl": "https://www.theguardian.com/business", "feedUrl": "https://www.theguardian.com/business/rss" },
+  { "name": "The New York Times · World", "outlet": "The New York Times", "section": "World", "siteUrl": "https://www.nytimes.com/section/world", "feedUrl": "https://rss.nytimes.com/services/xml/rss/nyt/World.xml" },
+  { "name": "The New York Times · Business", "outlet": "The New York Times", "section": "Business", "siteUrl": "https://www.nytimes.com/section/business", "feedUrl": "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml" },
+  { "name": "The New York Times · Economy", "outlet": "The New York Times", "section": "Business", "siteUrl": "https://www.nytimes.com/section/business/economy", "feedUrl": "https://rss.nytimes.com/services/xml/rss/nyt/Economy.xml" },
+  { "name": "Al Jazeera", "outlet": "Al Jazeera", "section": "World", "siteUrl": "https://www.aljazeera.com/", "feedUrl": "https://www.aljazeera.com/xml/rss/all.xml" },
+  { "name": "France 24", "outlet": "France 24", "section": "World", "siteUrl": "https://www.france24.com/en/", "feedUrl": "https://www.france24.com/en/rss" },
+  { "name": "Sky News · World", "outlet": "Sky News", "section": "World", "siteUrl": "https://news.sky.com/world", "feedUrl": "https://feeds.skynews.com/feeds/rss/world.xml" },
+  { "name": "Sky News · Business", "outlet": "Sky News", "section": "Business", "siteUrl": "https://news.sky.com/business", "feedUrl": "https://feeds.skynews.com/feeds/rss/business.xml" },
+  { "name": "CBS News · World", "outlet": "CBS News", "section": "World", "siteUrl": "https://www.cbsnews.com/world/", "feedUrl": "https://www.cbsnews.com/latest/rss/world" },
+  { "name": "CNBC", "outlet": "CNBC", "section": "Business", "siteUrl": "https://www.cnbc.com/", "feedUrl": "https://www.cnbc.com/id/100003114/device/rss/rss.html" },
+  { "name": "MarketWatch", "outlet": "MarketWatch", "section": "Business", "siteUrl": "https://www.marketwatch.com/", "feedUrl": "https://feeds.content.dowjones.io/public/rss/mw_topstories" },
+  { "name": "The Economist · Finance and economics", "outlet": "The Economist", "section": "Business", "siteUrl": "https://www.economist.com/finance-and-economics", "feedUrl": "https://www.economist.com/finance-and-economics/rss.xml" },
+  { "name": "Politico", "outlet": "Politico", "section": "Politics", "siteUrl": "https://www.politico.com/politics", "feedUrl": "https://rss.politico.com/politics-news.xml" }
+]

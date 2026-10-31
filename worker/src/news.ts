@@ -1,0 +1,191 @@
+import { fetchFeedConditional, fetchWithRetry, FeedError, type FetchResult, type Source, type Validators } from '../../src/lib/feeds.ts';
+import type { NewsSource } from '../../src/lib/news.ts';
+import { NEWS_WINDOW_HOURS, encodeVector } from '../../src/lib/stories.ts';
+import { DAY } from '../../src/lib/trending.ts';
+import { AI_BATCH, aiOn, embed, modelOf, postText } from './ai-classify.ts';
+import { refreshAfterMs, type Env, type TtlBounds } from './ingest.ts';
+import type { Edge } from './reads.ts';
+
+// News Trending's data: general news feeds, read by their own cron into D1, with one embedding per post. The page loads it
+// only when the News view is opened (GET /api/news, then /api/news-vectors) and groups the posts in the browser, as for
+// blogs (src/lib/stories.ts).
+//
+// Why not the blogs' pipeline: that one keeps everything in one KV value (1,000 writes a day for the whole site) and reads
+// one source per five minutes. News is read every few minutes, its feeds are long, and nothing in it needs to outlive four
+// days.
+
+// Every two minutes, one feed: a lap of 16 feeds is about half an hour. Its own cron, so it gets its own CPU budget.
+export const NEWS_CRON = '*/2 * * * *';
+// A news feed lists the newest posts first and is read often, so only the start of it is parsed. Guardian and New York
+// Times feeds take 8 to 10 ms to parse whole and 3 ms at this size, against the 10 ms a scheduled run may use.
+export const NEWS_FEED_CHARS = 40_000;
+// Posts older than this are deleted. The page only asks for the last NEWS_WINDOW_HOURS.
+const KEEP_MS = 4 * DAY;
+const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+// A feed is read again after a quarter of its usual gap between posts, kept between these limits.
+export const NEWS_TTL: TtlBounds = { min: 15 * MINUTE, max: 2 * HOUR, fallback: 30 * MINUTE };
+const RETRY_AFTER_MS = 30 * MINUTE;
+const MAX_RETRY_AFTER_MS = DAY;
+// A failed read is tried once more (after 5 s); the cron comes back to the feed anyway.
+const RETRIES = 1;
+const TITLE_MAX = 300;
+
+export const newsOn = (env: Env): boolean => !!env.DB && aiOn(env);
+
+interface FeedRow {
+  name: string;
+  checked_at: string | null;
+  ok: number;
+  error: string | null;
+  ttl_ms: number | null;
+  retry_at: string | null;
+  etag: string | null;
+  last_modified: string | null;
+}
+
+export type NewsFetcher = (source: Source, previous?: Validators) => Promise<FetchResult>;
+
+const readFeed: NewsFetcher = (source, previous) =>
+  fetchWithRetry(source, { retries: RETRIES }, (s) => fetchFeedConditional(s, previous, { categorize: false, maxChars: NEWS_FEED_CHARS }));
+
+const asSource = (f: NewsSource): Source => ({ name: f.name, siteUrl: f.siteUrl, feedUrl: f.feedUrl });
+
+function isDue(row: FeedRow | undefined, now: number): boolean {
+  if (!row?.checked_at) return true;
+  if (row.retry_at && now < Date.parse(row.retry_at)) return false;
+  return now - Date.parse(row.checked_at) >= (row.ok ? (row.ttl_ms ?? NEWS_TTL.fallback) : RETRY_AFTER_MS);
+}
+
+const iso = (ms: number) => new Date(ms).toISOString();
+
+export interface NewsRun {
+  // The feed this run read, if any was due.
+  feed?: string;
+  added: number;
+  embedded: number;
+}
+
+// Reads the one most overdue feed whose time is up, stores its new posts, and embeds up to AI_BATCH posts that have no
+// vector yet. Never throws: a failed read is recorded against the feed, and the cron simply runs again.
+export async function runNews(env: Env, feeds: NewsSource[], fetcher: NewsFetcher = readFeed, now = new Date()): Promise<NewsRun> {
+  const db = env.DB;
+  if (!db || !aiOn(env)) return { added: 0, embedded: 0 };
+  const run: NewsRun = { added: 0, embedded: 0 };
+  try {
+    const rows = new Map((await db.prepare('SELECT * FROM news_feeds').all<FeedRow>()).results.map((r) => [r.name, r]));
+    const at = now.getTime();
+    // The feed that has waited longest; one never read comes first.
+    const checked = (f: NewsSource) => Date.parse(rows.get(f.name)?.checked_at ?? '') || 0;
+    const pick = feeds.filter((f) => isDue(rows.get(f.name), at)).sort((a, b) => checked(a) - checked(b) || (a.name < b.name ? -1 : 1))[0];
+    if (pick) {
+      run.feed = pick.name;
+      run.added = await readOne(db, pick, rows.get(pick.name), fetcher, at);
+    }
+  } catch (err) {
+    console.log(`news failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  run.embedded = await embedPending(env, db, now.getTime());
+  return run;
+}
+
+async function readOne(db: D1Database, feed: NewsSource, row: FeedRow | undefined, fetcher: NewsFetcher, at: number): Promise<number> {
+  const checkedAt = iso(at);
+  // Written first, so a run that dies (out of CPU time) leaves the feed waiting out its time instead of being picked again.
+  await db.prepare('INSERT INTO news_feeds (name, checked_at) VALUES (?1, ?2) ON CONFLICT(name) DO UPDATE SET checked_at = ?2').bind(feed.name, checkedAt).run();
+  const previous = row?.ok && (row.etag || row.last_modified) ? { etag: row.etag ?? undefined, lastModified: row.last_modified ?? undefined } : undefined;
+  let result: FetchResult;
+  try {
+    result = await fetcher(asSource(feed), previous);
+  } catch (err) {
+    const wait = err instanceof FeedError ? err.retryAfterMs : undefined;
+    const retryAt = wait && wait > RETRY_AFTER_MS ? iso(at + Math.min(wait, MAX_RETRY_AFTER_MS)) : null;
+    await db.prepare('UPDATE news_feeds SET ok = 0, error = ?2, retry_at = ?3 WHERE name = ?1').bind(feed.name, err instanceof Error ? err.message : String(err), retryAt).run();
+    return 0;
+  }
+  if (!result.items) {
+    await db.prepare('UPDATE news_feeds SET ok = 1, error = NULL, retry_at = NULL WHERE name = ?1').bind(feed.name).run();
+    return 0;
+  }
+
+  const since = iso(at - NEWS_WINDOW_HOURS * HOUR);
+  const until = iso(at + DAY);
+  // Some feeds list posts from months ago next to today's.
+  const recent = result.items.filter((i) => iso(i.date.getTime()) >= since && iso(i.date.getTime()) < until);
+  const known = new Set((await db.prepare('SELECT link FROM news_posts WHERE outlet = ?1 AND date >= ?2').bind(feed.outlet, since).all<{ link: string }>()).results.map((r) => r.link));
+  const added = recent.filter((i) => !known.has(i.link));
+  const ttl = refreshAfterMs(result.items.map((i) => ({ date: iso(i.date.getTime()) })), added.length > 0, NEWS_TTL);
+  await db.batch([
+    ...added.map((i) =>
+      db
+        .prepare('INSERT OR IGNORE INTO news_posts (link, outlet, section, title, summary, date) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
+        .bind(i.link, feed.outlet, feed.section, i.title.slice(0, TITLE_MAX), i.summary, iso(i.date.getTime())),
+    ),
+    db
+      .prepare('UPDATE news_feeds SET ok = 1, error = NULL, retry_at = NULL, ttl_ms = ?2, etag = ?3, last_modified = ?4 WHERE name = ?1')
+      .bind(feed.name, ttl, result.etag ?? null, result.lastModified ?? null),
+    db.prepare('DELETE FROM news_posts WHERE date < ?1').bind(iso(at - KEEP_MS)),
+  ]);
+  return added.length;
+}
+
+// Embeds the newest posts that have no vector made by the current model. Never throws.
+async function embedPending(env: Env, db: D1Database, at: number): Promise<number> {
+  try {
+    const model = modelOf(env);
+    const pending = (
+      await db
+        .prepare('SELECT link, title, summary FROM news_posts WHERE date >= ?1 AND (vector IS NULL OR model IS NOT ?2) ORDER BY date DESC LIMIT ?3')
+        .bind(iso(at - NEWS_WINDOW_HOURS * HOUR), model, AI_BATCH)
+        .all<{ link: string; title: string; summary: string }>()
+    ).results;
+    if (!pending.length) return 0;
+    const made = await embed(env, pending.map(postText));
+    await db.batch(pending.map((p, i) => db.prepare('UPDATE news_posts SET vector = ?1, model = ?2 WHERE link = ?3').bind(encodeVector(made[i]!), model, p.link)));
+    return pending.length;
+  } catch (err) {
+    console.log(`news vectors failed: ${err instanceof Error ? err.message : String(err)}`);
+    return 0;
+  }
+}
+
+const CACHE_CONTROL = 'public, max-age=300, stale-while-revalidate=3600';
+const headers = (full: boolean) => ({ 'content-type': 'application/json; charset=utf-8', 'cache-control': full ? CACHE_CONTROL : 'public, max-age=60' });
+
+// GET /api/news (the last 48 hours of posts, without vectors) and GET /api/news-vectors ({ model, vectors: { link: base64 } }),
+// kept at the edge for five minutes like /reads.json so a crowd of readers costs one query. Two requests so the list can be
+// drawn before the vectors have arrived. 404 where news is not set up.
+export async function serveNews(
+  request: Request,
+  env: Env,
+  ctx: { waitUntil(promise: Promise<unknown>): void },
+  kind: 'posts' | 'vectors' | 'status',
+  cache?: Edge,
+  now = new Date(),
+): Promise<Response> {
+  // GET /api/news-status: whether news is set up, from the settings alone. The page shows the News chip only if it is, so
+  // a visitor who never opens News does not download any news.
+  if (kind === 'status') return new Response(JSON.stringify({ on: newsOn(env) }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+  if (!newsOn(env)) return new Response('{"items":[]}', { status: 404, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+  const edge = cache ?? (typeof caches === 'undefined' ? undefined : (caches as unknown as { default: Edge }).default);
+  const hit = request.method === 'GET' ? await edge?.match(request) : undefined;
+  if (hit) return hit;
+
+  const db = env.DB!;
+  const since = iso(now.getTime() - NEWS_WINDOW_HOURS * HOUR);
+  let body: string;
+  let any: boolean;
+  if (kind === 'posts') {
+    const rows = (await db.prepare('SELECT link, outlet AS source, section, title, summary, date FROM news_posts WHERE date >= ?1 ORDER BY date DESC').bind(since).all()).results;
+    any = rows.length > 0;
+    body = JSON.stringify({ items: rows });
+  } else {
+    const model = modelOf(env);
+    const rows = (await db.prepare('SELECT link, vector FROM news_posts WHERE date >= ?1 AND model IS ?2 AND vector IS NOT NULL').bind(since, model).all<{ link: string; vector: string }>()).results;
+    any = rows.length > 0;
+    body = `{"model":${JSON.stringify(any ? model : null)},"vectors":{${rows.map((r) => `${JSON.stringify(r.link)}:"${r.vector}"`).join(',')}}}`;
+  }
+  const response = new Response(body, { headers: headers(any) });
+  if (edge && request.method === 'GET') ctx.waitUntil(edge.put(request, response.clone()));
+  return response;
+}

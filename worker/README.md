@@ -1,7 +1,7 @@
 # Reads Worker
 
 Serves `/reads.xml`, `/reads.json` and `/reads-head.json`, and runs a Cron Trigger every 5 minutes that
-refreshes the one most overdue feed per run (two more crons are described further down), and keeps an archive of posts (50 per source; the page lists the newest 30 of each). A feed is cached in KV for a time based on how often it posts (a quarter of the usual gap between its posts, between 2 and 24 hours, and 6 hours after a read that found new posts); one that failed is
+refreshes the one most overdue feed per run (three more crons are described further down), and keeps an archive of posts (50 per source; the page lists the newest 30 of each). A feed is cached in KV for a time based on how often it posts (a quarter of the usual gap between its posts, between 2 and 24 hours, and 6 hours after a read that found new posts); one that failed is
 retried after an hour. A feed that supports it is asked with `If-None-Match` / `If-Modified-Since`, and an unchanged feed (304) costs no download. Transient errors (network, timeout, 408, 5xx) are retried inside the run
 5 times with exponential backoff (5, 10, 20, 40, 80 s). A 429 is not retried: the source waits the 6 hour cache time, or the site's `Retry-After` if that is longer (up to a day). Everything else is served from `dist/` as static assets.
 
@@ -95,7 +95,7 @@ curl http://127.0.0.1:8787/reads.json
 
 - Free plan: 10 ms of CPU per invocation, so one feed per cron run (`SOURCES_PER_RUN` in `worker/src/ingest.ts`).
 - Runs with nothing due write nothing to KV.
-- Free plan: 1,000 KV writes per day, shared by all three crons. A run of the main cron that reads a source writes 2 values
+- Free plan: 1,000 KV writes per day, shared by the first three crons (news uses D1). A run of the main cron that reads a source writes 2 values
   (the attempt note and `aggregate`) and 2 more (`reads-json`, `reads-head`) when what the page shows changed. The user-feed
   cron writes one per refresh, the vectors cron one per run that embeds or drops something. Check the real count in the KV
   metrics of the dashboard.
@@ -103,6 +103,11 @@ curl http://127.0.0.1:8787/reads.json
   `GET /api/vectors`. It needs `AI_CLASSIFY` set to `"on"`. Each run reads only 12 of the sources (chosen from the clock), so
   a lap over all of them takes about 40 minutes and the first fill about two laps. The page falls back to counting title
   words until 80% of the week's posts have a vector. Free accounts allow 5 Cron Triggers.
+- Fourth cron (`*/2 * * * *`, `NEWS_CRON`): reads one general news feed per run into the D1 tables `news_feeds` and `news_posts`
+  (migration `0005_news.sql`: `wrangler d1 migrations apply`, which `make deploy` runs) and embeds its new posts, for the News view
+  (`GET /api/news`, `/api/news-vectors`, `/api/news-status`). It needs `DB`, the AI binding and `AI_CLASSIFY` set to `"on"`; without
+  them the News chip does not appear. The first fill takes about 35 minutes (16 feeds). Grouping settings are tuned after a few days of
+  data (`docs/news-trending-design.md`). Check Workers Logs for `exceededCpu` after the first runs.
 
 ## AI summaries
 

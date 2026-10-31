@@ -1,0 +1,74 @@
+// News Trending, the parts the page and the Worker share: what a news feed and a news post look like, and how the stories
+// from src/lib/stories.ts become the cards of the News view. Posts are sorted by section (World, Business, Politics) by the
+// feed they come from, not by the topic rules of the blogs.
+
+import { NEWS_STORIES, NEWS_WINDOW_HOURS, storyTrends } from './stories.ts';
+import type { Trend, TrendItem } from './trending.ts';
+
+// One news feed. An outlet may have several (BBC News has World and Business); a story counts the outlet once.
+export interface NewsSource {
+  name: string;
+  outlet: string;
+  section: string;
+  siteUrl: string;
+  feedUrl: string;
+}
+
+// A news post as /api/news serves it. `source` is the outlet, so the page and the grouping treat it like any other post.
+export interface NewsItem extends TrendItem {
+  section: string;
+}
+
+export const NEWS_SECTIONS = ['World', 'Business', 'Politics'];
+
+// A story as the News view shows it.
+export interface StoryCard {
+  headline: string;
+  // Different outlets, the newest post's first.
+  outlets: string[];
+  // Newest first.
+  links: string[];
+  // When the story's oldest and newest posts were published.
+  firstAt: number;
+  latestAt: number;
+  // The section most of its posts are in.
+  section: string;
+}
+
+// A story whose newest post is this recent is marked new.
+export const NEW_WITHIN_MS = 3 * 60 * 60 * 1000;
+
+export function newsTrends(items: NewsItem[], vectors: ReadonlyMap<string, Int8Array>, now: number): Trend[] {
+  return storyTrends(items, vectors, now, NEWS_STORIES);
+}
+
+export function storyCards(trends: Trend[], byLink: ReadonlyMap<string, NewsItem>): StoryCard[] {
+  return trends.flatMap((t) => {
+    const posts = t.links.flatMap((l) => byLink.get(l) ?? []);
+    if (!posts.length) return [];
+    const times = posts.map((p) => Date.parse(p.date));
+    const bySection = new Map<string, number>();
+    for (const p of posts) bySection.set(p.section, (bySection.get(p.section) ?? 0) + 1);
+    return {
+      headline: t.phrase,
+      outlets: [...new Set(posts.map((p) => p.source))],
+      links: t.links,
+      firstAt: Math.min(...times),
+      latestAt: Math.max(...times),
+      section: [...bySection].sort((a, b) => b[1] - a[1])[0]![0],
+    };
+  });
+}
+
+// A story or post as seen under a section chip: '' is every section.
+export const inSection = (item: { section: string }, section: string): boolean => !section || item.section === section;
+
+// "40m ago", "3h ago", "2d ago".
+export function ago(now: number, at: number): string {
+  const minutes = Math.max(0, Math.round((now - at) / 60_000));
+  if (minutes < 60) return `${Math.max(minutes, 1)}m ago`;
+  const hours = Math.round(minutes / 60);
+  return hours < 48 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`;
+}
+
+export { NEWS_WINDOW_HOURS };

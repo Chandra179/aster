@@ -13,7 +13,7 @@ export interface Source {
   logoColor?: string;
   // Topic used by the category filter, e.g. "AI and ML".
   category?: string;
-  // What kind of blog it is: Engineering (the default), Research or News (see KINDS in filters.ts).
+  // What kind of blog it is: Engineering (the default) or Research (see KINDS in filters.ts).
   kind?: string;
 }
 
@@ -101,30 +101,33 @@ function rawEntries(doc: Node): Node[] {
   throw new Error('Unrecognized feed format (expected RSS 2.0 or Atom)');
 }
 
+// What a caller may change about reading a feed. News (worker/src/news.ts) is not sorted into the blog topics, so it skips that
+// work, and reads fewer characters because it reads often and only needs the newest posts.
+export interface FeedOptions {
+  // Default true: sort each post into topics (categories.ts).
+  categorize?: boolean;
+  // Default FEED_MAX_CHARS.
+  maxChars?: number;
+}
+
 // Parses one feed document into the newest items for a source.
-export function parseFeed(xml: string, source: string, fallbackCategory?: string): FeedItem[] {
-  return parseFeedWithTitle(xml, source, fallbackCategory).items;
+export function parseFeed(xml: string, source: string, fallbackCategory?: string, options: FeedOptions = {}): FeedItem[] {
+  return parseFeedWithTitle(xml, source, fallbackCategory, options).items;
 }
 
 // Like parseFeed, but also returns the feed's own title (empty when it has none).
-export function parseFeedWithTitle(xml: string, source: string, fallbackCategory?: string): { title: string; items: FeedItem[] } {
+export function parseFeedWithTitle(xml: string, source: string, fallbackCategory?: string, options: FeedOptions = {}): { title: string; items: FeedItem[] } {
   const doc = parser.parse(xml);
   const title = text(doc.rss?.channel?.title ?? doc.feed?.title);
   const items = rawEntries(doc)
     .filter((e) => e.title && isHttpUrl(e.link) && !Number.isNaN(Date.parse(e.date)))
-    .map((e) => {
+    .map((e): FeedItem => {
+      const base = { source, title: e.title, link: e.link, date: new Date(e.date), summary: summarize(e.summary) };
+      if (options.categorize === false) return base;
       const post = { tags: e.tags, title: e.title, summary: plainText(e.summary) };
       const { categories: topics, by } = categorize(post, fallbackCategory);
       const categories = withSubtopics(topics, post);
-      return {
-        source,
-        title: e.title,
-        link: e.link,
-        date: new Date(e.date),
-        summary: summarize(e.summary),
-        ...(categories.length && { categories }),
-        by,
-      };
+      return { ...base, ...(categories.length && { categories }), by };
     })
     .sort((a, b) => b.date.valueOf() - a.date.valueOf())
     .slice(0, MAX_PER_SOURCE);
@@ -166,11 +169,11 @@ export const feedKey = (source: Source) => [source.feedUrl, ...(source.extraFeed
 // fail, the ones that worked are used; only when all fail does it throw. A source with a single feed sends the validators
 // from its last good fetch and may get "not modified" back (items null). A source with extra feeds always fetches them
 // all, since one set of validators cannot describe several feeds.
-export async function fetchFeedConditional(source: Source, previous?: Validators): Promise<FetchResult> {
+export async function fetchFeedConditional(source: Source, previous?: Validators, options: FeedOptions = {}): Promise<FetchResult> {
   if (!source.feedUrl) throw new FeedError('No feed URL configured', false);
-  if (!source.extraFeedUrls?.length) return fetchOne(source.feedUrl, source.name, source.category, previous);
+  if (!source.extraFeedUrls?.length) return fetchOne(source.feedUrl, source.name, source.category, previous, options);
   const urls = [source.feedUrl, ...source.extraFeedUrls];
-  const results = await Promise.allSettled(urls.map((url) => fetchOne(url, source.name, source.category)));
+  const results = await Promise.allSettled(urls.map((url) => fetchOne(url, source.name, source.category, undefined, options)));
   const fulfilled = results.filter((r): r is PromiseFulfilledResult<FetchResult> => r.status === 'fulfilled');
   if (!fulfilled.length) throw (results[0] as PromiseRejectedResult).reason;
   const byLink = new Map<string, FeedItem>();
@@ -186,7 +189,7 @@ function retryAfterMs(res: Response): number | undefined {
   return Number.isFinite(ms) && ms > 0 ? ms : undefined;
 }
 
-async function fetchOne(url: string, sourceName: string, category?: string, previous?: Validators): Promise<FetchResult> {
+async function fetchOne(url: string, sourceName: string, category?: string, previous?: Validators, options: FeedOptions = {}): Promise<FetchResult> {
   let res: Response;
   try {
     res = await fetch(url, {
@@ -205,7 +208,7 @@ async function fetchOne(url: string, sourceName: string, category?: string, prev
   if (!res.ok) {
     throw new FeedError(`HTTP ${res.status}`, res.status === 408 || res.status >= 500, res.status === 429 || res.status === 503 ? retryAfterMs(res) : undefined);
   }
-  const items = parseFeed(limitFeedText(await res.text()), sourceName, category);
+  const items = parseFeed(limitFeedText(await res.text(), options.maxChars), sourceName, category, options);
   return { items, etag: res.headers.get('etag') ?? undefined, lastModified: res.headers.get('last-modified') ?? undefined };
 }
 
