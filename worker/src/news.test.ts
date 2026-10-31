@@ -4,6 +4,8 @@ import { FeedError, type FeedItem, type FetchResult } from '../../src/lib/feeds.
 import type { NewsSource } from '../../src/lib/news.ts';
 import { decodeVector } from '../../src/lib/stories.ts';
 import type { Env } from './ingest.ts';
+import { estimateTokens, postText } from './ai-classify.ts';
+import { NEWS_DAILY_TOKEN_CAP } from './embed-plan.ts';
 import { NEWS_FEED_CHARS, NEWS_TTL, runNews, serveNews, type NewsFetcher } from './news.ts';
 import { fakeD1, skip } from './test-db.ts';
 
@@ -169,20 +171,105 @@ test('posts older than four days are deleted', { skip }, async () => {
 test('posts without a vector, or with one from another model, are embedded later, newest first', { skip }, async () => {
   const { env, rows, calls } = setup();
   const failing = { run: async () => { throw new Error('AI down'); } } as unknown as Ai;
+  const quiet = console.log;
+  console.log = () => undefined;
   const feed = [FEEDS[2]!];
   const { fetcher } = serving({ CNBC: [item('One', 1), item('Two', 2)] });
-  const broken = await runNews({ ...env, AI: failing }, feed, fetcher, NOW);
-  assert.equal(broken.added, 2);
-  assert.equal(broken.embedded, 0);
-  assert.equal(rows('SELECT * FROM news_posts WHERE vector IS NOT NULL').length, 0);
-  // Nothing is due, but the next run still embeds what is missing.
-  const fixed = await runNews(env, feed, fetcher, minutes(1));
-  assert.equal(fixed.embedded, 2);
-  assert.equal(calls[0]![0]!.startsWith('One'), true);
-  // A model change makes the old vectors stale.
-  const next = await runNews({ ...env, AI_MODEL: 'other-model' }, feed, fetcher, minutes(2));
-  assert.equal(next.embedded, 2);
-  assert.deepEqual([...new Set(rows('SELECT model FROM news_posts').map((r) => r.model))], ['other-model']);
+  try {
+    const broken = await runNews({ ...env, AI: failing }, feed, fetcher, NOW);
+    assert.equal(broken.added, 2);
+    assert.equal(broken.embedded, 0);
+    assert.equal(rows('SELECT * FROM news_posts WHERE vector IS NOT NULL').length, 0);
+    assert.equal(rows('SELECT * FROM news_posts WHERE embed_failed_at IS NOT NULL').length, 2, 'both are marked');
+    // The batch is left alone for a while: the next run, with the AI working again, does not pick it up at once.
+    const early = await runNews(env, feed, fetcher, minutes(1));
+    assert.equal(early.embedded, 0);
+    assert.equal(calls.length, 0);
+    // After the wait the posts are tried one at a time, one per run, newest first.
+    const first = await runNews(env, feed, fetcher, minutes(20));
+    assert.equal(first.embedded, 1);
+    assert.equal(calls[0]!.length, 1);
+    assert.equal(calls[0]![0]!.startsWith('One'), true);
+    const second = await runNews(env, feed, fetcher, minutes(22));
+    assert.equal(second.embedded, 1);
+    assert.equal(rows('SELECT * FROM news_posts WHERE vector IS NOT NULL AND embed_failed_at IS NULL').length, 2, 'the mark is cleared with the vector');
+    // A model change makes the old vectors stale; they are embedded as a batch again.
+    const next = await runNews({ ...env, AI_MODEL: 'other-model' }, feed, fetcher, minutes(24));
+    assert.equal(next.embedded, 2);
+    assert.deepEqual([...new Set(rows('SELECT model FROM news_posts').map((r) => r.model))], ['other-model']);
+  } finally {
+    console.log = quiet;
+  }
+});
+
+test('one post the model cannot take does not hold up the others or newer posts', { skip }, async () => {
+  const { env, db, rows } = setup();
+  const calls: string[][] = [];
+  const picky = {
+    run: async (_model: string, input: { text: string[] }) => {
+      calls.push(input.text);
+      if (input.text.some((t) => t.includes('POISON'))) throw new Error('the model rejected a text');
+      return { data: input.text.map((t) => [t.length, 1, -1, 2]) };
+    },
+  } as unknown as Ai;
+  const quiet = console.log;
+  console.log = () => undefined;
+  const feed = [FEEDS[2]!];
+  const list = [item('POISON', 1), item('Good A', 2), item('Good B', 3), item('Good C', 4)];
+  try {
+    const first = await runNews({ ...env, AI: picky }, feed, serving({ CNBC: list }).fetcher, NOW);
+    assert.equal(first.embedded, 0, 'the batch failed as a whole');
+    // A newer post arrives: it is embedded at once, although the rest are waiting out the mark.
+    db.prepare("INSERT INTO news_posts (link, outlet, section, title, summary, date) VALUES ('https://x.example/new', 'CNBC', 'Business', 'Newer', 'About Newer', ?)").run(new Date(NOW.getTime() - 0.5 * HOUR).toISOString());
+    assert.equal((await runNews({ ...env, AI: picky }, feed, serving({ CNBC: list }).fetcher, minutes(1))).embedded, 1);
+    // After the wait, one post per run: the poisoned one fails alone, the others get their vectors.
+    let embedded = 0;
+    for (let m = 20; m <= 40; m += 2) embedded += (await runNews({ ...env, AI: picky }, feed, serving({ CNBC: list }).fetcher, minutes(m))).embedded;
+    assert.equal(embedded, 3);
+    const without = rows('SELECT title FROM news_posts WHERE vector IS NULL').map((r) => r.title);
+    assert.deepEqual(without, ['POISON']);
+    assert.ok(calls.some((texts) => texts.length === 1 && texts[0]!.startsWith('POISON')), 'it was tried on its own');
+  } finally {
+    console.log = quiet;
+  }
+});
+
+const TODAY = '2026-10-31';
+
+test('embedding is counted per day, and stops at the daily ceiling', { skip }, async () => {
+  const { env, db, rows, calls } = setup();
+  const feed = [FEEDS[2]!];
+  const { fetcher } = serving({ CNBC: [item('One', 1), item('Two', 2), item('Three', 3)] });
+  // Yesterday's use does not count; today is within one post of the ceiling.
+  db.prepare("INSERT INTO ai_usage (day, kind, tokens) VALUES ('2026-10-30', 'news', 999999999)").run();
+  db.prepare("INSERT INTO ai_usage (day, kind, tokens) VALUES (?, 'news', ?)").run(TODAY, NEWS_DAILY_TOKEN_CAP - 5);
+  const run = await runNews(env, feed, fetcher, NOW);
+  assert.equal(run.added, 3);
+  assert.equal(run.embedded, 1, 'room for one post only');
+  assert.equal(calls[0]!.length, 1);
+  assert.equal(calls[0]![0]!.startsWith('One'), true, 'the newest first');
+  assert.equal(db.prepare("SELECT tokens FROM ai_usage WHERE day = ? AND kind = 'news'").get(TODAY)!.tokens, NEWS_DAILY_TOKEN_CAP - 5 + estimateTokens([postText({ title: 'One', summary: 'About One' })]));
+  // At the ceiling nothing is sent, however many runs come.
+  for (const m of [2, 4, 6]) assert.equal((await runNews(env, feed, fetcher, minutes(m))).embedded, 0);
+  assert.equal(calls.length, 1);
+  assert.equal(rows('SELECT * FROM news_posts WHERE vector IS NULL').length, 2);
+  // The next day it starts again.
+  const tomorrow = new Date(NOW.getTime() + DAY);
+  assert.equal((await runNews(env, feed, serving({ CNBC: [item('One', 1), item('Two', 2), item('Three', 3)] }).fetcher, tomorrow)).embedded, 2);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ai_usage WHERE day = '2026-10-30'").get()!.n, 1, 'recent days are kept, older ones dropped');
+});
+
+test('a failed call is counted too', { skip }, async () => {
+  const { env, db } = setup();
+  const failing = { run: async () => { throw new Error('AI down'); } } as unknown as Ai;
+  const quiet = console.log;
+  console.log = () => undefined;
+  try {
+    await runNews({ ...env, AI: failing }, [FEEDS[2]!], serving({ CNBC: [item('One', 1)] }).fetcher, NOW);
+  } finally {
+    console.log = quiet;
+  }
+  assert.ok((db.prepare("SELECT tokens FROM ai_usage WHERE day = ? AND kind = 'news'").get(TODAY)!.tokens as number) > 0);
 });
 
 test('nothing runs without the database or without AI', { skip }, async () => {

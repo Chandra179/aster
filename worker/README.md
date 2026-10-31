@@ -111,6 +111,9 @@ curl http://127.0.0.1:8787/reads.json
   (`GET /api/news`, `/api/news-vectors`, `/api/news-status`). It needs `DB`, the AI binding and `AI_CLASSIFY` set to `"on"`; without
   them the News chip does not appear. The first fill takes about 50 minutes (24 feeds). Grouping settings are tuned after a few days of
   data (`docs/news-trending-design.md`). Check Workers Logs for `exceededCpu` after the first runs.
+  Its embedding has a daily ceiling of 400,000 estimated tokens (`ai_usage`) and retries a failed post on its own, which needs
+  `migrations/0007_embed_guard.sql`: run the migrations command again, or the embedding step logs a database error and News gets no
+  vectors. The vectors cron has the same ceiling and retry rule, kept in the header of `vec:v2` (no migration).
 
 ## AI summaries
 

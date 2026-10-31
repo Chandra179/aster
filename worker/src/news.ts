@@ -2,9 +2,11 @@ import { fetchFeedConditional, fetchWithRetry, FeedError, type FetchResult, type
 import type { NewsSource } from '../../src/lib/news.ts';
 import { NEWS_WINDOW_HOURS, encodeVector } from '../../src/lib/stories.ts';
 import { DAY } from '../../src/lib/trending.ts';
-import { AI_BATCH, aiOn, embed, modelOf, postText } from './ai-classify.ts';
+import { aiOn, embed, estimateTokens, modelOf, postText } from './ai-classify.ts';
+import { NEWS_DAILY_TOKEN_CAP, planEmbedding } from './embed-plan.ts';
 import { refreshAfterMs, type Env, type TtlBounds } from './ingest.ts';
 import { viaEdge, type Edge } from './edge.ts';
+import { utcDay } from './usage.ts';
 
 // News Trending's data: general news feeds, read by their own cron into D1, with one embedding per post. The page loads it
 // only when the News view is opened (GET /api/news, then /api/news-vectors) and groups the posts in the browser, as for
@@ -129,22 +131,52 @@ async function readOne(db: D1Database, feed: NewsSource, row: FeedRow | undefine
   return added.length;
 }
 
-// Embeds the newest posts that have no vector made by the current model. Never throws.
+// How many un-embedded posts a run looks at to pick its batch (normally a few; after a model change or a first fill, many).
+const MISSING_SCAN = 200;
+
+// Embeds the newest posts that have no vector made by the current model, within today's token ceiling, and retries posts that
+// failed before one at a time (embed-plan.ts). Never throws.
 async function embedPending(env: Env, db: D1Database, at: number): Promise<number> {
   try {
     const model = modelOf(env);
-    const pending = (
+    const day = utcDay(at);
+    const used = await db.prepare('SELECT tokens FROM ai_usage WHERE day = ?1 AND kind = ?2').bind(day, 'news').first<{ tokens: number }>();
+    const left = Math.max(0, NEWS_DAILY_TOKEN_CAP - (used?.tokens ?? 0));
+    const missing = (
       await db
-        .prepare('SELECT link, title, summary FROM news_posts WHERE date >= ?1 AND (vector IS NULL OR model IS NOT ?2) ORDER BY date DESC LIMIT ?3')
-        .bind(iso(at - NEWS_WINDOW_HOURS * HOUR), model, AI_BATCH)
-        .all<{ link: string; title: string; summary: string }>()
+        .prepare('SELECT link, title, summary, embed_failed_at AS failed_at FROM news_posts WHERE date >= ?1 AND (vector IS NULL OR model IS NOT ?2) ORDER BY date DESC LIMIT ?3')
+        .bind(iso(at - NEWS_WINDOW_HOURS * HOUR), model, MISSING_SCAN)
+        .all<{ link: string; title: string; summary: string; failed_at: string | null }>()
     ).results;
-    if (!pending.length) return 0;
-    const made = await embed(env, pending.map(postText));
-    await db.batch(pending.map((p, i) => db.prepare('UPDATE news_posts SET vector = ?1, model = ?2 WHERE link = ?3').bind(encodeVector(made[i]!), model, p.link)));
-    return pending.length;
+    const { fresh, retry } = planEmbedding(missing, (p) => p.failed_at ?? undefined, at, left);
+    // Said once an hour (the cron runs every two minutes), not on every run.
+    if (missing.length && !fresh.length && !retry && left <= 0 && new Date(at).getUTCMinutes() < 2) console.log('news vectors: the daily token ceiling is reached');
+    let embedded = 0;
+    for (const batch of [fresh, retry ? [retry] : []]) {
+      if (batch.length) embedded += await embedBatch(env, db, batch, model, day, at);
+    }
+    return embedded;
   } catch (err) {
     console.log(`news vectors failed: ${err instanceof Error ? err.message : String(err)}`);
+    return 0;
+  }
+}
+
+async function embedBatch(env: Env, db: D1Database, batch: { link: string; title: string; summary: string }[], model: string, day: string, at: number): Promise<number> {
+  const texts = batch.map(postText);
+  // Counted before the call, so a call that fails (and may still be billed) is counted too. Rows of earlier days are dropped.
+  await db.batch([
+    db.prepare('INSERT INTO ai_usage (day, kind, tokens) VALUES (?1, ?2, ?3) ON CONFLICT (day, kind) DO UPDATE SET tokens = tokens + ?3').bind(day, 'news', estimateTokens(texts)),
+    db.prepare('DELETE FROM ai_usage WHERE day < ?1').bind(utcDay(at - 3 * DAY)),
+  ]);
+  try {
+    const made = await embed(env, texts);
+    await db.batch(batch.map((p, i) => db.prepare('UPDATE news_posts SET vector = ?1, model = ?2, embed_failed_at = NULL WHERE link = ?3').bind(encodeVector(made[i]!), model, p.link)));
+    return batch.length;
+  } catch (err) {
+    console.log(`news vectors failed: ${err instanceof Error ? err.message : String(err)}`);
+    // Marked, so these posts are not picked again at once; after a while each is tried on its own.
+    await db.batch(batch.map((p) => db.prepare('UPDATE news_posts SET embed_failed_at = ?1 WHERE link = ?2').bind(iso(at), p.link)));
     return 0;
   }
 }

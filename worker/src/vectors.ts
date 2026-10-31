@@ -1,15 +1,19 @@
 import { encodeVector } from '../../src/lib/stories.ts';
 import { DAY } from '../../src/lib/trending.ts';
-import { AI_BATCH, aiOn, embed, modelOf, postText, type AiEnv } from './ai-classify.ts';
+import { aiOn, embed, estimateTokens, modelOf, postText, type AiEnv } from './ai-classify.ts';
 import { viaEdge, type Edge } from './edge.ts';
+import { planEmbedding, tokensLeft, VECTORS_DAILY_TOKEN_CAP, type TokenUse } from './embed-plan.ts';
 import { KEY } from './ingest.ts';
 import { newestFirst, parseAggregate, readPosts, type StoredItem } from './store.ts';
+import { utcDay } from './usage.ts';
 
 // One embedding per recent post, kept so the page can group posts by meaning (src/lib/stories.ts). The grouping itself
 // runs in the browser: comparing every post with every other is too much CPU for a scheduled run on the free plan.
 //
 // Stored as text: a header line `{"model":...}`, then one `link<TAB>date<TAB>base64` line per post. The date is kept so old
-// vectors can be dropped without reading any posts.
+// vectors can be dropped without reading any posts. The header also holds what the embedding guard needs (embed-plan.ts):
+// `usage`, the estimated tokens sent today, and `failed`, when each post last failed to embed. They live here and not under
+// their own key because a KV write is the scarcest thing on the free plan, and this blob is written anyway.
 export const VECTORS_KEY = 'vec:v2';
 // The page looks at 7 days; one more day keeps the edge of that window covered between cron runs.
 const KEEP_MS = 8 * DAY;
@@ -30,49 +34,75 @@ export interface VectorEntry {
 export interface VectorStore {
   model: string;
   vectors: Map<string, VectorEntry>;
+  usage?: TokenUse;
+  failed?: Record<string, string>;
 }
 
 export function parseVectors(text: string | null): VectorStore | null {
   if (!text) return null;
   const rows = text.split('\n');
   try {
-    const { model } = JSON.parse(rows[0]!) as { model: string };
+    const { model, usage, failed } = JSON.parse(rows[0]!) as { model: string; usage?: TokenUse; failed?: Record<string, string> };
     const vectors = new Map<string, VectorEntry>();
     for (const row of rows.slice(1)) {
       const [link, date, vector] = row.split('\t');
       if (link && date && vector) vectors.set(link, { date, vector });
     }
-    return { model, vectors };
+    return { model, vectors, usage, failed };
   } catch {
     return null;
   }
 }
 
 export const serializeVectors = (store: VectorStore) =>
-  [JSON.stringify({ model: store.model }), ...[...store.vectors].map(([link, v]) => `${link}\t${v.date}\t${v.vector}`)].join('\n');
+  [JSON.stringify({ model: store.model, usage: store.usage, failed: store.failed && Object.keys(store.failed).length ? store.failed : undefined }), ...[...store.vectors].map(([link, v]) => `${link}\t${v.date}\t${v.vector}`)].join('\n');
 
-// Embeds up to AI_BATCH of the given posts that have no vector yet (newest first, so a fresh install fills in a few laps)
-// and forgets the vectors of posts that left the window. Never throws.
+// Embeds the given posts that have no vector yet (newest first, one batch per run, so a fresh install fills in a few laps),
+// within today's token ceiling, retries posts that failed before one at a time (embed-plan.ts), and forgets the vectors of
+// posts that left the window. Never throws.
 export async function ensureVectors(env: AiEnv, posts: StoredItem[], now = new Date()): Promise<void> {
   if (!aiOn(env)) return;
   try {
     const model = modelOf(env);
     const current = parseVectors(await env.FEEDS.get(VECTORS_KEY, 'text'));
-    const known = current?.model === model ? current.vectors : new Map<string, VectorEntry>();
+    const sameModel = current?.model === model;
+    const known = sameModel ? current.vectors : new Map<string, VectorEntry>();
+    const failed = new Map(Object.entries(sameModel ? (current.failed ?? {}) : {}));
     // Stored dates are toISOString() output, so comparing the text sorts by time.
     const since = new Date(now.getTime() - KEEP_MS).toISOString();
     const until = new Date(now.getTime() + DAY).toISOString();
     const kept = new Map([...known].filter(([, v]) => v.date >= since));
+    // A failure mark older than a day is forgotten (the post is tried again as a new one), so the marks cannot pile up.
+    const forgetBefore = new Date(now.getTime() - DAY).toISOString();
+    const marks = failed.size;
+    for (const [link, at] of failed) if (at < forgetBefore || kept.has(link)) failed.delete(link);
+
+    const day = utcDay(now.getTime());
     const missing = posts
       .filter((p) => /^https?:\/\//.test(p.link) && p.date >= since && p.date < until && !kept.has(p.link))
-      .sort(newestFirst)
-      .slice(0, AI_BATCH);
-    if (!missing.length && kept.size === known.size && current?.model === model) return;
-    if (missing.length) {
-      const made = await embed(env, missing.map(postText));
-      missing.forEach((p, i) => kept.set(p.link, { date: p.date, vector: encodeVector(made[i]!) }));
+      .sort(newestFirst);
+    const { fresh, retry } = planEmbedding(missing, (p) => failed.get(p.link), now.getTime(), tokensLeft(current?.usage, day, VECTORS_DAILY_TOKEN_CAP));
+    let tokens = current?.usage?.day === day ? current.usage.tokens : 0;
+    let changed = !sameModel || kept.size !== known.size || failed.size !== marks;
+    for (const batch of [fresh, retry ? [retry] : []]) {
+      if (!batch.length) continue;
+      const texts = batch.map(postText);
+      // Counted before the call, so a call that fails (and may still be billed) is counted too.
+      tokens += estimateTokens(texts);
+      changed = true;
+      try {
+        const made = await embed(env, texts);
+        batch.forEach((p, i) => {
+          kept.set(p.link, { date: p.date, vector: encodeVector(made[i]!) });
+          failed.delete(p.link);
+        });
+      } catch (err) {
+        console.log(`vectors failed: ${err instanceof Error ? err.message : String(err)}`);
+        for (const p of batch) failed.set(p.link, now.toISOString());
+      }
     }
-    await env.FEEDS.put(VECTORS_KEY, serializeVectors({ model, vectors: kept }));
+    if (!changed) return;
+    await env.FEEDS.put(VECTORS_KEY, serializeVectors({ model, vectors: kept, usage: { day, tokens }, failed: Object.fromEntries(failed) }));
   } catch (err) {
     console.log(`vectors failed: ${err instanceof Error ? err.message : String(err)}`);
   }

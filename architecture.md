@@ -56,7 +56,7 @@ worker/
   eval/stories.json      posts that must (and must not) be one Trending story, for tuning stories.ts
 scripts/                 trending-now.ts and stories-now.ts: print Trending with the site's own code, from live feeds or saved copies
   wrangler.jsonc, README.md
-migrations/              D1 schema 0001..0006
+migrations/              D1 schema 0001..0007
 docs/ai-classification-design.md
 public/                  logos, favicon, _headers (cache + security headers)
 ```
@@ -126,6 +126,8 @@ Detailed in [`docs/ai-classification-design.md`](docs/ai-classification-design.m
 1. **Rules first** (`categories.ts`): weighted keyword match (tags 3, title 2, summary 1) over 7 topics: AI and ML, Infrastructure, Security, Data, Languages, Web and Mobile, Product and Business. Max 2 topics. Sub-topics (`SUBRULES`: Language and Agents, Vision and Robotics, Safety and Alignment, ML Systems, Applied ML) are scored the same way but only for a post that already has the parent, need a score of 2 (a title or tag word), and are kept out of `RULES` on purpose: every `RULES` entry becomes an AI centre, and overlapping sub-topics could pull the agreement check below its floor and switch the stage off. Below `LOW_SCORE` the post is low-confidence and falls back to the source's label.
 2. **Embedding fallback** (`ai-classify.ts`, `ai-topics.ts`): topic "centres" are the mean embeddings (`bge-small-en-v1.5`) of real posts the rules were sure about (≤8 per blog, ≤40 per topic), cached in KV (`topics:v2`), rebuilt every 14 days. A leave-one-out `agreement` ≥ 0.6 gates the stage (`ready`). Posts are embedded ≤20 per run in one batched call; nearest centre by cosine similarity wins, with a second topic if within 0.04, and posts below `minSim` keep the label.
 3. **Budget guard**: estimated tokens per UTC day capped at 3 M (`DAILY_TOKEN_CAP`, ≈60% of the free allowance); the classifier never throws – on any failure the rules' answer stands.
+   The two embedding jobs that are not the topic stage have ceilings of their own (`embed-plan.ts`): News 400,000 estimated tokens a day (`ai_usage` in D1) and the vectors cron 400,000 (`usage` in the header of `vec:v2`, so no extra KV key). A normal day is about a quarter of that. A call that fails is counted too. These are ceilings per job, not a shared pool: together with the 3 M of the topic stage and the summaries (about 20 neurons each, up to 300 a day) they can add up to more than the 10,000 neurons of the free plan, so watch the dashboard's Workers AI usage.
+   A batch that fails is marked (`embed_failed_at` for News, `failed` in the `vec:v2` header), left alone for 15 minutes, and then retried one post at a time, one per run, so a post the model rejects fails alone instead of holding back the 19 posts batched with it and every post behind them.
 4. `/api/ai-status` reports readiness/agreement; `/api/ai-eval` (unauthenticated and closed unless `AI_EVAL` is set to `on` in the dashboard; it is no longer in `wrangler.jsonc`) scores the method against `worker/eval/labels.json`.
 
 ## 5b. Trending by meaning
@@ -156,7 +158,8 @@ The Trending and Research trends chips group posts by what they are about, not b
 | `summary_usage` (0004) | per-day counters (`user_id='*'` = site total) |
 | `feed_usage` (0006) | per-day count of feed fetches users started (`user_id='*'` = site total), see §3.4 |
 | `news_feeds` (0005) | read state per news feed: checked_at, ok/error, ttl, retry_at, validators |
-| `news_posts` (0005) | one row per news post of the last 4 days: outlet, section, title, summary, date, embedding (base64) and its model |
+| `news_posts` (0005, 0007) | one row per news post of the last 4 days: outlet, section, title, summary, date, embedding (base64) and its model, and `embed_failed_at` (when the model last failed to embed it) |
+| `ai_usage` (0007) | estimated tokens the News embedding sent on a UTC day, one row per job (`kind='news'`) |
 
 **KV** (`FEEDS`): `aggregate` (per-source text lines), `reads-json`, `reads-head`, `ingest-attempt`, `topics:v2`, `vec:v2`, `userfeed:<hash>`.
 

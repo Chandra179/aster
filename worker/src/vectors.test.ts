@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decodeVector } from '../../src/lib/stories.ts';
-import { AI_BATCH, type AiEnv } from './ai-classify.ts';
+import { AI_BATCH, estimateTokens, postText, type AiEnv } from './ai-classify.ts';
+import { VECTORS_DAILY_TOKEN_CAP } from './embed-plan.ts';
 import { KEY } from './ingest.ts';
 import { ensureVectors, parseVectors, recentPosts, serveVectors, SOURCES_PER_RUN, VECTORS_KEY } from './vectors.ts';
 import { serializeAggregate, writePosts, type StoredItem, type StoredLine } from './store.ts';
@@ -98,7 +99,109 @@ test('it does nothing when the AI stage is off, and does not throw when the AI b
   } finally {
     console.log = quiet;
   }
-  assert.equal(store.size, 0);
+  // No vector, but the failure is written down so the next runs do not send the same posts again at once.
+  const stored = parseVectors(store.get(VECTORS_KEY)!)!;
+  assert.equal(stored.vectors.size, 0);
+  assert.deepEqual(Object.keys(stored.failed ?? {}), ['https://s.example/1']);
+});
+
+// A model that takes everything except a text that says POISON.
+const pickyAi = (calls: string[][]) =>
+  ({
+    run: async (_m: string, input: { text: string[] }) => {
+      calls.push(input.text);
+      if (input.text.some((t) => t.includes('POISON'))) throw new Error('the model rejected a text');
+      return { data: input.text.map(() => [0.5, 0.25, 0.1, -0.3]) };
+    },
+  }) as unknown as Ai;
+const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60 * 1000);
+
+test('one post the model cannot take does not hold up the others or newer posts', async () => {
+  const { kv, store } = fakeKv();
+  const calls: string[][] = [];
+  const env: AiEnv = { FEEDS: kv, AI: pickyAi(calls), AI_CLASSIFY: 'on' };
+  const quiet = console.log;
+  console.log = () => undefined;
+  try {
+    const list = [{ ...post(0, 1), title: 'POISON' }, post(1, 1.1), post(2, 1.2), post(3, 1.3)];
+    await ensureVectors(env, list, NOW);
+    assert.equal(parseVectors(store.get(VECTORS_KEY)!)!.vectors.size, 0, 'the whole batch failed');
+    // Within the wait: nothing is sent for those posts, but a newer post is embedded at once.
+    const callsBefore = calls.length;
+    await ensureVectors(env, list, later(5));
+    assert.equal(calls.length, callsBefore, 'the marked posts are left alone');
+    await ensureVectors(env, [...list, post(9, 0.01)], later(6));
+    assert.deepEqual([...parseVectors(store.get(VECTORS_KEY)!)!.vectors.keys()], ['https://s.example/9']);
+    // After the wait, one post per run: the poisoned one fails alone, the good ones get their vector.
+    for (let m = 20; m <= 60; m += 10) await ensureVectors(env, [...list, post(9, 0.01)], later(m));
+    const done = parseVectors(store.get(VECTORS_KEY)!)!;
+    assert.deepEqual([...done.vectors.keys()].sort(), ['https://s.example/1', 'https://s.example/2', 'https://s.example/3', 'https://s.example/9']);
+    assert.deepEqual(Object.keys(done.failed ?? {}), ['https://s.example/0'], 'only the poisoned post is still marked');
+    assert.ok(calls.some((texts) => texts.length === 1 && texts[0]!.startsWith('POISON')));
+  } finally {
+    console.log = quiet;
+  }
+});
+
+test('embedding is counted per day in the stored header, and stops at the daily ceiling', async () => {
+  const { kv, store, writes } = fakeKv();
+  const calls: string[][] = [];
+  const env: AiEnv = { FEEDS: kv, AI: aiOf(calls), AI_CLASSIFY: 'on' };
+  const list = [post(1, 1), post(2, 1.1), post(3, 1.2)];
+  // Yesterday's use does not count; today is within one post of the ceiling.
+  const header = { model: '@cf/baai/bge-small-en-v1.5', usage: { day: '2026-10-31', tokens: VECTORS_DAILY_TOKEN_CAP - 4 } };
+  store.set(VECTORS_KEY, JSON.stringify({ ...header, usage: { day: '2026-10-30', tokens: 999_999_999 } }));
+  await ensureVectors(env, [list[0]!], NOW);
+  assert.equal(calls.length, 1, 'yesterday does not count');
+  const spent = parseVectors(store.get(VECTORS_KEY)!)!.usage!;
+  assert.deepEqual(spent.day, '2026-10-31');
+  assert.equal(spent.tokens, estimateTokens([postText(list[0]!)]));
+  store.set(VECTORS_KEY, JSON.stringify(header));
+  await ensureVectors(env, list, NOW);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1]!.length, 1, 'room for one post');
+  const writesAfter = writes();
+  await ensureVectors(env, list, NOW);
+  await ensureVectors(env, list, later(10));
+  assert.equal(calls.length, 2, 'at the ceiling nothing is sent');
+  assert.equal(writes(), writesAfter, 'and nothing is written');
+  // Tomorrow it starts again.
+  await ensureVectors(env, list, new Date(NOW.getTime() + DAY));
+  assert.equal(calls.length, 3);
+});
+
+test('a failed call is counted, and a model change forgets the failure marks but not the day\'s use', async () => {
+  const { kv, store } = fakeKv();
+  const quiet = console.log;
+  console.log = () => undefined;
+  try {
+    await ensureVectors({ FEEDS: kv, AI: pickyAi([]), AI_CLASSIFY: 'on' }, [{ ...post(0, 1), title: 'POISON' }], NOW);
+    const failed = parseVectors(store.get(VECTORS_KEY)!)!;
+    assert.ok(failed.usage!.tokens > 0);
+    assert.equal(Object.keys(failed.failed!).length, 1);
+    await ensureVectors({ FEEDS: kv, AI: aiOf([]), AI_CLASSIFY: 'on', AI_MODEL: 'other-model' }, [], later(1));
+    const changed = parseVectors(store.get(VECTORS_KEY)!)!;
+    assert.equal(changed.model, 'other-model');
+    assert.equal(changed.failed, undefined);
+    assert.equal(changed.usage!.tokens, failed.usage!.tokens);
+  } finally {
+    console.log = quiet;
+  }
+});
+
+test('a failure mark older than a day is forgotten', async () => {
+  const { kv, store } = fakeKv();
+  const quiet = console.log;
+  console.log = () => undefined;
+  try {
+    await ensureVectors({ FEEDS: kv, AI: pickyAi([]), AI_CLASSIFY: 'on' }, [{ ...post(0, 1), title: 'POISON' }], NOW);
+    assert.equal(Object.keys(parseVectors(store.get(VECTORS_KEY)!)!.failed!).length, 1);
+    // The post is no longer listed by the source; two days on, the mark goes.
+    await ensureVectors({ FEEDS: kv, AI: aiOf([]), AI_CLASSIFY: 'on' }, [], new Date(NOW.getTime() + 2 * DAY));
+    assert.equal(parseVectors(store.get(VECTORS_KEY)!)!.failed, undefined);
+  } finally {
+    console.log = quiet;
+  }
 });
 
 const vectorsReq = (query = '') => new Request(`https://site.example/api/vectors${query}`);
