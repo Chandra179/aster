@@ -1,12 +1,18 @@
 // What several blogs are writing about this week. Phrases of one to three words are taken from post titles and summaries
-// and counted by how many different blogs used them in the last 7 days, against the 7 days before. Counting blogs, not
-// posts, keeps one busy blog from making a topic trend; comparing with the week before keeps words that are always
-// common ("AI", "agents") from topping the list.
+// and counted by how many different blogs used them in the last 7 days, against the 3 weeks before. Counting blogs, not
+// posts, keeps one busy blog from making a topic trend. Each phrase is then tested with Dunning's log-likelihood ratio (G²)
+// on the share of active blogs that used it this week against the share of active blog-weeks that used it before, so a
+// quiet or busy week moves every phrase alike and a 2-to-3 wobble is not mistaken for a rise. Words that are always
+// common ("AI", "agents") have the same share in both and never pass.
 
 export const DAY = 24 * 60 * 60 * 1000;
 export const WINDOW_DAYS = 7;
 // A phrase needs this many different blogs in the last 7 days.
 export const MIN_SOURCES = 3;
+// The weeks before the last 7 days that make the baseline.
+export const BASELINE_WEEKS = 3;
+// G² above this is a rise that chance explains less than 1 time in 100 (chi-square, 1 degree of freedom).
+export const CRITICAL = 6.63;
 export const MAX_PHRASES = 8;
 // Two phrases whose posts overlap by at least this share are one story.
 const SAME_STORY = 0.6;
@@ -100,17 +106,38 @@ function phrasesOf(text: string, ignore: Set<string>): Map<string, string> {
 
 interface Counts {
   shown: string;
+  // Blogs that used the phrase in the last 7 days.
   recent: Set<string>;
+  // "blog|week" pairs that used it in the weeks before.
   prior: Set<string>;
   links: Map<string, number>;
   // Posts whose title (not just the summary) has the phrase: a phrase people put in headlines is the better name.
   titled: number;
 }
 
+// Dunning's G² for the 2x2 table [[a, n1 - a], [c, n2 - c]]: how unlikely it is that this week and the baseline use the
+// phrase at the same rate. 0 when they do.
+export function logLikelihood(a: number, n1: number, c: number, n2: number): number {
+  const total = n1 + n2;
+  const used = a + c;
+  const cells: [number, number, number][] = [
+    [a, n1, used],
+    [n1 - a, n1, total - used],
+    [c, n2, used],
+    [n2 - c, n2, total - used],
+  ];
+  let g = 0;
+  for (const [observed, row, column] of cells) if (observed > 0) g += observed * Math.log((observed * total) / (row * column));
+  return 2 * g;
+}
+
 export function trendingPhrases(items: TrendItem[], now: number): Trend[] {
   const counts = new Map<string, Counts>();
   const names = new Map<string, Set<string>>();
   const seen = new Set<string>();
+  // Blogs that posted this week, and blog-weeks that posted before: what the shares are taken of.
+  const activeRecent = new Set<string>();
+  const activePrior = new Set<string>();
   for (const item of items) {
     if (seen.has(item.link)) continue;
     seen.add(item.link);
@@ -118,8 +145,10 @@ export function trendingPhrases(items: TrendItem[], now: number): Trend[] {
     if (!Number.isFinite(at)) continue;
     const age = now - at;
     // A little in the future is allowed for clock differences between a blog and the reader.
-    const period = age >= -DAY && age < WINDOW_DAYS * DAY ? 'recent' : age >= WINDOW_DAYS * DAY && age < 2 * WINDOW_DAYS * DAY ? 'prior' : null;
-    if (!period) continue;
+    if (age < -DAY || age >= (1 + BASELINE_WEEKS) * WINDOW_DAYS * DAY) continue;
+    const period = age < WINDOW_DAYS * DAY ? 'recent' : 'prior';
+    const slot = period === 'recent' ? item.source : `${item.source}|${Math.floor(age / (WINDOW_DAYS * DAY))}`;
+    (period === 'recent' ? activeRecent : activePrior).add(slot);
     // A blog's own name does not count as news in its own posts ("Stripe" on Stripe's blog).
     if (!names.has(item.source)) names.set(item.source, new Set((item.source.toLowerCase().match(WORD) ?? []).filter((w) => w.length >= 3)));
     const ignore = names.get(item.source)!;
@@ -127,7 +156,7 @@ export function trendingPhrases(items: TrendItem[], now: number): Trend[] {
     for (const [key, shown] of phrasesOf(`${item.title}. ${item.summary ?? ''}`, ignore)) {
       let c = counts.get(key);
       if (!c) counts.set(key, (c = { shown: inTitle.get(key) ?? shown, recent: new Set(), prior: new Set(), links: new Map(), titled: 0 }));
-      c[period].add(item.source);
+      c[period].add(slot);
       if (period === 'recent') {
         c.links.set(item.link, at);
         if (inTitle.has(key)) c.titled++;
@@ -135,15 +164,19 @@ export function trendingPhrases(items: TrendItem[], now: number): Trend[] {
     }
   }
 
-  const ranked = [...counts.entries()]
-    .map(([key, c]) => {
-      const recent = c.recent.size;
-      const prior = c.prior.size;
-      return { key, c, recent, score: recent >= MIN_SOURCES && recent > prior ? (recent - prior) * ((recent + 1) / (prior + 1)) : 0 };
-    })
-    .filter((r) => r.score > 0)
-    // Best first; for equal scores the one used in more titles, then the shorter, which is the name itself ("valkey" over "valkey arrives").
-    .sort((a, b) => b.score - a.score || b.c.titled - a.c.titled || a.key.length - b.key.length || (a.key < b.key ? -1 : 1));
+  // Without a baseline nothing can be called a rise.
+  const ranked = activePrior.size
+    ? [...counts.entries()]
+        .map(([key, c]) => {
+          const recent = c.recent.size;
+          const rising = recent * activePrior.size > c.prior.size * activeRecent.size;
+          const score = recent >= MIN_SOURCES && rising ? logLikelihood(recent, activeRecent.size, c.prior.size, activePrior.size) : 0;
+          return { key, c, recent, score };
+        })
+        .filter((r) => r.score >= CRITICAL)
+        // Best first; for equal scores the one used in more titles, then the shorter, which is the name itself ("valkey" over "valkey arrives").
+        .sort((a, b) => b.score - a.score || b.c.titled - a.c.titled || a.key.length - b.key.length || (a.key < b.key ? -1 : 1))
+    : [];
 
   // Phrases that come from the same posts ("zig", "compiler" and "zig compiler" in three posts about one compiler) are one
   // story: keep only the best of them.
