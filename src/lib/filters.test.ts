@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchesTopics, toggleSource, visibleTopics } from './filters.ts';
+import { matchesTopics, toggleSource, topicChipPressed, visibleTopics } from './filters.ts';
 
 const set = (...a: string[]) => new Set(a);
 const SUB = 'AI and ML: ML Systems';
@@ -49,4 +49,17 @@ test('the input set is left alone', () => {
   const chosen = set('A');
   toggleSource(chosen, ['A', 'B', 'C'], 'B');
   assert.deepEqual([...chosen], ['A']);
+});
+
+test('the first chip (no topic) is pressed only when no topic is chosen and News is off', () => {
+  assert.equal(topicChipPressed('', set(), false), true);
+  assert.equal(topicChipPressed('', set('AI and ML'), false), false, 'a chosen topic takes the press from the first chip');
+  assert.equal(topicChipPressed('', set(SUB), false), false);
+  assert.equal(topicChipPressed('', set(), true), false, 'not in the News view');
+});
+
+test('a topic chip is pressed while its topic is chosen', () => {
+  assert.equal(topicChipPressed('AI and ML', set('AI and ML'), false), true);
+  assert.equal(topicChipPressed('Data', set('AI and ML'), false), false);
+  assert.equal(topicChipPressed('Data', set(), false), false);
 });

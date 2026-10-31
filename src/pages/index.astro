@@ -158,7 +158,7 @@ const tabBtn =
   import { fetchServerState, pushPending } from '../lib/sync.ts';
   import { TOPICS } from '../lib/categories.ts';
   import { decodeVector } from '../lib/stories.ts';
-  import { matchesTopics, toggleSource, visibleTopics } from '../lib/filters.ts';
+  import { matchesTopics, toggleSource, topicChipPressed, visibleTopics } from '../lib/filters.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
   import { ago, inSection, NEW_WITHIN_MS, NEWS_SECTIONS, newsTrends, storyCards, type NewsItem, type StoryCard } from '../lib/news.ts';
 
@@ -1035,7 +1035,7 @@ const tabBtn =
       }
       const value = btn.dataset.category ?? '';
       btn.hidden = newsOn && !!value;
-      btn.setAttribute('aria-pressed', String(value ? chosen.has(value) : !newsOn));
+      btn.setAttribute('aria-pressed', String(topicChipPressed(value, chosen, newsOn)));
     }
   };
 

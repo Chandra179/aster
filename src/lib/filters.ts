@@ -27,6 +27,13 @@ export function matchesTopics(postTopics: string[], chosen: ReadonlySet<string>)
   return false;
 }
 
+// Whether a chip in the topic row is pressed. The first chip has no topic (an empty value) and means "no topic chosen", so it
+// is pressed only while none is chosen, and not in the News view, where the topic chips are not in use. Any other chip is
+// pressed while its topic is chosen.
+export function topicChipPressed(value: string, chosen: ReadonlySet<string>, newsOn: boolean): boolean {
+  return value ? chosen.has(value) : !chosen.size && !newsOn;
+}
+
 // The source filter after tapping one source in the rail. `all` lists the sources that have posts under the current
 // topics. Tapping adds the source, or drops it when it is already chosen; an empty result, or every source chosen,
 // means no source filter, which is also what the rail shows as "All". `noSources` (everything unticked in the sheet)
