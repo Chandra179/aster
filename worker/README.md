@@ -117,7 +117,8 @@ curl http://127.0.0.1:8787/reads.json
 The Summarise button on a post calls `POST /api/summary` (`worker/src/summary.ts`). It is for signed-in readers, needs the
 database (migration `0004_summaries.sql`) and the Workers AI binding, and is on while `SUMMARY` is `"on"` in
 `wrangler.jsonc`. The Worker fetches the post page (only on the hosts of the sources in `src/data/sources.json`),
-sends up to 12,000 characters (the start and end of a longer article) to `SUMMARY_MODEL`, and keeps the 3 bullets in D1, so a post is summarised once. Each UTC
+sends up to 12,000 characters (the start and end of a longer article) to `SUMMARY_MODEL` with the post's title and description (read from the stored
+posts, not from the request, which carries only the link), and keeps the 3 bullets in D1, so a post is summarised once. Each UTC
 day it makes at most `SUMMARY_PER_USER_DAY` (20 in wrangler.jsonc, 10 if unset) summaries per reader and `SUMMARY_SITE_DAY` (300) in total, so the free
 10,000-neuron allowance is shared safely with the topic stage. Cached summaries are always free to read.
 A unit of the allowance is taken just before the model runs and given back only if the model errors, so a request that ends
