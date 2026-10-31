@@ -793,8 +793,7 @@ const tabBtn =
     return li;
   }
 
-  // The news part of the Sources list: each outlet with its real logo (a wide wordmark, on white so dark ones stay readable)
-  // and country. Post counts are known once the News view has loaded.
+  // The news part of the Sources list: each outlet with its icon, drawn as in the blog rows, and country. Post counts are known once the News view has loaded.
   // What the list says of an outlet: not loaded, never read, every feed failing, or its posts in the last two days.
   function newsOutletState(o: { outlet: string; feeds: string[] }, posts: number): { text: string; bad: boolean } {
     if (newsPhase !== 'ready') return { text: 'Open News to load', bad: false };
@@ -817,16 +816,7 @@ const tabBtn =
       ...newsMeta.map((o) => {
         const li = el('li', 'flex flex-wrap items-center justify-between gap-x-4 gap-y-1');
         const name = el('span', 'flex items-center gap-2 text-zinc-900 dark:text-zinc-100');
-        const mark = el('span', 'flex h-7 w-24 shrink-0 items-center justify-center rounded bg-white px-1.5 ring-1 ring-zinc-200 dark:ring-zinc-700');
-        if (o.logo) {
-          const img = document.createElement('img');
-          img.src = o.logo;
-          img.alt = '';
-          img.loading = 'lazy';
-          img.className = 'max-h-5 max-w-full object-contain';
-          mark.append(img);
-        } else mark.append(el('span', 'text-xs font-semibold text-zinc-700', o.outlet[0].toUpperCase()));
-        name.append(mark, o.country ? `${o.outlet} · ${o.country}` : o.outlet);
+        name.append(logoEl(o.outlet), o.country ? `${o.outlet} · ${o.country}` : o.outlet);
         const state = newsOutletState(o, counts.get(o.outlet) ?? 0);
         li.append(name, el('span', state.bad ? 'text-amber-800 dark:text-amber-400' : 'text-zinc-600 dark:text-zinc-400', state.text));
         return li;
