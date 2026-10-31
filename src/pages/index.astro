@@ -627,8 +627,17 @@ const tabBtn =
       return null;
     }
   }
+  // Runs fn when the browser is idle. Always resolves, even if fn throws: a caller that awaits this (the first draw of a
+  // ?news=1 link does) must not be left waiting for work that failed.
   const whenIdle = (fn: () => void) => new Promise<void>((resolve) => {
-    const run = () => { fn(); resolve(); };
+    const run = () => {
+      try {
+        fn();
+      } catch (err) {
+        console.error('idle work failed', err);
+      }
+      resolve();
+    };
     if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 1500 });
     else setTimeout(run, 30);
   });
@@ -637,42 +646,53 @@ const tabBtn =
   function updateNewsCards() {
     if (newsCardsFrom && newsCardsFrom[0] === newsItems && newsCardsFrom[1] === newsVectors) return;
     newsCardsFrom = [newsItems, newsVectors];
+    // Empty if the grouping below throws (whenIdle logs it): no stories, rather than the previous set's.
+    newsCards = [];
     newsCards = newsVectors ? storyCards(newsTrends(newsItems as NewsItem[], newsVectors, Date.now(), (outlet) => countryOf.get(outlet) || outlet), newsByLink as Map<string, NewsItem>) : [];
     if (newsStory && !newsCards.some((c) => c.headline === newsStory)) newsStory = '';
   }
 
-  // Fetches the news posts (drawn at once) and then their vectors (the strip of stories). Never throws.
+  // Fetches the news posts (drawn at once) and then their vectors (the strip of stories).
+  async function loadNews() {
+    if (!newsItems.length) newsPhase = 'loading';
+    const posts = await fetchJson<{ items: NewsPost[]; feeds?: { name: string; ok: number | null; error: string | null; checked_at: string | null }[] }>('/api/news');
+    if (!posts) {
+      if (!newsItems.length) newsPhase = 'failed';
+      newsLoading = null;
+      if (newsOn) render();
+      return;
+    }
+    newsItems = posts.items.filter((i) => isHttpUrl(i.link)).map((i) => ({ ...i, categories: [i.section] }));
+    newsFeeds = new Map((posts.feeds ?? []).map((f) => [f.name, f]));
+    newsSectionsPresent = new Set(newsItems.map((i) => i.section));
+    chipsFadedFor = null;
+    newsByLink.clear();
+    for (const i of newsItems) {
+      newsByLink.set(i.link, i);
+      byLink.set(i.link, i);
+    }
+    newsIndex = null;
+    newsPhase = 'ready';
+    newsAvailable = true;
+    newsLoadedAt = Date.now();
+    refreshSources();
+    if (newsOn) render();
+    const body = await fetchJson<{ vectors?: Record<string, string> }>('/api/news-vectors');
+    const map = new Map(Object.entries(body?.vectors ?? {}).map(([link, v]) => [link, decodeVector(v)] as const));
+    newsVectors = map.size ? map : null;
+    await whenIdle(updateNewsCards);
+    if (newsOn) render();
+  }
+
+  // Never rejects: callers wait on this before the first draw (a ?news=1 link), and a failure here (a bad vector, a post
+  // that does not parse) must show what there is, not "Posts could not be loaded". The next call tries again.
   function ensureNews(): Promise<void> {
-    return (newsLoading ??= (async () => {
-      if (!newsItems.length) newsPhase = 'loading';
-      const posts = await fetchJson<{ items: NewsPost[]; feeds?: { name: string; ok: number | null; error: string | null; checked_at: string | null }[] }>('/api/news');
-      if (!posts) {
-        if (!newsItems.length) newsPhase = 'failed';
-        newsLoading = null;
-        if (newsOn) render();
-        return;
-      }
-      newsItems = posts.items.filter((i) => isHttpUrl(i.link)).map((i) => ({ ...i, categories: [i.section] }));
-      newsFeeds = new Map((posts.feeds ?? []).map((f) => [f.name, f]));
-      newsSectionsPresent = new Set(newsItems.map((i) => i.section));
-      chipsFadedFor = null;
-      newsByLink.clear();
-      for (const i of newsItems) {
-        newsByLink.set(i.link, i);
-        byLink.set(i.link, i);
-      }
-      newsIndex = null;
-      newsPhase = 'ready';
-      newsAvailable = true;
-      newsLoadedAt = Date.now();
-      refreshSources();
+    return (newsLoading ??= loadNews().catch((err) => {
+      console.error('news failed', err);
+      newsLoading = null;
+      if (!newsItems.length) newsPhase = 'failed';
       if (newsOn) render();
-      const body = await fetchJson<{ vectors?: Record<string, string> }>('/api/news-vectors');
-      const map = new Map(Object.entries(body?.vectors ?? {}).map(([link, v]) => [link, decodeVector(v)] as const));
-      newsVectors = map.size ? map : null;
-      await whenIdle(updateNewsCards);
-      if (newsOn) render();
-    })());
+    }));
   }
 
   // Whether the Worker has news set up (it answers from its settings, without a query). Then the News chip appears.
