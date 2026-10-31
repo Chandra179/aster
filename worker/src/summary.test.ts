@@ -56,7 +56,7 @@ test('parseBullets gives nothing when the reply is not a summary', () => {
 
 test('parseBullets shortens a very long line', () => {
   const [first] = parseBullets(`- ${'word '.repeat(200)}\n- A second short bullet here.`);
-  assert.ok(first!.length <= 700);
+  assert.ok(first!.length <= 450);
 });
 
 test('hostAllowed accepts the listed hosts and their subdomains over https only', () => {
