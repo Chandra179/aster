@@ -152,7 +152,7 @@ test('phrases that appear in the same posts are one trend that lists all their b
   const items = [
     post('A', 'Valkey and Dragonfly compared', 1),
     post('B', 'Valkey versus Dragonfly', 1),
-    post('C', 'Moving from Redis to Valkey', 2, 'We also looked at Dragonfly.'),
+    post('C', 'Moving from Redis to Valkey and Dragonfly', 2),
     post('D', 'Dragonfly benchmarks', 2),
     ...quiet(['A', 'B', 'C', 'D'], 9),
   ];
@@ -160,6 +160,14 @@ test('phrases that appear in the same posts are one trend that lists all their b
   assert.equal(found.length, 1);
   assert.equal(found[0]!.sources, 4);
   assert.equal(found[0]!.links.length, 4);
+});
+
+test('only titles are counted, not summaries', () => {
+  const items = [
+    ...['A', 'B', 'C'].map((s) => post(s, 'Weekly notes', 1, 'We moved to Valkey this week.')),
+    ...quiet(['A', 'B', 'C'], 9),
+  ];
+  assert.deepEqual(trendingPhrases(items, NOW), []);
 });
 
 test('at most five trends are shown', () => {

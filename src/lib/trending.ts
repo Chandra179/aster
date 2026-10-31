@@ -1,5 +1,4 @@
-// What several blogs are writing about this week. Phrases of one to three words are taken from post titles and summaries
-// and counted by how many different blogs used them in the last 7 days, against the 3 weeks before. Counting blogs, not
+// What several blogs are writing about this week. Phrases of one to three words are taken from post titles and counted by how many different blogs used them in the last 7 days, against the 3 weeks before. Counting blogs, not
 // posts, keeps one busy blog from making a topic trend. Each phrase is then tested with Dunning's log-likelihood ratio (G²)
 // on the share of active blogs that used it this week against the share of active blog-weeks that used it before, so a
 // quiet or busy week moves every phrase alike and a 2-to-3 wobble is not mistaken for a rise. Words that are always
@@ -21,7 +20,7 @@ export const MIN_LIFT = 3;
 // the smaller one: a big generic phrase would then swallow every topic whose posts it happens to contain.)
 const SAME_STORY = 0.4;
 // A single word must be written with a capital (a name or an acronym: "Valkey", "MCP") in at least this share of its
-// mid-sentence uses in summaries; "learning" and "process" are almost always lowercase.
+// mid-sentence uses in summaries (titles are no use for this: headlines capitalise every word); "learning" and "process" are almost always lowercase.
 const NAMED_SHARE = 0.5;
 
 export interface TrendItem {
@@ -139,8 +138,6 @@ interface Counts {
   // "blog|week" pairs that used it in the weeks before.
   prior: Set<string>;
   links: Map<string, number>;
-  // Posts whose title (not just the summary) has the phrase: a phrase people put in headlines is the better name.
-  titled: number;
 }
 
 // Dunning's G² for the 2x2 table [[a, n1 - a], [c, n2 - c]]: how unlikely it is that this week and the baseline use the
@@ -182,15 +179,11 @@ export function trendingPhrases(items: TrendItem[], now: number): Trend[] {
     if (!names.has(item.source)) names.set(item.source, new Set((item.source.toLowerCase().match(WORD) ?? []).filter((w) => w.length >= 3)));
     const ignore = names.get(item.source)!;
     if (item.summary) tallyCasing(item.summary, casing);
-    const inTitle = phrasesOf(item.title, ignore);
-    for (const [key, shown] of phrasesOf(`${item.title}. ${item.summary ?? ''}`, ignore)) {
+    for (const [key, shown] of phrasesOf(item.title, ignore)) {
       let c = counts.get(key);
-      if (!c) counts.set(key, (c = { shown: inTitle.get(key) ?? shown, recent: new Set(), prior: new Set(), links: new Map(), titled: 0 }));
+      if (!c) counts.set(key, (c = { shown, recent: new Set(), prior: new Set(), links: new Map() }));
       c[period].add(slot);
-      if (period === 'recent') {
-        c.links.set(item.link, at);
-        if (inTitle.has(key)) c.titled++;
-      }
+      if (period === 'recent') c.links.set(item.link, at);
     }
   }
 
@@ -205,8 +198,8 @@ export function trendingPhrases(items: TrendItem[], now: number): Trend[] {
           return { key, c, recent, score };
         })
         .filter((r) => r.score >= CRITICAL)
-        // Best first; for equal scores the one used in more titles, then the shorter, which is the name itself ("valkey" over "valkey arrives").
-        .sort((a, b) => b.score - a.score || b.c.titled - a.c.titled || a.key.length - b.key.length || (a.key < b.key ? -1 : 1))
+        // Best first; for equal scores the shorter, which is the name itself ("valkey" over "valkey arrives").
+        .sort((a, b) => b.score - a.score || a.key.length - b.key.length || (a.key < b.key ? -1 : 1))
     : [];
 
   // Phrases that come from the same posts ("zig", "compiler" and "zig compiler" in three posts about one compiler) are one
