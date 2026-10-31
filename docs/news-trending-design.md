@@ -9,7 +9,7 @@ General news (world, politics, economy, finance) gets its own view, **News**, wi
 | Posts per source per day | ~0.4 | roughly 10–100 per feed |
 | Posts the grouping sees | ~100 in 7 days | ~250 in 24 h, ~350 in 48 h (13 outlets) |
 | Window | 7 days | 48 hours: feeds list only 1–2 days, and stories found stop growing after that |
-| What ranks a story | blogs that covered it | outlets, weighed by how recently the story was updated; a story whose newest post is over 36 h old is dropped |
+| What ranks a story | blogs that covered it | each outlet counts once, by its newest post on the story, halving every 12 h (so many outlets writing now beat many writing yesterday), plus 10% for each extra country among the outlets (up to 3); a story whose newest post is over 36 h old is dropped |
 | Name of a story | the phrase its titles share | the headline of its most central post (headlines share names like "Binance" that would name every story about them alike) |
 | Topics | word rules, AI fallback | the section of the feed (World, Business, Politics); no classification |
 
@@ -45,5 +45,5 @@ Write about 25 pairs that must (and must not) be one story into `worker/eval/new
 - English only (the embedding model).
 - No fallback to word counts: without vectors the strip is hidden and the list still shows.
 - The grouping can run long on a slow phone with many posts; if it does, move it to a Web Worker (the CSP already allows a same-origin worker).
-- The Sources list at the bottom shows the news outlets with real logos (`public/logos/news/`, wide wordmarks, so chips and story cards keep letter discs). No Japan Times or Viet Nam News logo file (the first answered 403, the second was not supplied). A news post has no Summarise button (its host is not on the summary allow-list).
-- Xinhua's feed has not been updated since 2017 and Tempo's is Indonesian and days old, so neither produces posts in the 48 h window; they stay listed so they appear if the feeds revive.
+- Each outlet has a square 128 px icon under `public/logos/news/icons/`, drawn like the blog logos (a one-colour mask in `iconColor`, or as it is with `iconOriginal`) on the chips, story cards, post lines and in the Sources list. Tempo and Viet Nam News have none (their favicons carry a grey background) and show a letter disc. A news post has no Summarise button (its host is not on the summary allow-list).
+- Xinhua's feed has not been updated since 2017, so it produces no posts in the 48 h window; it stays listed so it appears if the feed revives. Tempo's first feed (`rss.tempo.co/nasional`) was Indonesian and days old; the English one at `rss.tempo.co/` is current (renamed "Tempo · English" so it did not inherit the old feed's read state).

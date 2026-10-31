@@ -31,9 +31,13 @@ export interface StoryOptions {
   windowHours?: number;
   // What a story is called: the phrase most of its titles share (blogs), or the headline of its most central post (news).
   name?: 'phrase' | 'headline';
-  // 'size' puts the story with the most blogs first; 'fresh' weighs that by how recently the story was updated, and
-  // drops a story whose newest post is old, because news that nobody has written about for a day is not trending.
+  // 'size' puts the story with the most blogs first; 'fresh' counts each outlet by how recently it last wrote about the
+  // story (so many outlets writing now beat many outlets writing yesterday), and drops a story whose newest post is old,
+  // because news that nobody has written about for a day is not trending.
   rank?: 'size' | 'fresh';
+  // The country an outlet is from. With 'fresh', a story covered from several countries ranks a little higher than one
+  // covered from a single country.
+  countryOf?: (source: string) => string;
 }
 
 // News is a story that outlets covered within the last two days; the feeds list little more than that. These settings are
@@ -42,6 +46,9 @@ export interface StoryOptions {
 export const NEWS_WINDOW_HOURS = 48;
 export const FRESH_HALF_LIFE_HOURS = 12;
 export const FRESH_STALE_HOURS = 36;
+// Each country beyond the first adds this much to a story's score, for up to COUNTRY_BONUS_MAX extra countries.
+export const COUNTRY_BONUS = 0.1;
+const COUNTRY_BONUS_MAX = 3;
 const HOUR = 60 * 60 * 1000;
 
 export const ENGINEERING_STORIES: StoryOptions = { unit: 'source', minCount: 2, maxGroups: 5, zLink: Z_LINK_ENGINEERING };
@@ -245,14 +252,26 @@ export function storyTrends(items: TrendItem[], vectors: ReadonlyMap<string, Int
   const { unit = 'source', maxGroups = 5, rank = 'size' } = options;
   const result = findStories(items, vectors, now, options);
   const size = (s: Story) => (unit === 'post' ? s.members.length : new Set(s.members.map((m) => result.posts[m]!.source)).size);
-  // Hours since the story's newest post, for ranking by freshness.
+  // Hours since the story's newest post, for dropping stories nobody has written about lately.
   const quiet = (s: Story) => Math.max(0, (now - Math.max(...s.members.map((m) => Date.parse(result.posts[m]!.date)))) / HOUR);
-  const score = (s: Story) => (rank === 'fresh' ? size(s) * 0.5 ** (quiet(s) / FRESH_HALF_LIFE_HOURS) : size(s));
+  // Each outlet counts once, by its newest post on the story, halving every FRESH_HALF_LIFE_HOURS.
+  const heat = (s: Story) => {
+    const newest = new Map<string, number>();
+    for (const m of s.members) {
+      const post = result.posts[m]!;
+      newest.set(post.source, Math.max(newest.get(post.source) ?? 0, Date.parse(post.date)));
+    }
+    let sum = 0;
+    for (const at of newest.values()) sum += 0.5 ** (Math.max(0, now - at) / HOUR / FRESH_HALF_LIFE_HOURS);
+    const countries = options.countryOf ? new Set([...newest.keys()].map(options.countryOf)).size : 1;
+    return sum * (1 + COUNTRY_BONUS * Math.min(countries - 1, COUNTRY_BONUS_MAX));
+  };
   return result.stories
     .filter((s) => rank !== 'fresh' || quiet(s) <= FRESH_STALE_HOURS)
-    .sort((a, b) => score(b) - score(a) || size(b) - size(a) || b.z - a.z)
+    .map((story) => ({ story, score: rank === 'fresh' ? heat(story) : size(story) }))
+    .sort((a, b) => b.score - a.score || size(b.story) - size(a.story) || b.story.z - a.story.z)
     .slice(0, maxGroups)
-    .map((story) => ({
+    .map(({ story }) => ({
       phrase: nameOf(result, story, options),
       sources: size(story),
       links: story.members

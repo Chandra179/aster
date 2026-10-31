@@ -71,11 +71,11 @@ test('news trends use the news settings: outlets, two days, a headline', () => {
   assert.ok(['Poland court stand-off', 'Riot police sent to Poland court'].includes(story!.phrase));
 });
 
-test('every news feed has a known section and its logo file exists', () => {
+test('every news feed has a known section, a country and its icon file', () => {
   assert.ok(newsSources.length > 0);
   for (const f of newsSources) {
     assert.ok(NEWS_SECTIONS.includes(f.section), `${f.name}: unknown section ${f.section}`);
-    if ('logo' in f && f.logo) assert.ok(existsSync(new URL(`../../public${f.logo}`, import.meta.url)), `${f.name}: missing ${f.logo}`);
+    assert.ok(f.country, `${f.name}: no country`);
     if ('icon' in f && f.icon) assert.ok(existsSync(new URL(`../../public${f.icon}`, import.meta.url)), `${f.name}: missing ${f.icon}`);
   }
   assert.equal(new Set(newsSources.map((f) => f.feedUrl)).size, newsSources.length, 'duplicate feed url');

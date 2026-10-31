@@ -11,10 +11,10 @@ const sourceMeta = Object.fromEntries(
 
 // The news outlets for the Sources list (an outlet's feeds count as one), known at build time so the list needs no request.
 const outletMeta = [...newsSources.reduce((byOutlet, n) => {
-  const o = byOutlet.get(n.outlet) ?? { outlet: n.outlet, country: n.country ?? '', logo: n.logo ?? '', icon: n.icon ?? '', iconColor: n.iconColor ?? '', feeds: [] as string[] };
+  const o = byOutlet.get(n.outlet) ?? { outlet: n.outlet, country: n.country ?? '', icon: n.icon ?? '', iconColor: n.iconColor ?? '', iconOriginal: !!n.iconOriginal, feeds: [] as string[] };
   o.feeds.push(n.name);
   return byOutlet.set(n.outlet, o);
-}, new Map<string, { outlet: string; country: string; logo: string; icon: string; iconColor: string; feeds: string[] }>()).values()];
+}, new Map<string, { outlet: string; country: string; icon: string; iconColor: string; iconOriginal: boolean; feeds: string[] }>()).values()];
 
 const iconBtn =
   'inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800';
@@ -89,9 +89,8 @@ const tabBtn =
   <div id="news-bar" hidden class="mt-3">
     <p id="news-note" class="mt-2 text-sm text-zinc-600 empty:hidden dark:text-zinc-400"></p>
     <ul id="news-stories" aria-label="Top stories" class="thin-scroll mt-2 flex snap-x gap-3 overflow-x-auto pb-2 empty:hidden"></ul>
-    <div id="news-state-box" hidden class="mt-3 flex items-center justify-between gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
+    <div id="news-state-box" hidden class="mt-3 rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
       <span id="news-state-text" role="status"></span>
-      <button id="news-clear" type="button" class="font-semibold underline">Show all</button>
     </div>
   </div>
 
@@ -358,9 +357,10 @@ const tabBtn =
   const meta = new Map<string, { logo?: string; icon?: string; color?: string; category?: string; kind?: string }>(
     Object.entries(JSON.parse($('source-meta').textContent ?? '{}')),
   );
-  const newsMeta: { outlet: string; country: string; logo: string; icon: string; iconColor: string; feeds: string[] }[] = JSON.parse($('news-outlets').textContent ?? '[]');
+  const newsMeta: { outlet: string; country: string; icon: string; iconColor: string; iconOriginal: boolean; feeds: string[] }[] = JSON.parse($('news-outlets').textContent ?? '[]');
   // Outlets draw their square icon where a tech source draws its glyph (see logoEl): as a one-colour shape, or as it is.
-  for (const o of newsMeta) if (o.icon) meta.set(o.outlet, o.iconColor === 'original' ? { icon: o.icon } : { logo: o.icon, color: o.iconColor || undefined });
+  for (const o of newsMeta) if (o.icon) meta.set(o.outlet, o.iconOriginal ? { icon: o.icon } : { logo: o.icon, color: o.iconColor || undefined });
+  const countryOf = new Map(newsMeta.map((o) => [o.outlet, o.country]));
   // What the Worker last found when it read each news feed, by feed name; empty until the News view has loaded.
   let newsFeeds = new Map<string, { ok: number | null; error: string | null; checked_at: string | null }>();
   // The sections that have posts, so the section chips of an empty one stay hidden.
@@ -637,7 +637,7 @@ const tabBtn =
   function updateNewsCards() {
     if (newsCardsFrom && newsCardsFrom[0] === newsItems && newsCardsFrom[1] === newsVectors) return;
     newsCardsFrom = [newsItems, newsVectors];
-    newsCards = newsVectors ? storyCards(newsTrends(newsItems as NewsItem[], newsVectors, Date.now()), newsByLink as Map<string, NewsItem>) : [];
+    newsCards = newsVectors ? storyCards(newsTrends(newsItems as NewsItem[], newsVectors, Date.now(), (outlet) => countryOf.get(outlet) || outlet), newsByLink as Map<string, NewsItem>) : [];
     if (newsStory && !newsCards.some((c) => c.headline === newsStory)) newsStory = '';
   }
 
@@ -990,12 +990,6 @@ const tabBtn =
       $('news-state-text').textContent = `${shown.length} post${shown.length === 1 ? '' : 's'} about ${picked.headline} from ${outlets} outlet${outlets === 1 ? '' : 's'}`;
     }
   }
-
-  $('news-clear').addEventListener('click', () => {
-    newsStory = '';
-    visible = PAGE_SIZE;
-    go();
-  });
 
   function categoryChip(label: string, value: string) {
     const btn = el('button', chipClass, label);

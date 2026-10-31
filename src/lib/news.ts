@@ -10,13 +10,13 @@ export interface NewsSource {
   name: string;
   outlet: string;
   section: string;
-  // Where the outlet is based, and its logo under /logos/news/ (a wide wordmark, shown in the Sources list).
+  // Where the outlet is based. Stories covered from several countries rank higher.
   country?: string;
-  logo?: string;
-  // A square icon (128 px) for the round chips and story cards, where a wordmark would be unreadable.
+  // A square icon (128 px, under /logos/news/icons/) for the chips, story cards and Sources list. Drawn as a one-colour
+  // shape like the blog logos, in iconColor ("#rrggbb", or none for the text colour), or as it is when iconOriginal is set.
   icon?: string;
-  // How the icon is drawn: a colour ("#rrggbb", or "" for the text colour) paints it as a one-colour shape like the blog logos; "original" shows it as it is.
   iconColor?: string;
+  iconOriginal?: boolean;
   // Cut the feed to this many characters before parsing, for a feed that is slow to parse; default NEWS_FEED_CHARS in the Worker.
   maxChars?: number;
   siteUrl: string;
@@ -47,8 +47,8 @@ export interface StoryCard {
 // A story whose newest post is this recent is marked new.
 export const NEW_WITHIN_MS = 3 * 60 * 60 * 1000;
 
-export function newsTrends(items: NewsItem[], vectors: ReadonlyMap<string, Int8Array>, now: number): Trend[] {
-  return storyTrends(items, vectors, now, NEWS_STORIES);
+export function newsTrends(items: NewsItem[], vectors: ReadonlyMap<string, Int8Array>, now: number, countryOf?: (outlet: string) => string): Trend[] {
+  return storyTrends(items, vectors, now, countryOf ? { ...NEWS_STORIES, countryOf } : NEWS_STORIES);
 }
 
 export function storyCards(trends: Trend[], byLink: ReadonlyMap<string, NewsItem>): StoryCard[] {

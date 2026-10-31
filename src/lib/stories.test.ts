@@ -172,6 +172,40 @@ test('news: a fresh story of two outlets ranks above an older one of three', () 
   assert.deepEqual(bySize.map((t) => t.sources), [3, 2]);
 });
 
+test('news: outlets writing now count for more than outlets that wrote a day ago, and one fresh post does not revive an old story', () => {
+  const items = [
+    // Three outlets, two of them a day ago and one just now.
+    post('BBC News', 'Old story one', 'older', 25 * HOURS),
+    post('CNBC', 'Old story two', 'older', 26 * HOURS),
+    post('Sky News', 'Old story three', 'older', 1 * HOURS),
+    // Three outlets, all within the last two hours.
+    post('The Guardian', 'Hot story one', 'hot', 1 * HOURS),
+    post('Al Jazeera', 'Hot story two', 'hot', 1.5 * HOURS),
+    post('France 24', 'Hot story three', 'hot', 2 * HOURS),
+    ...outlets(60),
+  ];
+  const ranked = storyTrends(items, vectors, NOW, NEWS_STORIES);
+  assert.equal(ranked.length, 2);
+  assert.ok(ranked[0]!.phrase.startsWith('Hot story'));
+});
+
+test('news: a story covered from several countries ranks above one covered from a single country', () => {
+  const country = (o: string) => (['BBC News', 'Sky News', 'The Guardian'].includes(o) ? 'United Kingdom' : o);
+  const items = [
+    post('BBC News', 'Home story one', 'home', 1 * HOURS),
+    post('Sky News', 'Home story two', 'home', 1 * HOURS),
+    post('The Guardian', 'Home story three', 'home', 1 * HOURS),
+    post('CNBC', 'Abroad story one', 'abroad', 1 * HOURS),
+    post('Al Jazeera', 'Abroad story two', 'abroad', 1 * HOURS),
+    post('France 24', 'Abroad story three', 'abroad', 1 * HOURS),
+    ...outlets(60),
+  ];
+  const plain = storyTrends(items, vectors, NOW, NEWS_STORIES);
+  const withCountries = storyTrends(items, vectors, NOW, { ...NEWS_STORIES, countryOf: country });
+  assert.ok(withCountries[0]!.phrase.startsWith('Abroad story'));
+  assert.equal(plain.length, 2);
+});
+
 test('news: one outlet writing many posts about an event is not a story', () => {
   const items = [...Array.from({ length: 4 }, (_, i) => post('BBC News', `Live: election night update ${i}`, 'election', (i + 1) * HOURS)), ...outlets(60)];
   assert.deepEqual(storyTrends(items, vectors, NOW, NEWS_STORIES), []);
