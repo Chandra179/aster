@@ -1,0 +1,40 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Engineering Reads (`aster`, https://aster.chan179.com): an Astro static page plus one Cloudflare Worker that aggregates ~47 engineering and research blogs. `architecture.md` is the detailed design (read it before changing ingest, storage, AI or auth); `worker/README.md` has deploy and setup steps; `docs/ai-classification-design.md` covers the topic classifier.
+
+## Commands
+
+```sh
+npm test                      # all unit tests (node:test, no build needed; the SQL tests need Node 22 for node:sqlite)
+node --disable-warning=ExperimentalWarning --test --experimental-strip-types src/lib/trending.test.ts   # one test file
+npx astro check               # type-check .astro and .ts (the page script in src/pages/index.astro is only checked here)
+npm run build                 # astro check + astro build -> dist/
+make local                    # build, then run the Worker at http://127.0.0.1:8787 (wrangler dev --local)
+make ingest                   # with `make local` running: trigger every source once
+make deploy                   # test, build, apply D1 migrations, wrangler deploy
+npm run eval:rules            # score the word-rule topic classifier on worker/eval/labels.json
+```
+
+There is no linter. TypeScript runs directly under Node (`--experimental-strip-types`): use `.ts` extensions in relative imports and no TS-only runtime features (enums, parameter properties). New test files must be added to the `test` script in `package.json`.
+
+Scripts that use the same code as the site against real data:
+- `scripts/trending-now.ts [--file reads.json] [--json]`: word-count Trending (fetches the feeds unless `--file`).
+- `scripts/stories-now.ts reads.json vectors.json [--pairs] [--z-link N --neighbours N --z-avg N]`: Trending by meaning, for tuning on saved copies of `/reads.json` and `/api/vectors`.
+
+## Architecture (the parts that span files)
+
+- **One Worker serves everything** (`worker/src/index.ts`). `assets.run_worker_first` in `worker/wrangler.jsonc` routes only `/reads.*`, `/auth/*`, `/api/*` to code; everything else is the static `dist/` build. `src/lib/*` is shared by the page and the Worker (the Worker imports it by relative path), so it must stay free of DOM and Node-only APIs.
+- **Cloudflare free plan limits drive the design**: 10 ms CPU per invocation, 1,000 KV writes/day, 50 subrequests, 10,000 AI neurons/day. That is why each cron run ingests only the one most overdue source, why `/reads.json` is stored pre-built in KV and passed through unparsed, and why heavy work (Trending grouping) runs in the browser. Avoid adding per-request CPU or KV writes.
+- **Three crons** (`wrangler.jsonc`, constants in the code must match): `*/5` ingest (`ingest.ts`), `2-59/5` user feeds (`userfeeds.ts`), `1-59/10` embeddings (`vectors.ts`). Separate crons exist to get separate CPU budgets.
+- **Sources** are `src/data/sources.json` (name, feedUrl, `category`, optional `kind`: `Research` or `News`). Stored state is a text format (`FORMAT` in `worker/src/store.ts`); changing what is stored means bumping `CACHE_VERSION` in `ingest.ts` so old posts are re-read.
+- **Topics**: word rules in `src/lib/categories.ts` first; posts they cannot place go to the AI stage (`ai-classify.ts`, `ai-topics.ts`, bge-small embeddings vs topic centres built from rule-confident posts). Gated by `AI_CLASSIFY`.
+- **Trending** (the page's "Trending" and "Research trends" chips): sources of `kind` Research or News are one group, everything else the other. `src/lib/stories.ts` groups posts by meaning from the vectors at `GET /api/vectors` (Worker `vectors.ts`, KV `vec:v1`); until 80% of the week's posts have a vector, `src/lib/trending.ts` (title-word counts) is the fallback. Grouping settings (`Z_LINK`, `NEIGHBOURS`, `Z_AVG`) are untuned guesses until checked with `scripts/stories-now.ts` on real vectors.
+- **Page** is one large script in `src/pages/index.astro` (state, filters, URL sync, rendering by hand with `el()`); filters live in `src/lib/filters.ts`, read/saved state in `read-state.ts` and `sync.ts`. Sign-in (Google OAuth + D1) and AI summaries (`/api/summary`, signed-in only, daily limits) are optional and off until configured.
+
+## Working here
+
+- Secrets go in with `wrangler secret put`, never in `wrangler.jsonc` (ids and public client id there are fine). `AI_EVAL` must not be added to the file.
+- `worker/README.md` says a push to `main` builds and deploys when Workers Builds is connected; check before assuming a push to `main` is safe or inert.
+- Cloudflare-specific behaviour (cron, KV, AI, placement) cannot be run here; reproduce logic with the fakes in the `worker/src/*.test.ts` files (fake `KVNamespace`, fake `Ai`).
