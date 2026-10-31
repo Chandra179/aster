@@ -44,10 +44,10 @@ interface FeedRow {
   last_modified: string | null;
 }
 
-export type NewsFetcher = (source: Source, previous?: Validators) => Promise<FetchResult>;
+export type NewsFetcher = (source: Source, previous?: Validators, maxChars?: number) => Promise<FetchResult>;
 
-const readFeed: NewsFetcher = (source, previous) =>
-  fetchWithRetry(source, { retries: RETRIES }, (s) => fetchFeedConditional(s, previous, { categorize: false, maxChars: NEWS_FEED_CHARS }));
+const readFeed: NewsFetcher = (source, previous, maxChars = NEWS_FEED_CHARS) =>
+  fetchWithRetry(source, { retries: RETRIES }, (s) => fetchFeedConditional(s, previous, { categorize: false, maxChars }));
 
 const asSource = (f: NewsSource): Source => ({ name: f.name, siteUrl: f.siteUrl, feedUrl: f.feedUrl });
 
@@ -96,7 +96,7 @@ async function readOne(db: D1Database, feed: NewsSource, row: FeedRow | undefine
   const previous = row?.ok && (row.etag || row.last_modified) ? { etag: row.etag ?? undefined, lastModified: row.last_modified ?? undefined } : undefined;
   let result: FetchResult;
   try {
-    result = await fetcher(asSource(feed), previous);
+    result = await fetcher(asSource(feed), previous, feed.maxChars ?? NEWS_FEED_CHARS);
   } catch (err) {
     const wait = err instanceof FeedError ? err.retryAfterMs : undefined;
     const retryAt = wait && wait > RETRY_AFTER_MS ? iso(at + Math.min(wait, MAX_RETRY_AFTER_MS)) : null;
@@ -152,7 +152,7 @@ async function embedPending(env: Env, db: D1Database, at: number): Promise<numbe
 const CACHE_CONTROL = 'public, max-age=300, stale-while-revalidate=3600';
 const headers = (full: boolean) => ({ 'content-type': 'application/json; charset=utf-8', 'cache-control': full ? CACHE_CONTROL : 'public, max-age=60' });
 
-// GET /api/news (the last 48 hours of posts, without vectors) and GET /api/news-vectors ({ model, vectors: { link: base64 } }),
+// GET /api/news (the last 48 hours of posts, without vectors, and the state of each feed) and GET /api/news-vectors ({ model, vectors: { link: base64 } }),
 // kept at the edge for five minutes like /reads.json so a crowd of readers costs one query. Two requests so the list can be
 // drawn before the vectors have arrived. 404 where news is not set up.
 export async function serveNews(
@@ -178,7 +178,9 @@ export async function serveNews(
   if (kind === 'posts') {
     const rows = (await db.prepare('SELECT link, outlet AS source, section, title, summary, date FROM news_posts WHERE date >= ?1 ORDER BY date DESC').bind(since).all()).results;
     any = rows.length > 0;
-    body = JSON.stringify({ items: rows });
+    // Each feed's last read, so the page can tell a feed that failed from one that is quiet (24 small rows).
+    const feeds = (await db.prepare('SELECT name, ok, error, checked_at FROM news_feeds').all()).results;
+    body = JSON.stringify({ items: rows, feeds });
   } else {
     const model = modelOf(env);
     const rows = (await db.prepare('SELECT link, vector FROM news_posts WHERE date >= ?1 AND model IS ?2 AND vector IS NOT NULL').bind(since, model).all<{ link: string; vector: string }>()).results;

@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, inSection, newsTrends, storyCards, type NewsItem } from './news.ts';
+import { existsSync } from 'node:fs';
+import newsSources from '../data/news-sources.json' with { type: 'json' };
+import { ago, inSection, NEWS_SECTIONS, newsTrends, storyCards, type NewsItem } from './news.ts';
 import { decodeVector, encodeVector } from './stories.ts';
 
 const NOW = Date.UTC(2026, 9, 31, 12);
@@ -67,4 +69,13 @@ test('news trends use the news settings: outlets, two days, a headline', () => {
   const [story] = newsTrends(items, vectors, NOW);
   assert.equal(story!.sources, 2);
   assert.ok(['Poland court stand-off', 'Riot police sent to Poland court'].includes(story!.phrase));
+});
+
+test('every news feed has a known section and its logo file exists', () => {
+  assert.ok(newsSources.length > 0);
+  for (const f of newsSources) {
+    assert.ok(NEWS_SECTIONS.includes(f.section), `${f.name}: unknown section ${f.section}`);
+    if ('logo' in f && f.logo) assert.ok(existsSync(new URL(`../../public${f.logo}`, import.meta.url)), `${f.name}: missing ${f.logo}`);
+  }
+  assert.equal(new Set(newsSources.map((f) => f.feedUrl)).size, newsSources.length, 'duplicate feed url');
 });

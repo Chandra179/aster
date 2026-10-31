@@ -208,8 +208,24 @@ async function fetchOne(url: string, sourceName: string, category?: string, prev
   if (!res.ok) {
     throw new FeedError(`HTTP ${res.status}`, res.status === 408 || res.status >= 500, res.status === 429 || res.status === 503 ? retryAfterMs(res) : undefined);
   }
-  const items = parseFeed(limitFeedText(await res.text(), options.maxChars), sourceName, category, options);
+  const items = parseFeed(limitFeedText(await decodeFeed(res), options.maxChars), sourceName, category, options);
   return { items, etag: res.headers.get('etag') ?? undefined, lastModified: res.headers.get('last-modified') ?? undefined };
+}
+
+// The body as text. Nearly every feed is UTF-8, but a few (Viet Nam News) are UTF-16, which res.text() would turn to noise.
+export async function decodeFeed(res: Response): Promise<string> {
+  return decodeFeedBytes(new Uint8Array(await res.arrayBuffer()));
+}
+
+export function decodeFeedBytes(bytes: Uint8Array): string {
+  const [a, b] = bytes;
+  // A byte order mark says which way round. Without one, an XML file in UTF-16 starts with an ASCII character ("<", a
+  // space, a newline) next to a zero byte; UTF-8 never has a zero byte there.
+  if (a === 0xff && b === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (a === 0xfe && b === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  if (a !== 0 && b === 0) return new TextDecoder('utf-16le').decode(bytes);
+  if (a === 0 && b !== 0) return new TextDecoder('utf-16be').decode(bytes);
+  return new TextDecoder('utf-8').decode(bytes);
 }
 
 // Parsing is CPU work and a scheduled run only has a few milliseconds of it. A feed longer than this keeps its

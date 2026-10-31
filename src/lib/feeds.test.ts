@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFeed, fetchFeedConditional, fetchWithRetry, limitFeedText, FeedError, USER_AGENT, type Source } from './feeds.ts';
+import { parseFeed, fetchFeedConditional, fetchWithRetry, limitFeedText, decodeFeedBytes, FeedError, USER_AGENT, type Source } from './feeds.ts';
 
 const rss = `<?xml version="1.0"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
@@ -300,4 +300,33 @@ test('arXiv revisions are left out and the boilerplate before the abstract is dr
   const got = parseFeed(xml, 'arXiv', 'AI and ML');
   assert.deepEqual(got.map((i) => i.title).sort(), ['1', '3']);
   assert.equal(got[0].summary, 'We study neural networks.');
+});
+
+const utf16 = (text: string, be = false, bom = false) => {
+  const out: number[] = bom ? (be ? [0xfe, 0xff] : [0xff, 0xfe]) : [];
+  for (const ch of text) {
+    const code = ch.charCodeAt(0);
+    out.push(...(be ? [code >> 8, code & 255] : [code & 255, code >> 8]));
+  }
+  return new Uint8Array(out);
+};
+
+test('decodes UTF-16 feeds in either byte order, with or without a byte order mark or an XML declaration', () => {
+  const body = '<rss version="2.0"><channel><item><title>Việt Nam</title><link>https://example.com/a</link><pubDate>Sat, 31 Oct 2026 10:00:00 GMT</pubDate></item></channel></rss>';
+  for (const text of [`<?xml version="1.0" encoding="utf-16"?>${body}`, body, `\n  ${body}`]) {
+    for (const be of [false, true]) {
+      for (const bom of [false, true]) {
+        const got = decodeFeedBytes(utf16(text, be, bom));
+        assert.equal(got, text, `${be ? 'BE' : 'LE'}${bom ? ' with BOM' : ''}: ${text.slice(0, 12)}`);
+        assert.equal(parseFeed(got, 'Viet Nam News')[0]?.title, 'Việt Nam');
+      }
+    }
+  }
+});
+
+test('leaves UTF-8 feeds alone, including a first character that is not ASCII', () => {
+  assert.equal(decodeFeedBytes(new TextEncoder().encode('<rss>é</rss>')), '<rss>é</rss>');
+  assert.equal(decodeFeedBytes(new TextEncoder().encode('é<rss></rss>')), 'é<rss></rss>');
+  assert.equal(decodeFeedBytes(new Uint8Array([0xef, 0xbb, 0xbf, 0x3c, 0x72, 0x73, 0x73, 0x3e])), '<rss>');
+  assert.equal(decodeFeedBytes(new Uint8Array()), '');
 });

@@ -106,7 +106,7 @@ curl http://127.0.0.1:8787/reads.json
 - Fourth cron (`*/2 * * * *`, `NEWS_CRON`): reads one general news feed per run into the D1 tables `news_feeds` and `news_posts`
   (migration `0005_news.sql`: `wrangler d1 migrations apply`, which `make deploy` runs) and embeds its new posts, for the News view
   (`GET /api/news`, `/api/news-vectors`, `/api/news-status`). It needs `DB`, the AI binding and `AI_CLASSIFY` set to `"on"`; without
-  them the News chip does not appear. The first fill takes about 35 minutes (16 feeds). Grouping settings are tuned after a few days of
+  them the News chip does not appear. The first fill takes about 50 minutes (24 feeds). Grouping settings are tuned after a few days of
   data (`docs/news-trending-design.md`). Check Workers Logs for `exceededCpu` after the first runs.
 
 ## AI summaries

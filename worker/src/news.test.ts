@@ -4,7 +4,7 @@ import { FeedError, type FeedItem, type FetchResult } from '../../src/lib/feeds.
 import type { NewsSource } from '../../src/lib/news.ts';
 import { decodeVector } from '../../src/lib/stories.ts';
 import type { Env } from './ingest.ts';
-import { NEWS_TTL, runNews, serveNews, type NewsFetcher } from './news.ts';
+import { NEWS_FEED_CHARS, NEWS_TTL, runNews, serveNews, type NewsFetcher } from './news.ts';
 import { fakeD1, skip } from './test-db.ts';
 
 const NOW = new Date(Date.UTC(2026, 9, 31, 12));
@@ -72,6 +72,19 @@ test('a run reads one feed, keeps its posts from the last two days under the out
   assert.ok(!posts.some((p) => String(p.title).startsWith('Months old')));
   assert.equal(run.embedded, posts.length);
   assert.equal(calls.length, 1);
+});
+
+test('a feed is read with its own size limit, or the default one', { skip }, async () => {
+  const { env } = setup();
+  const limits: (number | undefined)[] = [];
+  const fetcher: NewsFetcher = async (_source, _previous, maxChars) => {
+    limits.push(maxChars);
+    return { items: [] };
+  };
+  const slow: NewsSource = { name: 'Slow feed', outlet: 'Slow', section: 'Asia', siteUrl: 'https://slow.example', feedUrl: 'https://slow.example/rss', maxChars: 25_000 };
+  await runNews(env, [slow], fetcher, NOW);
+  await runNews(env, [FEEDS[0]!], fetcher, minutes(1));
+  assert.deepEqual(limits, [25_000, NEWS_FEED_CHARS]);
 });
 
 test('the section is the one of the feed that listed the post first, and the same link is stored once', { skip }, async () => {
@@ -205,10 +218,12 @@ test('/api/news serves the last 48 hours newest first, /api/news-vectors their v
   const cache = edge();
   const c = ctx();
   const posts = await serveNews(new Request('https://site.example/api/news'), env, c, 'posts', cache, NOW);
-  const body = (await posts.json()) as { items: { source: string; section: string; title: string; link: string; date: string; summary: string }[] };
+  const body = (await posts.json()) as { items: { source: string; section: string; title: string; link: string; date: string; summary: string }[]; feeds: { name: string; ok: number | null; error: string | null; checked_at: string }[] };
   assert.deepEqual(body.items.map((i) => i.title), ['Newest', 'No vector yet', 'Older']);
   assert.deepEqual(Object.keys(body.items[0]!).sort(), ['date', 'link', 'section', 'source', 'summary', 'title']);
   assert.equal(body.items[0]!.source, 'BBC News');
+  // The state of each feed that has been read, for the Sources list.
+  assert.deepEqual(body.feeds.map((f) => [f.name, f.ok, f.error]), [['BBC News · World', 1, null]]);
   assert.match(posts.headers.get('cache-control')!, /max-age=300/);
 
   const vectors = await serveNews(new Request('https://site.example/api/news-vectors'), env, c, 'vectors', cache, NOW);
