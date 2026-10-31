@@ -55,7 +55,7 @@ worker/
   eval/stories.json      posts that must (and must not) be one Trending story, for tuning stories.ts
 scripts/                 trending-now.ts and stories-now.ts: print Trending with the site's own code, from live feeds or saved copies
   wrangler.jsonc, README.md
-migrations/              D1 schema 0001..0005
+migrations/              D1 schema 0001..0006
 docs/ai-classification-design.md
 public/                  logos, favicon, _headers (cache + security headers)
 ```
@@ -92,7 +92,7 @@ Sign-in is off until `DB`, `GOOGLE_CLIENT_ID` and the `GOOGLE_CLIENT_SECRET` sec
 
 ### 3.4 User-added feeds ("My feeds")
 
-`/api/feeds` (`userfeeds.ts`), signed-in users only, max 20 per user.
+`/api/feeds` (`userfeeds.ts`), signed-in users only, max 20 per user. Every address that is not already stored and fresh is fetched and written to KV (one of the scarce 1,000 writes a day), and the 20-feed cap counts only feeds followed right now, so adding and removing could repeat without end. `feed_usage` therefore caps the fetches an account starts per UTC day (`FEED_ADDS_PER_USER_DAY`, 30) and for the whole site (`FEED_ADDS_SITE_DAY`, 150); the limit is taken atomically (`usage.ts`) before the fetch, counts a failed fetch too, and answers 429. A feed someone already follows and that was fetched recently is reused and costs nothing.
 
 - D1: `feeds` (one row per URL: fetch state, shared by all followers) and `subscriptions` (private, per user). KV: posts under `userfeed:<hash>`.
 - **SSRF defences**: only plain public `https://` URLs (no IPs, ports, credentials, internal names – `normalizeFeedUrl` / `checkFeedUrl`, a hostname pattern plus URL parsing), every redirect re-checked, ≤3 redirects, 1 MB and 8 s limits.
@@ -153,6 +153,7 @@ The Trending and Research trends chips group posts by what they are about, not b
 | `subscriptions` (0003) | private user ↔ feed link, label |
 | `summaries` (0004) | `link` PK → 3 bullets, model |
 | `summary_usage` (0004) | per-day counters (`user_id='*'` = site total) |
+| `feed_usage` (0006) | per-day count of feed fetches users started (`user_id='*'` = site total), see §3.4 |
 | `news_feeds` (0005) | read state per news feed: checked_at, ok/error, ttl, retry_at, validators |
 | `news_posts` (0005) | one row per news post of the last 4 days: outlet, section, title, summary, date, embedding (base64) and its model |
 

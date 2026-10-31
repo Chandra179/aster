@@ -7,6 +7,8 @@ import { sha256Hex } from './http.ts';
 import { BadRequest } from './state.ts';
 import { fakeD1, skip } from './test-db.ts';
 import {
+  FEED_ADDS_PER_USER_DAY,
+  FEED_ADDS_SITE_DAY,
   FRESH_MS,
   MAX_FEEDS,
   MAX_FEED_BYTES,
@@ -40,10 +42,10 @@ function fakeKv() {
 }
 
 // A signed-in user: a users row plus a session whose token hash matches the cookie.
-async function setup() {
+async function setup(extra: Partial<UserFeedEnv> = {}) {
   const { d1, db } = fakeD1();
   const { kv, store } = fakeKv();
-  const env: UserFeedEnv = { DB: d1, FEEDS: kv, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret' };
+  const env: UserFeedEnv = { DB: d1, FEEDS: kv, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', ...extra };
   async function user(id: string) {
     db.prepare('INSERT INTO users (id, google_sub, name, picture, created_at) VALUES (?, ?, ?, NULL, 0)').run(id, `sub-${id}`, id);
     const token = `token-${id}`;
@@ -68,7 +70,7 @@ const feedOf = (title = 'Example'): UserFeed => ({
   ],
 });
 
-const call = (env: UserFeedEnv, method: string, cookie: string, body?: unknown, fetcher = async () => feedOf(), headers: Record<string, string> = {}) =>
+const call = (env: UserFeedEnv, method: string, cookie: string, body?: unknown, fetcher = async () => feedOf(), headers: Record<string, string> = {}, at = NOW) =>
   handleFeeds(
     new Request(`${ORIGIN}/api/feeds`, {
       method,
@@ -77,7 +79,7 @@ const call = (env: UserFeedEnv, method: string, cookie: string, body?: unknown, 
     }),
     env,
     fetcher,
-    NOW,
+    at,
   );
 
 test('normalizeFeedUrl accepts public https addresses and refuses the rest', () => {
@@ -243,6 +245,75 @@ test('feeds: at most MAX_FEEDS per user', { skip }, async () => {
   assert.equal(over.status, 400);
   assert.match((await body(over)).error, /at most 20/);
   assert.equal((await call(env, 'POST', a, { url: 'https://site0.example/feed', label: 'renamed' })).status, 200, 'relabeling still works at the cap');
+});
+
+// Adding and removing is not capped by MAX_FEEDS (only feeds followed now count), yet every new address is fetched and written to KV.
+test('feeds: adding and removing new addresses over and over stops at the daily limit', { skip }, async () => {
+  const { env, user, db } = await setup({ FEED_ADDS_PER_USER_DAY: '3' });
+  const a = await user('a');
+  let fetched = 0;
+  const counting = async () => {
+    fetched++;
+    return feedOf();
+  };
+  let puts = 0;
+  const put = env.FEEDS.put.bind(env.FEEDS);
+  env.FEEDS.put = (async (...args: Parameters<KVNamespace['put']>) => {
+    puts++;
+    return put(...args);
+  }) as KVNamespace['put'];
+  for (let i = 0; i < 3; i++) {
+    const url = `https://site${i}.example/feed?x=${i}`;
+    assert.equal((await call(env, 'POST', a, { url }, counting)).status, 200);
+    assert.equal((await call(env, 'DELETE', a, { url })).status, 200);
+  }
+  const over = await call(env, 'POST', a, { url: 'https://site9.example/feed?x=9' }, counting);
+  assert.equal(over.status, 429);
+  assert.match((await body(over)).error, /too many new feeds today/);
+  assert.equal(fetched, 3, 'the Worker fetched nothing for the refused request');
+  assert.equal(puts, 3);
+  assert.equal(db.prepare("SELECT n FROM feed_usage WHERE user_id = 'a'").get()!.n, 3);
+  // The next UTC day starts again (the test session only lasts an hour, so it is extended).
+  db.prepare('UPDATE sessions SET expires_at = ?').run(NOW + 3 * 24 * HOUR);
+  assert.equal((await call(env, 'POST', a, { url: 'https://site9.example/feed?x=9' }, counting, {}, NOW + 24 * HOUR)).status, 200);
+});
+
+test('feeds: a feed that is already stored and fresh costs nothing, even at the limit', { skip }, async () => {
+  const { env, user, db } = await setup({ FEED_ADDS_PER_USER_DAY: '1' });
+  const a = await user('a');
+  const b = await user('b');
+  const url = 'https://example.com/feed';
+  assert.equal((await call(env, 'POST', a, { url })).status, 200);
+  assert.equal((await call(env, 'POST', a, { url: 'https://other.example/feed' })).status, 429);
+  assert.equal((await call(env, 'POST', a, { url, label: 'renamed' })).status, 200, 'relabelling a fresh feed needs no fetch');
+  assert.equal((await call(env, 'POST', b, { url })).status, 200, 'a second follower reuses the stored feed');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM feed_usage WHERE user_id = 'b'").get()!.n, 0);
+});
+
+test('feeds: a failed fetch counts too, and the site limit stops everyone without charging the refused user', { skip }, async () => {
+  const { env, user, db } = await setup({ FEED_ADDS_SITE_DAY: '2' });
+  const a = await user('a');
+  const b = await user('b');
+  const c = await user('c');
+  const failing = async (): Promise<UserFeed> => {
+    throw new FeedError('HTTP 404', false);
+  };
+  assert.equal((await call(env, 'POST', a, { url: 'https://gone.example/feed' }, failing)).status, 400);
+  assert.equal((await call(env, 'POST', b, { url: 'https://example.com/feed' })).status, 200);
+  const refused = await call(env, 'POST', c, { url: 'https://another.example/feed' });
+  assert.equal(refused.status, 429);
+  assert.match((await body(refused)).error, /cannot be added right now/);
+  assert.deepEqual(db.prepare('SELECT user_id, n FROM feed_usage ORDER BY user_id').all().map((r) => ({ ...r })), [
+    { user_id: '*', n: 2 },
+    { user_id: 'a', n: 1 },
+    { user_id: 'b', n: 1 },
+    { user_id: 'c', n: 0 },
+  ]);
+});
+
+test('feeds: the default limits leave room to fill the cap in one sitting', () => {
+  assert.ok(FEED_ADDS_PER_USER_DAY > MAX_FEEDS);
+  assert.ok(FEED_ADDS_SITE_DAY >= FEED_ADDS_PER_USER_DAY);
 });
 
 test('feeds: a bad address or an unreadable feed is rejected and nothing is saved', { skip }, async () => {

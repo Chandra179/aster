@@ -77,6 +77,9 @@ again. The posts are cached in KV under `userfeed:<hash>`. Only plain public `ht
 addresses, ports, credentials or internal names, and every redirect is re-checked), responses over 1 MB are refused, and
 the second cron (`2-59/5 * * * *`) refreshes the one most overdue followed feed per run: every 3 hours, backing off up to
 a day when a feed keeps failing. A feed nobody follows any more is deleted.
+Each new address is fetched and stored in KV, so an account may start at most `FEED_ADDS_PER_USER_DAY` (30) such fetches a UTC day and the
+whole site `FEED_ADDS_SITE_DAY` (150), counted in `feed_usage` (`migrations/0006_feed_usage.sql`: run the migrations command
+again). Both can be changed with variables of the same name. Following a feed that is already stored and fresh costs nothing.
 
 Saved posts (`Saved` tab) use `article_state.archived_at` plus a small `{ source, title, date }` snapshot, added by
 `migrations/0002_saved.sql`; run the migrations command again after pulling this. AI summaries, shared by everyone, are in

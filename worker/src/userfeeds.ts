@@ -3,12 +3,18 @@ import { checkFeedUrl } from '../../src/lib/feed-url.ts';
 import { FeedError, USER_AGENT, parseFeedWithTitle } from '../../src/lib/feeds.ts';
 import { json, sameOrigin, sha256Hex } from './http.ts';
 import { BadRequest } from './state.ts';
+import { limitOf, takeBoth, utcDay } from './usage.ts';
 import type { StoredItem } from './ingest.ts';
 
 // Feeds a signed-in user adds themselves. Subscriptions are private to the user; the fetch state and the
 // fetched posts are shared by everyone who follows the same URL, so each feed is fetched once.
 
 export const MAX_FEEDS = 20;
+// Every address that is not already stored is fetched and written to KV, and the free plan allows 1,000 KV writes a day for the
+// whole site. MAX_FEEDS only counts feeds followed right now, so adding and removing could go on without end; these cap how
+// many fetches a day an account (and all accounts together) may start. Followed feeds that are still fresh cost nothing.
+export const FEED_ADDS_PER_USER_DAY = 30;
+export const FEED_ADDS_SITE_DAY = 150;
 const MAX_LABEL_LENGTH = 60;
 const MAX_BODY_BYTES = 8 * 1024;
 export const MAX_FEED_BYTES = 1024 * 1024;
@@ -27,7 +33,13 @@ export const USER_FEEDS_CRON = '2-59/5 * * * *';
 
 export interface UserFeedEnv extends AuthEnv {
   FEEDS: KVNamespace;
+  // Optional overrides of FEED_ADDS_PER_USER_DAY and FEED_ADDS_SITE_DAY.
+  FEED_ADDS_PER_USER_DAY?: string;
+  FEED_ADDS_SITE_DAY?: string;
 }
+
+// The daily limit on fetches is used up. Answered as 429 with the message.
+export class RateLimited extends Error {}
 
 export interface UserFeed {
   title: string;
@@ -256,6 +268,15 @@ async function addFeed(
     .bind(url)
     .first<{ last_fetched_at: number | null; fail_count: number }>();
   if (!known || known.fail_count > 0 || isFeedDue(known, now)) {
+    // Counted whether or not the feed turns out to be readable: the fetch is what costs.
+    const day = utcDay(now);
+    const refused = await takeBoth(db, 'feed_usage', day, userId, {
+      user: limitOf(env.FEED_ADDS_PER_USER_DAY, FEED_ADDS_PER_USER_DAY),
+      site: limitOf(env.FEED_ADDS_SITE_DAY, FEED_ADDS_SITE_DAY),
+    });
+    if (refused === 'limit') throw new RateLimited('You have added too many new feeds today. Try again tomorrow.');
+    if (refused) throw new RateLimited('New feeds cannot be added right now. Try again tomorrow.');
+    await db.prepare('DELETE FROM feed_usage WHERE day < ?').bind(utcDay(now - 3 * 24 * 60 * 60 * 1000)).run();
     try {
       await recordSuccess(env, url, await fetcher(url), now);
     } catch (err) {
@@ -307,6 +328,7 @@ export async function handleFeeds(
     return await removeFeed(request, env, user.id);
   } catch (err) {
     if (err instanceof BadRequest) return json({ error: err.message }, 400);
+    if (err instanceof RateLimited) return json({ error: err.message }, 429);
     throw err;
   }
 }
