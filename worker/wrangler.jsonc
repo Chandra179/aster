@@ -37,9 +37,11 @@
   // Runs the Worker close to D1 and KV when a request makes several calls to them (sign-in), instead of near the visitor.
   // Cloudflare decides from real traffic, so the effect shows up some minutes after deploy.
   "placement": { "mode": "smart" },
+  // Workers Logs: every invocation (cron or request) with its outcome, e.g. "exceededCpu" for a run killed by the 10 ms limit,
+  // and the console.log lines ("vectors failed: ...", "ai classify failed: ..."). Dashboard: the Worker, then Observability.
   "observability": {
     "logs": {
-      "enabled": false,
+      "enabled": true,
       "invocation_logs": true
     }
   },
