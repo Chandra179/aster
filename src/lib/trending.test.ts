@@ -230,3 +230,15 @@ test('default options still count blogs, not posts', () => {
   const items = [...Array.from({ length: 6 }, (_, i) => post('Alpha', `Valkey ${i}`, 1)), ...quiet(['Alpha'], 9)];
   assert.deepEqual(phrases(items), []);
 });
+
+test('a trend says how many blogs used the phrase in the weeks before', () => {
+  const blogs = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+  const items = [
+    post('A', 'Our response to the eMudhra incident', 1),
+    post('B', 'Tracking eMudhra weak keys', 2),
+    ...quiet(blogs.slice(2), 1),
+    post('C', 'PHP2Shell and eMudhra patched', 9),
+    ...[9, 16, 23].flatMap((days) => quiet(blogs, days)),
+  ];
+  assert.equal(trendingPhrases(items, NOW)[0]!.before, 1);
+});

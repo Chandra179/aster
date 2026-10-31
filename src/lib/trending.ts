@@ -28,6 +28,8 @@ export interface Trend {
   phrase: string;
   // Different blogs (or papers, with `unit: 'post'`) that used it in the last 7 days.
   sources: number;
+  // Different blogs (or papers) that used it in the 3 weeks before: what "up from N" says.
+  before: number;
   // The posts of the last 7 days that contain it, newest first.
   links: string[];
 }
@@ -129,6 +131,8 @@ interface Counts {
   recent: Set<string>;
   // "blog|week" pairs that used it in the weeks before.
   prior: Set<string>;
+  // Who used it before, whatever the week.
+  before: Set<string>;
   links: Map<string, number>;
 }
 
@@ -159,8 +163,9 @@ export function trendingPhrases(items: TrendItem[], now: number, options: TrendO
     const ignore = names.get(item.source)!;
     for (const [key, shown] of phrasesOf(item.title, ignore, vague)) {
       let c = counts.get(key);
-      if (!c) counts.set(key, (c = { shown, recent: new Set(), prior: new Set(), links: new Map() }));
+      if (!c) counts.set(key, (c = { shown, recent: new Set(), prior: new Set(), before: new Set(), links: new Map() }));
       c[period].add(slot);
+      if (period === 'prior') c.before.add(who);
       if (period === 'recent') c.links.set(item.link, at);
     }
   }
@@ -181,7 +186,7 @@ export function trendingPhrases(items: TrendItem[], now: number, options: TrendO
 
   // Phrases that come from the same posts ("zig", "compiler" and "zig compiler" in three posts about one compiler) are one
   // story: the best-ranked names the group and the group lists all their posts and blogs.
-  const groups: { phrase: string; links: Map<string, number>; sources: Set<string> }[] = [];
+  const groups: { phrase: string; before: number; links: Map<string, number>; sources: Set<string> }[] = [];
   for (const r of ranked) {
     const same = groups.find((g) => {
       let both = 0;
@@ -192,12 +197,13 @@ export function trendingPhrases(items: TrendItem[], now: number, options: TrendO
       for (const [link, at] of r.c.links) same.links.set(link, at);
       for (const source of r.c.recent) same.sources.add(source);
     } else if (groups.length < maxPhrases) {
-      groups.push({ phrase: r.c.shown, links: new Map(r.c.links), sources: new Set(r.c.recent) });
+      groups.push({ phrase: r.c.shown, before: r.c.before.size, links: new Map(r.c.links), sources: new Set(r.c.recent) });
     }
   }
   return groups.map((g) => ({
     phrase: g.phrase,
     sources: g.sources.size,
+    before: g.before,
     links: [...g.links.entries()].sort((a, b) => b[1] - a[1]).map(([link]) => link),
   }));
 }
