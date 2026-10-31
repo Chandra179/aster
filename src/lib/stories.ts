@@ -29,30 +29,26 @@ export interface StoryOptions {
 export const ENGINEERING_STORIES: StoryOptions = { unit: 'source', minCount: 2, maxGroups: 5 };
 export const RESEARCH_STORIES: StoryOptions = { unit: 'post', minCount: 5, maxGroups: 3, extraVague: RESEARCH_VAGUE };
 
+const norm = (v: ArrayLike<number>): number => {
+  let sum = 0;
+  for (let i = 0; i < v.length; i++) sum += v[i]! * v[i]!;
+  return Math.sqrt(sum) || 1;
+};
+
 // A vector travels as one byte per number (the unit-length vector times 127), in base64.
 export function encodeVector(vector: ArrayLike<number>): string {
-  let norm = 0;
-  for (let i = 0; i < vector.length; i++) norm += vector[i]! * vector[i]!;
-  norm = Math.sqrt(norm) || 1;
+  const length = norm(vector);
   let text = '';
-  for (let i = 0; i < vector.length; i++) text += String.fromCharCode(Math.round((vector[i]! / norm) * 127) & 255);
+  for (let i = 0; i < vector.length; i++) text += String.fromCharCode(Math.round((vector[i]! / length) * 127) & 255);
   return btoa(text);
 }
 
-export function decodeVector(text: string): Int8Array {
-  const raw = atob(text);
-  const out = new Int8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) out[i] = (raw.charCodeAt(i) << 24) >> 24;
-  return out;
-}
+// Bytes above 127 wrap to negative numbers when stored in the Int8Array, which is what the encoder wrote.
+export const decodeVector = (text: string): Int8Array => Int8Array.from(atob(text), (c) => c.charCodeAt(0));
 
 const unitLength = (v: Int8Array): Float32Array => {
-  const out = new Float32Array(v.length);
-  let norm = 0;
-  for (let i = 0; i < v.length; i++) norm += v[i]! * v[i]!;
-  norm = Math.sqrt(norm) || 1;
-  for (let i = 0; i < v.length; i++) out[i] = v[i]! / norm;
-  return out;
+  const length = norm(v);
+  return Float32Array.from(v, (x) => x / length);
 };
 
 export interface Story {
