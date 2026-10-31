@@ -148,10 +148,10 @@ const tabBtn =
   import { TOPICS } from '../lib/categories.ts';
   import { RESEARCH_TRENDING, trendingPhrases, WINDOW_DAYS, DAY, type Trend } from '../lib/trending.ts';
   import { decodeVector, ENGINEERING_STORIES, RESEARCH_STORIES, storyTrends } from '../lib/stories.ts';
-  import { matchesTopics, toggleSource, visibleTopics } from '../lib/filters.ts';
+  import { isResearch, matchesTopics, toggleSource, visibleTopics } from '../lib/filters.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
 
-  interface Item { source: string; title: string; link: string; date: string; summary: string; categories?: string[]; category?: string }
+  interface Item { source: string; title: string; link: string; date: string; summary: string; categories?: string[] }
   interface SourceInfo { source: string; logo?: string; ok: boolean; error?: string; count: number; fetched?: number }
   interface Reads { items: Item[]; sources: SourceInfo[] }
 
@@ -579,11 +579,11 @@ const tabBtn =
     setTint(sum, shown || busy);
   }
 
-  // A post's own topics, or its blog's label when it has none (older stored posts, and the visitor's own feeds).
-  const itemCategories = (i: { source: string; categories?: string[]; category?: string }): string[] =>
-    i.categories ?? [i.category ?? meta.get(i.source)?.category ?? ''];
+  // A post's own topics, or its blog's label when it has none (the visitor's own feeds).
+  const itemCategories = (i: { source: string; categories?: string[] }): string[] =>
+    i.categories ?? [meta.get(i.source)?.category ?? ''];
 
-  const matches = (i: { source: string; categories?: string[]; category?: string }) =>
+  const matches = (i: { source: string; categories?: string[] }) =>
     !noSources && matchesTopics(itemCategories(i), chosen) && (!selected.size || selected.has(i.source));
 
   // The feed's filters plus Trending: only posts that contain a trending phrase (or the one picked).
@@ -865,13 +865,13 @@ const tabBtn =
     categories = [...visibleTopics(counts, TOPICS), ...(counts.has(MY_CATEGORY) ? [MY_CATEGORY] : [])];
     // Only the whole list can say what is trending; the newest posts alone would give a partial count.
     // Research and news (arXiv, JMLR, MIT) are a different world from engineering blogs, so they trend apart.
-    const isResearch = (i: Item) => ['Research', 'News'].includes(meta.get(i.source)?.kind ?? '');
+    const researchItem = (i: Item) => isResearch(meta.get(i.source)?.kind);
     const now = Date.now();
     const recent = curatedItems.filter((i) => now - Date.parse(i.date) < WINDOW_DAYS * DAY);
     // Only when most of the week's posts have a vector: a half-filled set would miss stories.
     byMeaning = !!storyVectors && recent.length > 0 && recent.filter((i) => storyVectors!.has(i.link)).length >= recent.length * 0.8;
-    const engineering = curatedItems.filter((i) => !isResearch(i));
-    const research = curatedItems.filter(isResearch);
+    const engineering = curatedItems.filter((i) => !researchItem(i));
+    const research = curatedItems.filter(researchItem);
     trends = !fullLoaded ? [] : byMeaning ? storyTrends(engineering, storyVectors!, now, ENGINEERING_STORIES) : trendingPhrases(engineering, now);
     researchTrends = !fullLoaded ? [] : byMeaning ? storyTrends(research, storyVectors!, now, RESEARCH_STORIES) : trendingPhrases(research, now, RESEARCH_TRENDING);
     if (trendOn && !activeTrends().length) trendOn = '';

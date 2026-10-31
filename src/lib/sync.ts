@@ -40,10 +40,6 @@ export async function fetchServerState(fetcher: Fetcher = fetch): Promise<Server
   }
 }
 
-export async function fetchServerRead(fetcher: Fetcher = fetch): Promise<ReadMap | null> {
-  return (await fetchServerState(fetcher))?.read ?? null;
-}
-
 async function send(body: string, fetcher: Fetcher): Promise<boolean> {
   try {
     const res = await fetcher('/api/state', {

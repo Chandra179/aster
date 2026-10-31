@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import sources from '../src/data/sources.json' with { type: 'json' };
 import { parseFeed, USER_AGENT, type Source } from '../src/lib/feeds.ts';
+import { isResearch } from '../src/lib/filters.ts';
 import { RESEARCH_TRENDING, trendingPhrases, type TrendItem } from '../src/lib/trending.ts';
 
 const CONCURRENCY = 8;
@@ -46,11 +47,11 @@ if (fileAt > 0) {
 }
 const sourceCount = new Set(items.map((i) => i.source)).size;
 
-// Research sources (kind Research in sources.json) trend apart from engineering blogs, as on the site.
-const research = new Set((sources as Source[]).filter((s) => s.kind === 'Research').map((s) => s.name));
+// Research and news sources (kind in sources.json) trend apart from engineering blogs, as on the site.
+const research = new Set((sources as Source[]).filter((s) => isResearch(s.kind)).map((s) => s.name));
 const groups = [
   { name: 'Engineering', unit: 'blogs', trends: trendingPhrases(items.filter((i) => !research.has(i.source)), Date.now()) },
-  { name: 'Research', unit: 'papers', trends: trendingPhrases(items.filter((i) => research.has(i.source)), Date.now(), RESEARCH_TRENDING) },
+  { name: 'Research and news', unit: 'papers', trends: trendingPhrases(items.filter((i) => research.has(i.source)), Date.now(), RESEARCH_TRENDING) },
 ];
 const byLink = new Map(items.map((i) => [i.link, i]));
 

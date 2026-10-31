@@ -13,8 +13,6 @@ export interface StoredItem {
   summary: string;
   categories?: string[];
   by?: CategoryBy;
-  // Posts stored before a post could have several topics carry this one instead.
-  category?: string;
 }
 
 export interface SourceMeta {

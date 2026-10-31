@@ -162,15 +162,10 @@ export interface FetchResult extends Validators {
 // All feed URLs of a source, as one string: changes when any of them changes.
 export const feedKey = (source: Source) => [source.feedUrl, ...(source.extraFeedUrls ?? [])].join(' ');
 
-// Fetches the main feed and any extra ones together. Posts are merged, deduplicated by link and
-// capped. If some feeds fail, the ones that worked are used; only when all fail does it throw.
-export async function fetchFeed(source: Source): Promise<FeedItem[]> {
-  return (await fetchFeedConditional(source)).items!;
-}
-
-// Like fetchFeed, but a source with a single feed sends the validators from its last good fetch and may get "not
-// modified" back (items null). A source with extra feeds always fetches them all, since one set of validators cannot
-// describe several feeds.
+// Fetches the main feed and any extra ones together. Posts are merged, deduplicated by link and capped. If some feeds
+// fail, the ones that worked are used; only when all fail does it throw. A source with a single feed sends the validators
+// from its last good fetch and may get "not modified" back (items null). A source with extra feeds always fetches them
+// all, since one set of validators cannot describe several feeds.
 export async function fetchFeedConditional(source: Source, previous?: Validators): Promise<FetchResult> {
   if (!source.feedUrl) throw new FeedError('No feed URL configured', false);
   if (!source.extraFeedUrls?.length) return fetchOne(source.feedUrl, source.name, source.category, previous);
@@ -233,10 +228,10 @@ export interface RetryOptions {
 }
 
 // Retries transient failures with exponential backoff: baseMs, 2x, 4x, ... (5, 10, 20, 40, 80 s by default).
-export async function fetchWithRetry<T = FeedItem[]>(
+export async function fetchWithRetry<T>(
   source: Source,
-  { retries = 5, baseMs = 5000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }: RetryOptions = {},
-  fetcher: (source: Source) => Promise<T> = fetchFeed as unknown as (source: Source) => Promise<T>,
+  { retries = 5, baseMs = 5000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }: RetryOptions,
+  fetcher: (source: Source) => Promise<T>,
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {

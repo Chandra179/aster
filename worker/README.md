@@ -1,7 +1,7 @@
 # Reads Worker
 
 Serves `/reads.xml`, `/reads.json` and `/reads-head.json`, and runs a Cron Trigger every 5 minutes that
-refreshes the one most overdue feed per run, and keeps an archive of posts (50 per source; the page lists the newest 30 of each). A feed is cached in KV for a time based on how often it posts (a quarter of the usual gap between its posts, between 2 and 24 hours, and 6 hours after a read that found new posts); one that failed is
+refreshes the one most overdue feed per run (two more crons are described further down), and keeps an archive of posts (50 per source; the page lists the newest 30 of each). A feed is cached in KV for a time based on how often it posts (a quarter of the usual gap between its posts, between 2 and 24 hours, and 6 hours after a read that found new posts); one that failed is
 retried after an hour. A feed that supports it is asked with `If-None-Match` / `If-Modified-Since`, and an unchanged feed (304) costs no download. Transient errors (network, timeout, 408, 5xx) are retried inside the run
 5 times with exponential backoff (5, 10, 20, 40, 80 s). A 429 is not retried: the source waits the 6 hour cache time, or the site's `Retry-After` if that is longer (up to a day). Everything else is served from `dist/` as static assets.
 
@@ -40,8 +40,8 @@ Tables are in `migrations/`. Only Google's user id, name and picture are stored,
 1. Google Cloud Console, APIs & Services, Credentials: create an OAuth client ID of type **Web application**.
    Authorized redirect URIs: `https://aster.chan179.com/auth/callback` and, for local testing,
    `http://127.0.0.1:8787/auth/callback`. On the consent screen only `openid` and `profile` are needed.
-2. Create the database and paste the printed `database_id` into the commented `d1_databases` block in
-   `wrangler.jsonc`, then uncomment it:
+2. Create the database and paste the printed `database_id` into the `d1_databases` block in
+   `wrangler.jsonc` (this repository's block holds the author's id, so replace it):
 
    ```sh
    npx wrangler d1 create engineering-blog
@@ -76,12 +76,11 @@ and `feeds` (shared fetch state, one row per URL) come from `migrations/0003_use
 again. The posts are cached in KV under `userfeed:<hash>`. Only plain public `https://` addresses are accepted (no IP
 addresses, ports, credentials or internal names, and every redirect is re-checked), responses over 1 MB are refused, and
 the second cron (`2-59/5 * * * *`) refreshes the one most overdue followed feed per run: every 3 hours, backing off up to
-a day when a feed keeps failing. A feed nobody follows any more is deleted. Both crons together can use about 576 of the
-1,000 daily KV writes.
+a day when a feed keeps failing. A feed nobody follows any more is deleted.
 
 Saved posts (`Saved` tab) use `article_state.archived_at` plus a small `{ source, title, date }` snapshot, added by
-`migrations/0002_saved.sql`; run the migrations command again after pulling this. Summaries shared by everyone would be
-a separate table keyed by article link.
+`migrations/0002_saved.sql`; run the migrations command again after pulling this. AI summaries, shared by everyone, are in
+`summaries` (see the last section).
 
 ## Local test
 
@@ -96,13 +95,20 @@ curl http://127.0.0.1:8787/reads.json
 
 - Free plan: 10 ms of CPU per invocation, so one feed per cron run (`SOURCES_PER_RUN` in `worker/src/ingest.ts`).
 - Runs with nothing due write nothing to KV.
-- Free plan: 1,000 KV writes per day. At most one write per run is 288 a day.
+- Free plan: 1,000 KV writes per day, shared by all three crons. A run of the main cron that reads a source writes 2 values
+  (the attempt note and `aggregate`) and 2 more (`reads-json`, `reads-head`) when what the page shows changed. The user-feed
+  cron writes one per refresh, the vectors cron one per run that embeds or drops something. Check the real count in the KV
+  metrics of the dashboard.
+- Third cron (`1-59/10 * * * *`, `VECTORS_CRON`): embeds recent posts into KV `vec:v2` for Trending by meaning, served at
+  `GET /api/vectors`. It needs `AI_CLASSIFY` set to `"on"`. Each run reads only 12 of the sources (chosen from the clock), so
+  a lap over all of them takes about 40 minutes and the first fill about two laps. The page falls back to counting title
+  words until 80% of the week's posts have a vector. Free accounts allow 5 Cron Triggers.
 
 ## AI summaries
 
-The Summarise button on a post calls `POST /api/summary` (`src/summary.ts`). It is for signed-in readers, needs the
+The Summarise button on a post calls `POST /api/summary` (`worker/src/summary.ts`). It is for signed-in readers, needs the
 database (migration `0004_summaries.sql`) and the Workers AI binding, and is on while `SUMMARY` is `"on"` in
 `wrangler.jsonc`. The Worker fetches the post page (only on the hosts of the sources in `src/data/sources.json`),
-sends up to 6,000 characters to `SUMMARY_MODEL`, and keeps the 3 bullets in D1, so a post is summarised once. Each UTC
+sends up to 12,000 characters (the start and end of a longer article) to `SUMMARY_MODEL`, and keeps the 3 bullets in D1, so a post is summarised once. Each UTC
 day it makes at most `SUMMARY_PER_USER_DAY` (20 in wrangler.jsonc, 10 if unset) summaries per reader and `SUMMARY_SITE_DAY` (300) in total, so the free
 10,000-neuron allowance is shared safely with the topic stage. Cached summaries are always free to read.

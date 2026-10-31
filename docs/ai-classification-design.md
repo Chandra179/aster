@@ -1,6 +1,6 @@
 # Design: Workers AI fallback for post categories
 
-Status: built, behind the `AI_CLASSIFY` flag (off by default). Where the text below says "calibration", this is now automatic: the Worker builds the topic centres itself (section 4.2) and `/api/ai-status` reports how well they work.
+Status: built and on in production (`AI_CLASSIFY` is `"on"` in `wrangler.jsonc`; it stays a flag so it can be switched off). This is the design as first written, kept for the reasoning; the numbers in it (test counts, the "5" topics in §3) were not updated, and `architecture.md` §5 is current. Where the text below says "calibration", this is now automatic: the Worker builds the topic centres itself (section 4.2) and `/api/ai-status` reports how well they work.
 
 ## 1. Goal
 
@@ -30,7 +30,7 @@ cron (every 5 min)
        ├─ pick new posts whose confidence is low         (never already-classified ones)
        ├─ if AI enabled and budget left:
        │     one batched call: env.AI.run(embedding model, texts)   ← 1 subrequest
-       │     compare each vector with the 5 cached topic vectors (cosine)
+       │     compare each vector with the cached topic vectors (cosine)
        │     decide topics, or keep the blog label if too far from all
        └─ merge into archive ──► single KV put (as today)
 ```
@@ -94,7 +94,7 @@ The page never waits on the AI: classification happens in the cron, and the page
 
 - Unit tests with a fake `AI` that returns fixed vectors: decision rule (top, close second, below `MIN_SIM`), batching, cap per run.
 - `runIngest` tests: stage skipped when the binding is absent or the flag is off; failure leaves rules results; budget stops calls; `by: 'label'` posts are retried; no AI call for already-classified posts.
-- Existing 82 tests stay green.
+- The tests that existed then stay green.
 
 ## 10. Rollout
 

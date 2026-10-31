@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handleCallback, handleLogin, handleLogout, handleMe, pkceChallenge, sessionCookieName, verifyIdTokenClaims, type AuthEnv } from './auth.ts';
-import { MAX_SAVED, handleGetState, handlePostState, parseChanges, parseSaves } from './state.ts';
+import { handleCallback, handleLogin, handleLogout, pkceChallenge, sessionCookieName, verifyIdTokenClaims, type AuthEnv } from './auth.ts';
+import { MAX_SAVED, handleGetState, handleMeWithState, handlePostState, parseChanges, parseSaves } from './state.ts';
 import { parseCookies, serializeCookie } from './http.ts';
 import { fakeD1, skip } from './test-db.ts';
 
@@ -79,7 +79,7 @@ test('cookies round trip and are HttpOnly', () => {
 });
 
 test('without configuration sign-in reports itself as off', async () => {
-  const me = await (await handleMe(get('/api/me'), {})).json();
+  const me = await (await handleMeWithState(get('/api/me'), {})).json();
   assert.deepEqual(me, { authEnabled: false, user: null });
   assert.equal((await handleLogin(get('/auth/login'), {})).status, 503);
 });
@@ -114,9 +114,9 @@ test('sign-in creates the user and a session, and /api/me recognises the cookie'
   assert.equal(rows.length, 1);
   assert.ok(!cookie.includes(rows[0].token_hash), 'only a hash of the token is stored');
 
-  const me = (await (await handleMe(get('/api/me', cookie), env)).json()) as { user: { name: string } };
+  const me = (await (await handleMeWithState(get('/api/me', cookie), env)).json()) as { user: { name: string } };
   assert.equal(me.user.name, 'Ada Lovelace');
-  assert.equal((await (await handleMe(get('/api/me'), env)).json() as { user: unknown }).user, null);
+  assert.equal((await (await handleMeWithState(get('/api/me'), env)).json() as { user: unknown }).user, null);
 });
 
 test('signing in twice with the same Google account keeps one user', { skip }, async () => {
@@ -171,7 +171,7 @@ test('logout deletes the session on the server', { skip }, async () => {
   assert.equal(res.status, 200);
   assert.match(res.headers.get('set-cookie')!, /Max-Age=0/);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n, 0);
-  assert.equal(((await (await handleMe(get('/api/me', cookie), env)).json()) as { user: unknown }).user, null);
+  assert.equal(((await (await handleMeWithState(get('/api/me', cookie), env)).json()) as { user: unknown }).user, null);
   assert.equal((await handleLogout(post('/auth/logout', {}, cookie, { origin: 'https://evil.example' }), env)).status, 403);
 });
 

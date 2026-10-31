@@ -2,11 +2,11 @@ import { parentOf } from './categories.ts';
 
 // Chips for topics with fewer posts than this are not shown: a handful of posts is not a filter worth a place in the row.
 export const MIN_TOPIC_POSTS = 10;
-export const MIN_SUB_POSTS = 5;
 
 // What a blog is, apart from what it writes about. Set per source; a source without one is an engineering blog.
 export const KINDS = ['Engineering', 'Research', 'News'];
-export const DEFAULT_KIND = 'Engineering';
+// Research and News sources are counted apart from engineering blogs (Trending, "Research trends").
+export const isResearch = (kind: string | undefined): boolean => kind === 'Research' || kind === 'News';
 
 // The topics that get a chip, in the given order: those with at least `min` posts.
 export function visibleTopics(counts: ReadonlyMap<string, number>, order: string[], min = MIN_TOPIC_POSTS): string[] {

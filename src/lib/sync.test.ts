@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchMe, fetchServerRead, fetchServerState, pushPending } from './sync.ts';
+import { fetchMe, fetchServerState, pushPending } from './sync.ts';
 import { recordChange, recordSave, type PendingMap, type SavePendingMap } from './read-state.ts';
 
 const asFetch = (fn: (url: string, init?: RequestInit) => Promise<Response>) => fn as unknown as typeof fetch;
@@ -10,11 +10,6 @@ test('fetchMe treats a missing or failing endpoint as signed out', async () => {
   assert.deepEqual(await fetchMe(asFetch(async () => { throw new Error('offline'); })), { authEnabled: false, user: null });
   const me = await fetchMe(asFetch(async () => Response.json({ authEnabled: true, user: { id: 'u', name: 'A', picture: null } })));
   assert.equal(me.user?.id, 'u');
-});
-
-test('fetchServerRead returns the read map, or null when it cannot', async () => {
-  assert.deepEqual(await fetchServerRead(asFetch(async () => Response.json({ read: { a: 1 } }))), { a: 1 });
-  assert.equal(await fetchServerRead(asFetch(async () => new Response('', { status: 401 }))), null);
 });
 
 test('pushPending sends batches of 500 and clears only what was confirmed', async () => {

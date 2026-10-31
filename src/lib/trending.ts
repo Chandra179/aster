@@ -43,9 +43,9 @@ const STOP = new Set(
     'then there these they this those through to too under until up us very was we were what when where which while who whom why will with would you your ' +
     'introducing announcing announced announcement lessons learned lesson building built build using use used new newly update updates part ' +
     'case study guide tips review deep dive journey story inside look behind scenes today first second way ways make making made get getting ' +
-    'one two three need needs want like will want show shows see sees engineering blog research team teams tech technology technologies ' +
-    'at-scale scale scaling work working works year years week weeks day days month months many much really actually over under best better ' +
-    'else something anything everything approach towards toward without within via vs versus per its our yours every each ever never always ' +
+    'one two three need needs want like show shows see sees engineering blog research team teams tech technology technologies ' +
+    'scale scaling work working works year years week weeks day days month months many much really actually best better ' +
+    'else something anything everything approach towards toward without within via vs versus per yours every ever never always ' +
     'january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday'
   ).split(' '),
 );
@@ -56,7 +56,7 @@ export const VAGUE = new Set(
     'launching launch launches launched release released releases post posts available open source access model models data system systems ' +
     'code software tool tools platform performance security developer developers design help helps real time service services product products ' +
     'application applications cloud project projects feature features support improve improving improved faster simple simpler easy easier ' +
-    'high large small big full end team company companies customers customer users user users business enterprise'
+    'high large small big full end company companies customers customer users user business enterprise'
   ).split(' '),
 );
 
@@ -90,9 +90,9 @@ export interface TrendOptions {
 // Single words that open nearly every paper title, for research Trending.
 export const RESEARCH_VAGUE = new Set(
   (
-    'learning world web report paper papers study approach method methods framework analysis novel large language neural ' +
-    'network networks deep training evaluation benchmark benchmarks task tasks results towards via efficient improving ' +
-    'toward unified general generalization scalable robust optimal understanding'
+    'learning world web report paper papers method methods framework analysis novel language neural ' +
+    'network networks training evaluation benchmark benchmarks task tasks results efficient ' +
+    'unified general generalization scalable robust optimal understanding'
   ).split(' '),
 );
 

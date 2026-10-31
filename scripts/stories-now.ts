@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs';
 import sources from '../src/data/sources.json' with { type: 'json' };
 import type { Source } from '../src/lib/feeds.ts';
+import { isResearch } from '../src/lib/filters.ts';
 import { decodeVector, ENGINEERING_STORIES, findStories, RESEARCH_STORIES, storyTrends, type StoryOptions } from '../src/lib/stories.ts';
 import type { TrendItem } from '../src/lib/trending.ts';
 
@@ -29,7 +30,7 @@ const tune: StoryOptions = { zLink: flag('--z-link'), neighbours: flag('--neighb
 for (const k of Object.keys(tune) as (keyof StoryOptions)[]) if (tune[k] === undefined) delete tune[k];
 const now = Date.now();
 
-const research = new Set((sources as Source[]).filter((s) => s.kind === 'Research' || s.kind === 'News').map((s) => s.name));
+const research = new Set((sources as Source[]).filter((s) => isResearch(s.kind)).map((s) => s.name));
 const recent = items.filter((i) => now - Date.parse(i.date) < 7 * 86_400_000);
 console.log(`${recent.length} posts in the last 7 days, ${recent.filter((i) => vectors.has(i.link)).length} with a vector`);
 const byLink = new Map(items.map((i) => [i.link, i]));

@@ -85,7 +85,7 @@ export default {
   },
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    // The two crons are separate invocations so each gets its own CPU budget.
+    // The three crons are separate invocations so each gets its own CPU budget.
     if (controller.cron === USER_FEEDS_CRON) {
       ctx.waitUntil(refreshUserFeed(env));
       return;

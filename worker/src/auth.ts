@@ -115,8 +115,11 @@ export async function handleCallback(
 ): Promise<Response> {
   if (!authEnabled(env)) return json({ error: 'Sign-in is not configured' }, 503);
   const url = new URL(request.url);
-  // Any failure sends the browser back to the site, which shows a "couldn't sign in" banner.
-  const fail = (_message: string) => redirect('/?signin=failed', [clearCookie(OAUTH_COOKIE, request, '/auth')]);
+  // Any failure sends the browser back to the site, which shows a "couldn't sign in" banner. The reason is only logged.
+  const fail = (reason: string) => {
+    console.log(`sign-in failed: ${reason}`);
+    return redirect('/?signin=failed', [clearCookie(OAUTH_COOKIE, request, '/auth')]);
+  };
 
   if (url.searchParams.get('error')) return fail('access was denied');
   const [state, verifier, nonce] = (parseCookies(request.headers.get('cookie'))[OAUTH_COOKIE] ?? '').split('.');
@@ -191,12 +194,6 @@ export async function getSessionUser(request: Request, env: AuthEnv, now: number
     )
     .bind(await sha256Hex(token), now)
     .first<SessionUser>();
-}
-
-export async function handleMe(request: Request, env: AuthEnv): Promise<Response> {
-  if (!authEnabled(env)) return json({ authEnabled: false, user: null });
-  const user = await getSessionUser(request, env);
-  return json({ authEnabled: true, user: user && { name: user.name, picture: user.picture, id: user.id } });
 }
 
 export async function handleLogout(request: Request, env: AuthEnv): Promise<Response> {

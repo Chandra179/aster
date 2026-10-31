@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFeed, fetchFeed, fetchFeedConditional, fetchWithRetry, limitFeedText, FeedError, USER_AGENT, type Source } from './feeds.ts';
+import { parseFeed, fetchFeedConditional, fetchWithRetry, limitFeedText, FeedError, USER_AGENT, type Source } from './feeds.ts';
 
 const rss = `<?xml version="1.0"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
@@ -137,7 +137,7 @@ async function withFetch(bodies: Record<string, string | number>, run: () => Pro
   }
 }
 
-test('fetchFeed merges extra feeds into one source, newest first, without duplicates', async () => {
+test('fetchFeedConditional merges extra feeds into one source, newest first, without duplicates', async () => {
   const merged: Source = { name: 'Go', siteUrl: 'https://go.dev', feedUrl: 'https://a.test/feed', extraFeedUrls: ['https://b.test/rss'] };
   await withFetch(
     {
@@ -145,20 +145,20 @@ test('fetchFeed merges extra feeds into one source, newest first, without duplic
       'https://b.test/rss': rssOf([['shared', 'Tue, 20 Oct 2026 10:00:00 GMT'], ['two', 'Wed, 21 Oct 2026 10:00:00 GMT']]),
     },
     async () => {
-      const items = await fetchFeed(merged);
+      const items = (await fetchFeedConditional(merged)).items!;
       assert.deepEqual(items.map((i) => i.title), ['two', 'shared', 'one']);
       assert.ok(items.every((i) => i.source === 'Go'));
     },
   );
 });
 
-test('fetchFeed uses the feeds that worked when one fails, and throws only if all fail', async () => {
+test('fetchFeedConditional uses the feeds that worked when one fails, and throws only if all fail', async () => {
   const merged: Source = { name: 'Go', siteUrl: 'https://go.dev', feedUrl: 'https://a.test/feed', extraFeedUrls: ['https://b.test/rss'] };
   await withFetch({ 'https://a.test/feed': 503, 'https://b.test/rss': rssOf([['two', 'Wed, 21 Oct 2026 10:00:00 GMT']]) }, async () => {
-    assert.deepEqual((await fetchFeed(merged)).map((i) => i.title), ['two']);
+    assert.deepEqual((await fetchFeedConditional(merged)).items!.map((i) => i.title), ['two']);
   });
   await withFetch({ 'https://a.test/feed': 503, 'https://b.test/rss': 404 }, async () => {
-    await assert.rejects(fetchFeed(merged), /HTTP 503/);
+    await assert.rejects(fetchFeedConditional(merged), /HTTP 503/);
   });
 });
 
@@ -282,7 +282,7 @@ test('a 429 is not retried, and the site\'s Retry-After is kept on the error', a
   let calls = 0;
   await withReplies(() => ((calls += 1), new Response('', { status: 429, headers: { 'retry-after': '7200' } })), async () => {
     await assert.rejects(
-      fetchWithRetry(src, { sleep: async () => {} }),
+      fetchWithRetry(src, { sleep: async () => {} }, (s) => fetchFeedConditional(s)),
       (e) => e instanceof FeedError && !e.retryable && e.retryAfterMs === 7_200_000 && e.message === 'HTTP 429',
     );
   });

@@ -15,7 +15,7 @@ Engineering Reads (repo `aster`, served at <https://aster.chan179.com>) aggregat
                        ├─► /api/feeds ───────────────────────────► userfeeds.ts ──► D1 + KV  ◄── refreshUserFeed (cron 2)│──► user-supplied feeds
                        ├─► /api/summary ─────────────────────────► summary.ts ───► D1 + Workers AI (LLM) + blog pages  │
                        ├─► /api/ai-status, /api/ai-eval ─────────► ai-classify.ts / ai-eval.ts                         │
-                       ├─► /api/vectors ─────────────────────────► vectors.ts (KV `vec:v1`, cron 3 embeds recent posts)  │
+                       ├─► /api/vectors ─────────────────────────► vectors.ts (KV `vec:v2`, cron 3 embeds recent posts)  │
                        └─► anything else ───────────────────────► ASSETS (dist/, the built Astro site)                 │
                        └───────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -37,8 +37,8 @@ The Worker is the entry point for the whole site: `assets.run_worker_first` rout
 ```
 src/
   data/sources.json      curated source list (name, siteUrl, feedUrl, logo, category, kind) – single source of truth
-  lib/                   code shared by page and Worker (feeds, categories, search, read-state, sync, url helpers)
-  pages/index.astro      the only page: markup + ~1,000-line client script
+  lib/                   code shared by page and Worker (feeds, categories, filters, search, trending, stories, read-state, sync, url helpers)
+  pages/index.astro      the only page: markup + ~1,200-line client script
   layouts/BaseLayout.astro, styles/global.css
 worker/
   src/index.ts           router + scheduled() entry
@@ -47,7 +47,10 @@ worker/
   src/userfeeds.ts                           feeds that signed-in users add themselves
   src/ai-classify.ts, ai-topics.ts, ai-eval.ts   AI topic fallback (+ evaluation endpoint)
   src/summary.ts                             on-demand AI summaries
+  src/vectors.ts                             embeddings of recent posts for Trending by meaning (cron 3, /api/vectors)
   eval/labels.json       hand-labelled posts for scoring the topic method; eval/score.ts scores the rules on them (`npm run eval:rules`)
+  eval/stories.json      posts that must (and must not) be one Trending story, for tuning stories.ts
+scripts/                 trending-now.ts and stories-now.ts: print Trending with the site's own code, from live feeds or saved copies
   wrangler.jsonc, README.md
 migrations/              D1 schema 0001..0004
 docs/ai-classification-design.md
@@ -66,7 +69,7 @@ public/                  logos, favicon, _headers (cache + security headers)
 4. **Categorize** – `categorize()` (`src/lib/categories.ts`) scores tags/title/summary against keyword rules for 7 fixed topics and returns up to 2 topics plus a confidence (`by: rules | weak | label | ai`). `withSubtopics()` then adds up to 2 sub-topics of AI and ML ("AI and ML: ML Systems", stored in the same `categories` list; see §5).
 5. **AI fallback** – for low-confidence *new* posts only, if `AI_CLASSIFY=on`, the classifier assigns a topic via embeddings (see §5).
 6. **Merge** – fresh posts merge into that source's archive (`MAX_ITEMS_PER_SOURCE` = 30 listed + 20 older kept; posts that fall out of the feed stay).
-7. **Write** – the `aggregate` KV key, plus derived `reads-json` (full) and `reads-head` (the 3 newest posts per source, `HEAD_PER_SOURCE`, small) copies. Runs with nothing due write nothing (KV write budget: ≤288/day from this cron).
+7. **Write** – the `aggregate` KV key, plus derived `reads-json` (full) and `reads-head` (the 3 newest posts per source, `HEAD_PER_SOURCE`, small) copies. A run that reads a source writes the attempt note and `aggregate` (2 KV writes), plus `reads-json` and `reads-head` when what the page shows changed (4 in all); a run with nothing due writes nothing. The free plan allows 1,000 KV writes a day for all three crons together, so check the real count in the dashboard's KV metrics after adding sources.
 
 **Storage format** (`store.ts`): `aggregate` is a *text* blob with one line per source (header + per-source lines). A run parses only the line it is updating and copies the other lines verbatim, because deserialising ~1,000 posts alone would exceed the CPU budget.
 
@@ -74,7 +77,7 @@ public/                  logos, favicon, _headers (cache + security headers)
 
 - `/reads.json` and `/reads-head.json` (`reads.ts`): served from KV with `Cache-Control: max-age=300` and a long stale window; if absent (fresh deploy) the request itself triggers one `runIngest`, else `503` with `Retry-After`.
 - The page loads the small **head** list first so it can paint quickly, then the full list.
-- `/reads.xml`: RSS of the 50 newest posts *among the head copy* (about 3 per source, ~100 posts), so changing `HEAD_PER_SOURCE` or `RSS_ITEMS` changes what feed readers see.
+- `/reads.xml`: RSS of the 50 newest posts *among the head copy* (about 3 per source, ~140 posts), so changing `HEAD_PER_SOURCE` or `RSS_ITEMS` changes what feed readers see.
 
 ### 3.3 Accounts and sync (optional)
 
@@ -95,7 +98,7 @@ Sign-in is off until `DB`, `GOOGLE_CLIENT_ID` and the `GOOGLE_CLIENT_SECRET` sec
 
 ### 3.5 AI summaries
 
-`POST /api/summary` (`summary.ts`): signed-in only, `SUMMARY=on`. Fetches the post page — **only on hosts derived from `sources.json`** (https, no credentials, ≤3 redirects, 1 MB, 8 s) — sends ≤6,000 chars to `SUMMARY_MODEL` (Llama 3.2 3B), stores 3 bullets in `summaries` (one per link, so each post is summarised once; cached reads are free). Daily quotas in `summary_usage`: 20 per user (`SUMMARY_PER_USER_DAY`; 10 if unset), 300 per site (UTC day). Page fetching and the model are injected (`SummaryDeps`) so tests need neither network nor Workers runtime.
+`POST /api/summary` (`summary.ts`): signed-in only, `SUMMARY=on`. Fetches the post page — **only on hosts derived from `sources.json`** (https, no credentials, ≤3 redirects, 1 MB, 8 s) — sends ≤12,000 chars (the start and the end of a longer text) to `SUMMARY_MODEL` (Llama 3.2 3B), stores 3 bullets in `summaries` (one per link, so each post is summarised once; cached reads are free). Daily quotas in `summary_usage`: 20 per user (`SUMMARY_PER_USER_DAY`; 10 if unset), 300 per site (UTC day). Page fetching and the model are injected (`SummaryDeps`) so tests need neither network nor Workers runtime.
 
 ## 4. Front end
 
@@ -103,7 +106,7 @@ Sign-in is off until `DB`, `GOOGLE_CLIENT_ID` and the `GOOGLE_CLIENT_SECRET` sec
 
 - **State**: fetched items, source info, read/saved maps (localStorage via `read-state.ts`), selected sources/topics, tab (All / Read / Unread / Saved), sort, query.
 - **Search**: client-side `minisearch` index (`search.ts`) over title, source, topics and summary with field boosts, typo tolerance only for longer terms, and highlight segments.
-- **Filtering**: one row of topic chips (built from the topics the posts have, one chip per topic with ≥10 posts, not from the sources' own labels; sub-topics and `kind` are still stored but have no chip) and a Sources dialog behind the ⋯ menu (select all/none, per-source status); "My feeds" form calls `/api/feeds` after a client-side `checkFeedUrl`.
+- **Filtering**: one row of topic chips (built from the topics the posts have, one chip per topic with ≥10 posts, not from the sources' own labels; sub-topics and `kind` are still stored but have no chip of their own), a "Trending" chip and a "Research trends" chip when there are stories to show (§5b), and a Sources dialog behind the ⋯ menu (select all/none, per-source status); "My feeds" form calls `/api/feeds` after a client-side `checkFeedUrl`.
 - **Pagination**: "load more" over the filtered list.
 - **Security**: Astro's `security.csp` emits hashes for inline scripts; `connect-src` is `self` plus Cloudflare Insights; `public/_headers` adds `frame-ancestors 'none'`, `nosniff`, referrer policy, and immutable caching for `/_astro/*`.
 
@@ -116,9 +119,10 @@ Detailed in [`docs/ai-classification-design.md`](docs/ai-classification-design.m
 3. **Budget guard**: estimated tokens per UTC day capped at 3 M (`DAILY_TOKEN_CAP`, ≈60% of the free allowance); the classifier never throws – on any failure the rules' answer stands.
 4. `/api/ai-status` reports readiness/agreement; `/api/ai-eval` (unauthenticated and closed unless `AI_EVAL` is set to `on` in the dashboard; it is no longer in `wrangler.jsonc`) scores the method against `worker/eval/labels.json`.
 
-### Trending by meaning
+## 5b. Trending by meaning
+
 The Trending and Research trends chips group posts by what they are about, not by shared words (`src/lib/stories.ts`).
-- **Vectors:** a third cron (`1-59/10 * * * *`, `VECTORS_CRON`, own CPU budget) embeds up to 20 recent posts per run with the same model as the topic stage (`worker/src/vectors.ts`), keeps them in KV key `vec:v1` (one byte per number, base64) and forgets posts older than 8 days. `GET /api/vectors` serves them. Needs `AI_CLASSIFY` `on`.
+- **Vectors:** a third cron (`1-59/10 * * * *`, `VECTORS_CRON`, own CPU budget) embeds up to 20 recent posts per run with the same model as the topic stage (`worker/src/vectors.ts`), keeps them in KV key `vec:v2` (one byte per number, base64, with the post's date) and forgets vectors older than 8 days. A run reads only 12 of the sources (`SOURCES_PER_RUN`), chosen from the clock so no cursor is written: parsing every source's posts took about half of the 10 ms CPU budget. A lap over all sources takes about 40 minutes. `GET /api/vectors` serves the vectors. Needs `AI_CLASSIFY` `on`.
 - **Grouping runs in the browser,** because comparing every post with every other is too much CPU for a Worker run on the free plan. Every pair is turned into a z-score against the week's own pairs (the model scores unrelated posts very high, so a fixed cosine cutoff would join everything). Two posts link when z is at least `Z_LINK` and each is among the other's `NEIGHBOURS` closest; linked posts form a story, cut down to its tightest posts when their average z is under `Z_AVG`. A story needs 2 blogs (research and news: 5 different papers; a paper listed in two feeds counts once). At most 5 and 3 stories. The name is the phrase most of its titles share, else the title of its most central post.
 - **Fallback:** until at least 80% of the week's posts have a vector (AI off, first fill, endpoint down) the page counts words in titles as before (`src/lib/trending.ts`).
 - **Groups:** `kind` Research or News in `sources.json` is the research group; everything else is engineering.
@@ -139,13 +143,13 @@ The Trending and Research trends chips group posts by what they are about, not b
 | `summaries` (0004) | `link` PK → 3 bullets, model |
 | `summary_usage` (0004) | per-day counters (`user_id='*'` = site total) |
 
-**KV** (`FEEDS`): `aggregate` (per-source text lines), `reads-json`, `reads-head`, `ingest-attempt`, `topics:v2`, `userfeed:<hash>`.
+**KV** (`FEEDS`): `aggregate` (per-source text lines), `reads-json`, `reads-head`, `ingest-attempt`, `topics:v2`, `vec:v2`, `userfeed:<hash>`.
 
 **Browser localStorage**: `reads:read:v1`, `reads:pending:v1`, `reads:saved:v1`, `reads:saved-pending:v1`, `reads:synced-user:v1`.
 
 ## 7. Cross-cutting concerns
 
-- **Free-plan budgeting** is the main architectural driver: one source per cron run, text-line aggregate, conditional GETs, no-op runs write nothing, two crons for separate CPU budgets, AI/summary daily caps, smart placement to keep D1/KV calls near each other.
+- **Free-plan budgeting** is the main architectural driver: one source per cron run, text-line aggregate, conditional GETs, no-op runs write nothing, three crons for separate CPU budgets, AI/summary daily caps, smart placement to keep D1/KV calls near each other.
 - **Security**: PKCE + hashed server sessions; same-origin checks on mutating endpoints; host allow-listing and URL validation against SSRF; secrets only via `wrangler secret`; recommended WAF rate limits on `/auth/*` and `POST /api/feeds` (see `worker/README.md`).
 - **Graceful degradation**: sign-in, AI classification and summaries are each feature-flagged/optional; anonymous reading and the rules-only classifier always work.
 - **Testability**: logic is kept in pure modules with injected dependencies (fetchers, AI, storage). Tests use Node's built-in runner with `--experimental-strip-types` (`npm test`); SQL paths run against `node:sqlite` via `worker/src/test-db.ts`.
@@ -161,7 +165,7 @@ The Trending and Research trends chips group posts by what they are about, not b
 - Throughput: one source per 5 minutes means a full refresh of 47 sources takes ~235 minutes; adding sources lengthens it. Adaptive refresh times let quiet blogs use fewer slots, so more sources fit before some go stale.
 - CPU headroom shrinks with every source. A run decodes the whole aggregate, rebuilds both published lists and encodes all three KV values, and that work grows with the number of stored posts, not with the one feed it reads. In a local benchmark (Node, 50 posts per source) going from 34 to 47 sources took that part from about 10 ms to about 16 ms on a slow shared machine, against a 10 ms limit; the absolute figures are not production's, but the ratio is. Watch the Worker's CPU time and any "Could not be read in time" errors in `/reads.json` after adding sources. Feeds that list hundreds of items (arXiv) are cut to 100,000 characters after the body is downloaded and decoded; a multi-MB body costs a few ms of decoding on top.
 - The aggregate lives in a single KV value, so archive size is bounded (50 posts/source, 25 MiB KV value limit) and each write rewrites it.
-- Topic accuracy is measured on 134 hand-labelled posts from 33 sources (`npm run eval:rules`: main topic right 81%, exact set 57%, rules only, so posts the rules cannot decide fall back to the source label here, where the live AI stage would decide). Many of the 43 newest labels were chosen from posts the rules got wrong, so the score is somewhat optimistic until more posts are labelled. Sub-topics have no labels, and a linear classifier trained on the stored embeddings is untried.
+- Topic accuracy is measured on 134 hand-labelled posts from 24 sources (`npm run eval:rules`: main topic right 81%, exact set 57%, rules only, so posts the rules cannot decide fall back to the source label here, where the live AI stage would decide). Many of the 43 newest labels were chosen from posts the rules got wrong, so the score is somewhat optimistic until more posts are labelled. Sub-topics have no labels, and a linear classifier trained on the stored embeddings is untried.
 - `index.astro` concentrates UI state and logic in one script; `src/lib` holds the testable parts.
 - Last-write-wins sync by client clock; clock skew can reorder edits across devices.
 - The summary model is small and summaries are cached permanently per link.
