@@ -76,10 +76,16 @@
   .card[aria-pressed="true"] .logo { border-color: var(--accent-soft); }
 
   .state { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--surface); font-size: 14px; }
-  .state button { color: var(--accent); font-weight: 600; min-height: 32px; padding: 0 4px; }
+  .state .cnt { font-size: 13px; white-space: nowrap; }
+  .state .acts { display: flex; align-items: center; gap: 4px; }
+  .state button { color: var(--accent); font-weight: 600; min-height: 36px; padding: 0 8px; }
+  .state .sum { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 0 12px; background: var(--bg); }
+  .state .sum[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); }
+  .state .clr { color: var(--muted); font-weight: 500; }
 
   /* ---- the summary panel ---- */
   .panel { border: 1px solid color-mix(in oklch, var(--accent) 35%, var(--line)); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; background: var(--bg); }
+  .panel[hidden] { display: none; }
   .panel-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
   .panel-head strong { color: var(--accent); font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
   .panel-head .mistakes { color: var(--muted); }
@@ -132,7 +138,7 @@
 <div class="page">
   <header>
     <h1>Story summary</h1>
-    <p class="lede">One summary for a whole story, written from the titles and descriptions the feeds already give us. The posts below are made-up examples. Pick a state in the first rows to see every case the panel has to handle, or press Summarise story in the phone to run the normal path.</p>
+    <p class="lede">One summary for a whole story, written from the titles and descriptions the feeds already give us. The posts below are made-up examples. Pick a state in the first rows to see every case the panel has to handle, or press the Summarise button in the phone to run the normal path.</p>
   </header>
 
   <div class="bench">
@@ -144,7 +150,7 @@
       </fieldset>
       <fieldset>
         <legend>Panel state</legend>
-        <label class="opt"><input type="radio" name="mode" value="ready" checked> Ready <small>signed in</small></label>
+        <label class="opt"><input type="radio" name="mode" value="ready" checked> Button only <small>before a press</small></label>
         <label class="opt"><input type="radio" name="mode" value="loading"> Summarising</label>
         <label class="opt"><input type="radio" name="mode" value="done"> Done <small>just made</small></label>
         <label class="opt"><input type="radio" name="mode" value="cached"> Already made <small>by someone else</small></label>
@@ -156,7 +162,7 @@
         <label class="opt"><input type="radio" name="mode" value="error"> AI did not answer</label>
       </fieldset>
       <div class="notes">
-        <p><b>Where it lives.</b> The panel opens when you pick a story, under the strip and above the posts. The cards stay plain buttons that only select a story.</p>
+        <p><b>Where it lives.</b> Pick a story and a Summarise button sits in the bar under the strip, as on a tech post. The panel only opens after you press it, above the posts. The cards stay plain buttons that only select a story.</p>
         <p><b>Who sees what.</b> One summary per story, shared. Writing it costs one of your 10 a day. Reading one someone else made costs nothing.</p>
         <p><b>Outlet names under each bullet</b> are found by the Worker, not written by the model: an outlet is listed when its text contains the bullet's numbers and names.</p>
       </div>
@@ -289,8 +295,16 @@
       li.append(b); return li;
     }));
     var s = d.stories[story], bar = $('statebar');
-    bar.replaceChildren(h('span', '', plural(s.posts.length, 'post') + ' about this story from ' + plural(s.outlets.length, 'outlet')),
-      button('Clear', '', function () { story = 0; setMode('ready'); }));
+    var open = mode !== 'ready';
+    var sum = button('', 'sum', function () {
+      if (mode === 'ready') { setMode('loading'); timer = setTimeout(function () { setMode('done'); }, 1400); }
+      else { hidden = !hidden; draw(); }
+    });
+    sum.setAttribute('aria-expanded', String(open && !hidden));
+    sum.setAttribute('aria-label', open ? 'Story summary' : 'Summarise story. Uses 1 of your 10 summaries a day, unless it was already made.');
+    sum.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9L12 2zm7 12l.9 2.6 2.6.9-2.6.9L19 21l-.9-2.6-2.6-.9 2.6-.9L19 14z"/></svg><span>' + (open ? 'Summary' : 'Summarise') + '</span>';
+    var right = h('span', 'acts'); right.append(sum, button('Clear', 'clr', function () { story = 0; setMode('ready'); }));
+    bar.replaceChildren(h('span', 'cnt', plural(s.posts.length, 'post') + ' · ' + plural(s.outlets.length, 'outlet')), right);
   }
 
   function drawPosts() {
@@ -322,6 +336,8 @@
 
   function drawPanel() {
     var s = DATA[lane].stories[story], p = $('panel'), n = s.outlets.length, parts = [];
+    p.hidden = mode === 'ready';
+    if (mode === 'ready') { p.replaceChildren(); return; }
     var head = h('div', 'panel-head');
     var title = h('strong', '', null, { id: 'panel-title' });
     title.append(document.createTextNode('Story summary'));
@@ -332,13 +348,7 @@
     parts.push(head);
     if (hidden && bodyModes.indexOf(mode) >= 0) { p.replaceChildren.apply(p, parts); return; }
 
-    if (mode === 'ready') {
-      parts.push(h('p', '', 'The gist of what ' + plural(n, 'outlet') + ' reported, from their titles and descriptions. The articles are not opened.'));
-      parts.push(button('Summarise story', 'btn', function () {
-        setMode('loading'); timer = setTimeout(function () { setMode('done'); }, 1400);
-      }));
-      parts.push(h('p', 'meta', '7 of your 10 summaries left today. Everyone who opens this story sees the same summary.'));
-    } else if (mode === 'loading') {
+    if (mode === 'loading') {
       var sk = h('div', '', null, { 'aria-hidden': 'true', style: 'display:flex;flex-direction:column;gap:8px' });
       sk.append(h('div', 'sk'), h('div', 'sk'), h('div', 'sk'));
       parts.push(h('p', 'meta', 'Summarising ' + plural(s.posts.length, 'post') + '…', { role: 'status' }), sk);
