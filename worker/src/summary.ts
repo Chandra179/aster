@@ -144,7 +144,7 @@ export async function readLimited(res: Response): Promise<Uint8Array> {
     size += value.length;
   }
   await reader.cancel().catch(() => undefined);
-  return new Uint8Array(await new Blob(chunks).arrayBuffer()).subarray(0, MAX_PAGE_BYTES);
+  return new Uint8Array(await new Blob(chunks as BlobPart[]).arrayBuffer()).subarray(0, MAX_PAGE_BYTES);
 }
 
 // Where the article text usually sits, and what never belongs to it. Matching a class or id by a word keeps the rules

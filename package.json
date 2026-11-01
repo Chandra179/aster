@@ -8,7 +8,8 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "astro check && astro build",
+    "build": "astro check && npm run typecheck:worker && astro build",
+    "typecheck:worker": "tsc --noEmit -p worker",
     "eval:rules": "node --disable-warning=ExperimentalWarning --experimental-strip-types worker/eval/score.ts",
     "preview": "astro preview",
     "test": "node --disable-warning=ExperimentalWarning --test --experimental-strip-types \"src/**/*.test.ts\" \"worker/src/**/*.test.ts\"",
