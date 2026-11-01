@@ -112,7 +112,7 @@ interface Behaviour {
   storyMake: { status: number; body: unknown };
 }
 
-const STORY_MADE = { bullets: ['Story point one', 'Story point two', 'Story point three'], outlets: ['BBC News', 'The Guardian'], madeAt: Date.now(), cached: false, newOutlets: [] };
+const STORY_MADE = { bullets: ['Story point one', 'Story point two', 'Story point three'], outlets: ['BBC News', 'The Guardian'], madeAt: Date.now(), cached: false };
 const defaults = (): Behaviour => ({
   signedIn: false,
   readsStatus: 200,
@@ -377,7 +377,7 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
-  it('signed out, Summarise asks the reader to sign in and sends nothing', async () => {
+  it('signed out, Summarise shows one sign-in button and sends nothing', async () => {
     const { page, context, problems } = await open('/');
     await waitForRows(page, 20);
     await rows(page).first().locator('[data-summarise]').click();
@@ -423,7 +423,7 @@ describe('page script', { skip }, () => {
   }
 
   it('a story that already has a summary shows it at once, for free, and Hide and Summary toggle it', async () => {
-    const cached = { bullets: ['Cached point one', 'Cached point two'], outlets: ['BBC News', 'The Guardian'], madeAt: Date.now() - 2 * HOUR, cached: true, newOutlets: [] };
+    const cached = { bullets: ['Cached point one', 'Cached point two'], outlets: ['BBC News', 'The Guardian'], madeAt: Date.now() - 2 * HOUR, cached: true };
     const { page, context, problems } = await openStory({ signedIn: true, storyLookup: { status: 200, body: cached } });
     await page.getByText('Cached point one').waitFor();
     assert.deepEqual(behaviour.storyRequests.map((b) => JSON.parse(b).make), [false], 'only a look was made, nothing was written');
@@ -455,10 +455,12 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
-  it('signed out, Summarise asks the reader to sign in and sends nothing', async () => {
+  it('signed out, Summarise shows one sign-in button and sends nothing', async () => {
     const { page, context, problems } = await openStory({});
     await page.click('#story-sum');
-    await page.getByText('Sign in to summarise stories').waitFor();
+    await page.getByRole('button', { name: 'Sign in with Google' }).waitFor();
+    // One button and nothing else.
+    assert.equal((await page.locator('#story-panel').innerText()).trim(), 'Sign in with Google');
     assert.deepEqual(behaviour.storyRequests, []);
     assert.deepEqual(problems, []);
     await context.close();

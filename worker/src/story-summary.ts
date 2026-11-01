@@ -140,8 +140,8 @@ const failure = (error: string, status: number) => json({ error }, status);
 // POST /api/story-summary { links, make? } for the posts of one story. Signed-in readers only.
 //   make false (the default): looks for a summary already made for this story and returns it, or { cached: false }. Free.
 //   make true: returns the summary already made, or writes one. Writing one takes one unit of the reader's daily allowance
-//   (the same 10 a day as a post summary) and of the site's, and a story that gained an outlet since is written again.
-// Answers: { bullets, outlets, madeAt, cached, newOutlets } | { fallback: { outlet, text, link } } | { cached: false } | { error }.
+//   (the same 10 a day as a post summary) and of the site's. A story that has a summary keeps it, even if an outlet joins later.
+// Answers: { bullets, outlets, madeAt, cached } | { fallback: { outlet, text, link } } | { cached: false } | { error }.
 export async function handleStorySummary(
   request: Request,
   env: SummaryEnv,
@@ -180,16 +180,10 @@ export async function handleStorySummary(
   }
   const outletsNow = [...new Set(rows.map((r) => r.outlet))];
 
+  // A story that has a summary is given it, whether the reader looked or pressed the button: asking again would only make a
+  // second one. It is found by the posts it was written from, so it still matches when a post or two have joined the story.
   const stored = await findStored(db, rows.map((r) => r.link), model, now);
-  const answer = (s: Stored) => {
-    const newOutlets = outletsNow.filter((o) => !s.outlets.includes(o));
-    return { bullets: s.bullets, outlets: s.outlets, madeAt: s.createdAt, cached: true, newOutlets };
-  };
-  if (stored) {
-    const old = answer(stored);
-    // Fresh enough: no outlet has joined since. Asking again would only make the same summary.
-    if (!make || old.newOutlets.length === 0) return json(old);
-  }
+  if (stored) return json({ bullets: stored.bullets, outlets: stored.outlets, madeAt: stored.createdAt, cached: true });
   if (!make) return json({ cached: false });
 
   const day = utcDay(now);
@@ -199,30 +193,28 @@ export async function handleStorySummary(
     .bind(day, user.id)
     .all<{ user_id: string; n: number }>();
   const count = (id: string) => used.results.find((r) => r.user_id === id)?.n ?? 0;
-  const older = () => (stored ? json(answer(stored)) : null);
-  if (count('*') >= limits.site) return older() ?? failure('site-limit', 429);
-  if (count(user.id) >= limits.user) return older() ?? failure('limit', 429);
+  if (count('*') >= limits.site) return failure('site-limit', 429);
+  if (count(user.id) >= limits.user) return failure('limit', 429);
 
   const { text, used: prompted } = storyText(rows);
   let reply: string;
   // Charged before the model runs: a reply that ends with no summary still spent the model's neurons.
   const refused = await takeBoth(db, 'summary_usage', day, user.id, limits);
-  if (refused) return older() ?? failure(refused, 429);
+  if (refused) return failure(refused, 429);
   try {
     reply = await deps.ask(env, model, buildStoryMessages(text));
   } catch (err) {
     // The model did not answer, so nothing was spent: the reader keeps the unit.
     await giveBackBoth(db, 'summary_usage', day, user.id).catch(() => undefined);
     console.error('story summary failed', err);
-    return older() ?? failure('failed', 502);
+    return failure('failed', 502);
   }
-  if (reply.includes('NO_SUMMARY')) return older() ?? json({ error: 'unreadable', reason: 'These posts are not about one event.' }, 422);
+  if (reply.includes('NO_SUMMARY')) return json({ error: 'unreadable', reason: 'These posts are not about one event.' }, 422);
   const bullets = parseBullets(reply, STORY_RUNS).filter((b) => isGrounded(b, text));
   if (bullets.length < 2) return json({ fallback: centralPost(prompted.length ? prompted : rows) });
 
   const id = crypto.randomUUID();
-  // Every outlet of the story counts as covered, though the prompt holds at most MAX_OUTLETS_IN_PROMPT of them: one that was
-  // left out would otherwise look like "joined since" for ever.
+  // Every outlet of the story, though the prompt holds at most MAX_OUTLETS_IN_PROMPT of them.
   const outlets = outletsNow;
   const storyLinks = rows.map((r) => r.link);
   await db.batch([
@@ -232,5 +224,5 @@ export async function handleStorySummary(
     db.prepare('DELETE FROM story_summaries WHERE created_at < ?').bind(now - KEEP_MS),
     db.prepare('DELETE FROM summary_usage WHERE day < ?').bind(utcDay(now - 3 * 24 * 60 * 60 * 1000)),
   ]);
-  return json({ bullets, outlets, madeAt: now, cached: false, newOutlets: [] });
+  return json({ bullets, outlets, madeAt: now, cached: false });
 }

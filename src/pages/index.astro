@@ -614,11 +614,13 @@ const tabBtn =
   // looked up (free) as soon as a story is picked and shown at once; the button writes one otherwise, signed in only.
   type StoryPanel =
     | { kind: 'loading' }
-    | { kind: 'bullets'; bullets: string[]; outlets: string[]; madeAt: number; newOutlets: string[] }
+    | { kind: 'bullets'; bullets: string[]; outlets: string[]; madeAt: number }
     | { kind: 'fallback'; outlet: string; text: string; link: string }
     | { kind: 'error'; reason?: string }
     | { kind: 'limit' | 'site-limit' | 'signin' };
-  type StoryReply = { bullets?: string[]; outlets?: string[]; madeAt?: number; newOutlets?: string[]; fallback?: { outlet: string; text: string; link: string }; error?: string; reason?: string };
+  type StoryReply = { bullets?: string[]; outlets?: string[]; madeAt?: number; fallback?: { outlet: string; text: string; link: string }; error?: string; reason?: string };
+  const GOOGLE_G =
+    '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.3C.5 8.2 0 10 0 12s.5 3.8 1.3 5.4l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C18 1.2 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg>';
   const storyPanels = new Map<string, StoryPanel>();
   const storyLooked = new Set<string>();
   const storyHidden = new Set<string>();
@@ -629,7 +631,7 @@ const tabBtn =
 
   function storyPanelFor(res: Response, body: StoryReply): StoryPanel {
     if (res.ok && Array.isArray(body.bullets) && body.bullets.length) {
-      return { kind: 'bullets', bullets: body.bullets, outlets: body.outlets ?? [], madeAt: body.madeAt ?? Date.now(), newOutlets: body.newOutlets ?? [] };
+      return { kind: 'bullets', bullets: body.bullets, outlets: body.outlets ?? [], madeAt: body.madeAt ?? Date.now() };
     }
     if (res.ok && body.fallback && typeof body.fallback.text === 'string') return { kind: 'fallback', outlet: String(body.fallback.outlet), text: body.fallback.text, link: String(body.fallback.link) };
     if (res.status === 401) return { kind: 'signin' };
@@ -690,11 +692,6 @@ const tabBtn =
       const ul = el('ul', 'mt-2.5 list-disc space-y-1.5 pl-[18px]');
       for (const b of panel.bullets) ul.append(el('li', '', b));
       box.append(head, ul);
-      if (panel.newOutlets.length) {
-        const joined = el('div', 'mt-3 flex flex-wrap items-center gap-x-3 rounded-lg bg-amber-50 px-3 py-1 text-[13px] text-amber-900 dark:bg-amber-950/40 dark:text-amber-200');
-        joined.append(el('span', '', `${panel.newOutlets.join(', ')} ${panel.newOutlets.length === 1 ? 'has' : 'have'} joined this story since.`), panelButton('data-story-again', 'Summarise again'));
-        box.append(joined);
-      }
       const n = panel.outlets.length;
       box.append(el('p', 'mt-2 text-[12px] text-zinc-600 dark:text-zinc-400', `From the titles and descriptions of ${n} outlet${n === 1 ? '' : 's'}${n ? `: ${panel.outlets.join(', ')}` : ''}. Written ${ago(Date.now(), panel.madeAt)}.`));
       box.append(panelButton('data-story-hide', 'Hide summary'));
@@ -722,19 +719,22 @@ const tabBtn =
       error: ["Couldn't summarise this story. The AI service didn't answer.", 'error'],
       limit: ["You've used today's summaries. They reset at midnight UTC.", 'warn'],
       'site-limit': ["Today's AI allowance is used up. Summaries are back after midnight UTC. Stories already summarised stay available.", 'warn'],
-      signin: ['Summaries use a shared daily AI allowance, so they are for signed-in readers.', 'plain'],
+      signin: ['', 'plain'],
     }[panel.kind] as [string, 'error' | 'warn' | 'plain'];
-    const box = el('div', panelClass(text[1]));
-    box.setAttribute('role', panel.kind === 'error' ? 'alert' : 'status');
-    if (panel.kind === 'signin') box.append(el('p', 'font-semibold', 'Sign in to summarise stories'));
-    box.append(el('p', panel.kind === 'signin' ? 'text-zinc-600 dark:text-zinc-400' : '', panel.kind === 'error' && panel.reason ? `${text[0]} (${panel.reason})` : text[0]));
-    if (panel.kind === 'error') box.append(panelButton('data-story-retry', 'Try again', 'text-red-800 underline dark:text-red-200'));
+    // Signed out: one button and nothing else; the reader has just pressed Summarise, so the reason is clear.
     if (panel.kind === 'signin') {
-      const b = el('button', 'mt-3 inline-flex h-11 items-center rounded-full bg-zinc-900 px-5 text-sm font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300', 'Sign in with Google');
+      const box = el('div', panelClass('plain'));
+      const b = el('button', 'inline-flex h-11 w-full items-center justify-center gap-3 rounded-full border border-zinc-300 bg-white px-5 text-sm font-semibold text-zinc-900 hover:bg-zinc-50');
       b.setAttribute('type', 'button');
       b.setAttribute('data-story-signin', '');
+      b.innerHTML = `${GOOGLE_G}<span>Sign in with Google</span>`;
       box.append(b);
+      return box;
     }
+    const box = el('div', panelClass(text[1]));
+    box.setAttribute('role', panel.kind === 'error' ? 'alert' : 'status');
+    box.append(el('p', '', panel.kind === 'error' && panel.reason ? `${text[0]} (${panel.reason})` : text[0]));
+    if (panel.kind === 'error') box.append(panelButton('data-story-retry', 'Try again', 'text-red-800 underline dark:text-red-200'));
     return box;
   }
 
@@ -790,7 +790,7 @@ const tabBtn =
       storyHidden.add(storyKey(picked));
       renderNewsBar();
       storySum.focus();
-    } else if (button.hasAttribute('data-story-retry') || button.hasAttribute('data-story-again')) {
+    } else if (button.hasAttribute('data-story-retry')) {
       void summariseStory(picked);
     } else if (button.hasAttribute('data-story-signin')) {
       (document.getElementById('signin-dialog') as HTMLDialogElement | null)?.showModal();

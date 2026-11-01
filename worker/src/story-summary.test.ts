@@ -114,53 +114,44 @@ test('another reader is shown the summary at once, and it costs neither of them 
   const { env, db, user, deps, calls } = await setup();
   await handleStorySummary(request({ links, make: true }, await user('u1')), env, deps, NOW);
   const cookie2 = await user('u2');
-  const seen = (await (await handleStorySummary(request({ links }, cookie2), env, deps, NOW + HOUR)).json()) as { bullets: string[]; cached: boolean; newOutlets: string[] };
+  const seen = (await (await handleStorySummary(request({ links }, cookie2), env, deps, NOW + HOUR)).json()) as { bullets: string[]; cached: boolean };
   assert.equal(seen.cached, true);
   assert.equal(seen.bullets.length, 3);
-  assert.deepEqual(seen.newOutlets, []);
   // Pressing the button for a story that already has one is free too.
   await handleStorySummary(request({ links, make: true }, cookie2), env, deps, NOW + HOUR);
   assert.equal(calls.ask, 1);
   assert.equal(used(db, 'u2'), 0);
 });
 
-test('a story that has gained an outlet is shown with the new outlet named, and is written again on request', { skip }, async () => {
+test('a story that gains an outlet later keeps its summary, and asking again writes nothing', { skip }, async () => {
   const { env, db, user, deps, calls } = await setup();
   const cookie = await user('u1');
   await handleStorySummary(request({ links, make: true }, cookie), env, deps, NOW);
   db.prepare('INSERT INTO news_posts (link, outlet, section, lane, title, summary, date) VALUES (?, ?, ?, ?, ?, ?, ?)').run('https://aj.example/1', 'Al Jazeera', 'World', 'news', 'Port strike: what workers want', 'Automation is the issue.', iso(0));
   const more = [...links, 'https://aj.example/1'];
-  const stale = (await (await handleStorySummary(request({ links: more }, cookie), env, deps, NOW + HOUR)).json()) as { newOutlets: string[]; bullets: string[] };
-  assert.deepEqual(stale.newOutlets, ['Al Jazeera']);
-  assert.equal(stale.bullets.length, 3, 'the older summary is still shown');
-  const again = (await (await handleStorySummary(request({ links: more, make: true }, cookie), env, deps, NOW + HOUR)).json()) as { newOutlets: string[]; cached: boolean };
-  assert.equal(again.cached, false);
-  assert.deepEqual(again.newOutlets, []);
-  assert.equal(calls.ask, 2);
-  assert.equal(used(db, 'u1'), 2);
-  // And the new one is the one a later request finds.
-  const later = (await (await handleStorySummary(request({ links: more }, cookie), env, deps, NOW + 2 * HOUR)).json()) as { newOutlets: string[] };
-  assert.deepEqual(later.newOutlets, []);
+  for (const make of [false, true]) {
+    const res = (await (await handleStorySummary(request({ links: more, make }, cookie), env, deps, NOW + HOUR)).json()) as { cached: boolean; bullets: string[] };
+    assert.equal(res.cached, true);
+    assert.equal(res.bullets.length, 3);
+  }
+  assert.equal(calls.ask, 1);
+  assert.equal(used(db, 'u1'), 1);
 });
 
-test('the daily allowance: once it is used a new summary is refused, but an older one for the story is still shown', { skip }, async () => {
-  const { env, db, user, deps } = await setup(GOOD, { SUMMARY_PER_USER_DAY: '1' });
+test('the daily allowance: once it is used a new summary is refused, and one already made is still shown', { skip }, async () => {
+  const { env, db, user, deps, calls } = await setup(GOOD, { SUMMARY_PER_USER_DAY: '1' });
   const cookie = await user('u1');
   await handleStorySummary(request({ links, make: true }, cookie), env, deps, NOW);
-  // An outlet joins, so a new summary would be made; the reader's one is spent, so the older one comes back instead.
-  db.prepare('INSERT INTO news_posts (link, outlet, section, lane, title, summary, date) VALUES (?, ?, ?, ?, ?, ?, ?)').run('https://aj.example/1', 'Al Jazeera', 'World', 'news', 'Port strike', 'Automation.', iso(0));
-  const older = await handleStorySummary(request({ links: [...links, 'https://aj.example/1'], make: true }, cookie), env, deps, NOW);
-  assert.equal(older.status, 200);
-  assert.equal(((await older.json()) as { cached: boolean }).cached, true);
-
-  // A story with no summary at all gets the plain refusal.
-  const other = await setup(GOOD, { SUMMARY_PER_USER_DAY: '1' });
-  const c = await other.user('u1');
-  other.db.prepare("INSERT INTO summary_usage (day, user_id, n) VALUES ('2026-11-01', 'u1', 1)").run();
-  const refused = await handleStorySummary(request({ links, make: true }, c), other.env, other.deps, NOW);
+  // The reader's one is spent. The story that has a summary is still shown...
+  const shown = await handleStorySummary(request({ links, make: true }, cookie), env, deps, NOW);
+  assert.equal(shown.status, 200);
+  // ...and a different story with none is refused without calling the model.
+  db.prepare('INSERT INTO news_posts (link, outlet, section, lane, title, summary, date) VALUES (?, ?, ?, ?, ?, ?, ?)').run('https://x.example/1', 'Outlet X', 'World', 'news', 'Another event', 'Something else.', iso(1));
+  db.prepare('INSERT INTO news_posts (link, outlet, section, lane, title, summary, date) VALUES (?, ?, ?, ?, ?, ?, ?)').run('https://y.example/1', 'Outlet Y', 'World', 'news', 'Another event again', 'Something else too.', iso(1));
+  const refused = await handleStorySummary(request({ links: ['https://x.example/1', 'https://y.example/1'], make: true }, cookie), env, deps, NOW);
   assert.equal(refused.status, 429);
   assert.deepEqual(await refused.json(), { error: 'limit' });
-  assert.equal(other.calls.ask, 0);
+  assert.equal(calls.ask, 1);
 });
 
 test('when the model does not answer the reader keeps the unit', { skip }, async () => {
