@@ -17,7 +17,7 @@ import { utcDay } from './usage.ts';
 // one source per five minutes. News is read every few minutes, its feeds are long, and nothing in it needs to outlive four
 // days.
 
-// Every two minutes, one feed: a lap of the news and environment feeds (about 30) is about an hour. Its own cron, so it gets its own CPU budget.
+// Every two minutes, one feed: a lap of the news, environment and invention feeds (about 45) is about 1.5 hours. Its own cron, so it gets its own CPU budget.
 export const NEWS_CRON = '*/2 * * * *';
 // A news feed lists the newest posts first and is read often, so only the start of it is parsed. Guardian and New York
 // Times feeds take 8 to 10 ms to parse whole and 3 ms at this size, against the 10 ms a scheduled run may use.

@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import blogSources from '../data/sources.json' with { type: 'json' };
 import newsSources from '../data/news-sources.json' with { type: 'json' };
 import envSources from '../data/environment-sources.json' with { type: 'json' };
+import inventionSources from '../data/invention-sources.json' with { type: 'json' };
 import { ago, ENV_REGIONS, inSection, laneOf, NEWS_SECTIONS, newsTrends, storyCards, type NewsItem } from './news.ts';
 import { decodeVector, encodeVector } from './stories.ts';
 
@@ -128,7 +129,18 @@ test('broad Environment feeds only show posts that match a topic, and an aggrega
   assert.equal(by('The Daily Climate').role, 'research');
 });
 
+test('every invention feed has a country, and no name or address is shared with another list', () => {
+  assert.ok(inventionSources.length > 0);
+  for (const f of inventionSources) assert.ok(f.country, `${f.name}: no country`);
+  const own = inventionSources.flatMap((f) => [f.name, f.outlet]);
+  const others = [...blogSources.map((s) => s.name), ...newsSources.flatMap((f) => [f.name, f.outlet]), ...envSources.flatMap((f) => [f.name, f.outlet])];
+  assert.deepEqual(own.filter((n) => others.includes(n)), []);
+  const urls = [...newsSources, ...envSources, ...inventionSources, ...blogSources].map((f) => f.feedUrl);
+  assert.equal(new Set(urls).size, urls.length, 'duplicate feed url');
+});
+
 test('a post with no lane is news', () => {
+  assert.equal(laneOf({ lane: 'invention' }), 'invention');
   assert.equal(laneOf({}), 'news');
   assert.equal(laneOf({ lane: 'environment' }), 'environment');
   assert.equal(laneOf({ lane: 'other' }), 'news');
