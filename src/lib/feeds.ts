@@ -251,7 +251,13 @@ export function limitFeedText(text: string, max = FEED_MAX_CHARS): string {
   if (text.length <= max) return text;
   const rss = text.lastIndexOf('</item>', max);
   const atom = text.lastIndexOf('</entry>', max);
-  if (rss < 0 && atom < 0) throw new FeedError(`Feed is larger than ${Math.round(max / 1000)} KB and has no complete post to keep`, false);
+  if (rss < 0 && atom < 0) {
+    // A feed whose first post alone is longer than the limit carries each article's full text (Carbon Brief). That text is
+    // the bulk of it and the post's description is enough, so try again without it before giving up.
+    const slim = text.replace(/<content:encoded[^>]*>[\s\S]*?<\/content:encoded>/g, '');
+    if (slim.length < text.length) return limitFeedText(slim, max);
+    throw new FeedError(`Feed is larger than ${Math.round(max / 1000)} KB and has no complete post to keep`, false);
+  }
   return rss > atom ? `${text.slice(0, rss + 7)}</channel></rss>` : `${text.slice(0, atom + 8)}</feed>`;
 }
 

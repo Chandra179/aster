@@ -381,3 +381,12 @@ test('tags nested without end are refused instead of being followed', () => {
   // ... while the nesting of an ordinary post (XHTML in an Atom entry) is fine.
   assert.ok(summaryOf(feedWith('<div>'.repeat(30) + 'deep' + '</div>'.repeat(30))) !== undefined);
 });
+
+test('a feed whose first post is longer than the limit because of its full text is read from the descriptions', () => {
+  const post = (n: number) => `<item><title>Post ${n}</title><link>https://x.example/${n}</link><pubDate>Mon, 02 Nov 2026 0${n}:00:00 GMT</pubDate><description>Short ${n}</description><content:encoded><![CDATA[${'<p>full text</p>'.repeat(4000)}]]></content:encoded></item>`;
+  const feed = `<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>T</title>${post(1)}${post(2)}</channel></rss>`;
+  assert.ok(feed.length > 100_000);
+  const items = parseFeed(limitFeedText(feed, 40_000), 'X');
+  assert.deepEqual(items.map((i) => i.title).sort(), ['Post 1', 'Post 2']);
+  assert.equal(items[0]!.summary.startsWith('Short'), true);
+});
