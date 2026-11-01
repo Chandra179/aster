@@ -59,8 +59,8 @@ test('a section chip keeps its posts, and no chip keeps all', () => {
   assert.equal(inSection({ section: 'World' }, 'Business'), false);
   assert.equal(inSection({ section: 'World' }, ''), true);
   // A post with several topics shows under each of them.
-  assert.equal(inSection({ section: 'Wildfires', categories: ['Wildfires', 'Air quality'] }, 'Air quality'), true);
-  assert.equal(inSection({ section: 'Wildfires', categories: ['Wildfires', 'Air quality'] }, 'Water'), false);
+  assert.equal(inSection({ section: 'Climate and weather', categories: ['Climate and weather', 'Pollution and water'] }, 'Pollution and water'), true);
+  assert.equal(inSection({ section: 'Climate and weather', categories: ['Climate and weather', 'Pollution and water'] }, 'Nature and land'), false);
 });
 
 test('news trends use the news settings: outlets, two days, a headline', () => {

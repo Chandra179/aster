@@ -59,7 +59,7 @@ function newsPosts(now: number): Post[] {
     date: new Date(now - i * HOUR).toISOString(),
     summary: '',
   })).concat(
-    [['Mongabay', 'Wildfire'], ['Carbon Brief', 'Wildfire'], ['Climate Home News', 'Flood and wildfire']].map(([source, subject], i) => ({
+    [['Mongabay', 'Wildfire'], ['Carbon Brief', 'Wildfire'], ['Climate Home News', 'Coal and wildfire']].map(([source, subject], i) => ({
       source,
       section: 'Global',
       lane: 'environment',
@@ -326,14 +326,14 @@ describe('page script', { skip }, () => {
     assert.equal((await page.locator('#reads-list').innerText()).includes('World headline'), false, 'no news in Environment');
     // Environment is global only: the news sections are hidden and it has topic chips instead of regions.
     assert.equal(await page.locator('button[data-section="World"]').isHidden(), true);
-    // Its chips are the topics the posts are about, worked out in the page: Wildfires and Extreme weather. The third post is
+    // Its chips are the topics the posts are about, worked out in the page: Climate and weather and Energy and policy. The third post is
     // about both, so it sits under both chips.
     assert.equal(await page.locator('button[data-section-lane="environment"]:visible').count(), 2);
-    assert.equal(await page.locator('button[data-section="Wildfires"]').isVisible(), true);
+    assert.equal(await page.locator('button[data-section="Climate and weather"]').isVisible(), true);
     assert.equal((await page.locator('#reads-list').innerText()).includes('Slovenian space scientist'), false, 'a broad feed\'s off-topic post is left out');
-    await page.click('button[data-section="Wildfires"]');
+    await page.click('button[data-section="Climate and weather"]');
     await waitForRows(page, 3);
-    await page.click('button[data-section="Extreme weather"]');
+    await page.click('button[data-section="Energy and policy"]');
     await waitForRows(page, 1);
     // Switching to News with one press, no environment post in it.
     await page.click('button[data-news]');

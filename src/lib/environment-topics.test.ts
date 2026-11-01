@@ -1,25 +1,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ENV_TOPICS, envTopic, envTopics, MAX_ENV_TOPICS } from './environment-topics.ts';
+import { ENV_GROUP_OF, ENV_TOPICS, envTopic, envTopics, MAX_ENV_TOPICS } from './environment-topics.ts';
 
 const topic = (title: string, summary = '') => envTopic({ title, summary });
 
 test('picks the topic a post is about', () => {
-  assert.equal(topic('Wildfire smoke closes schools across the province'), 'Wildfires');
-  assert.equal(topic('Carbon monoxide levels spike over the city'), 'Air quality');
-  assert.equal(topic('Typhoon makes landfall as floods spread'), 'Extreme weather');
-  assert.equal(topic('Coral reef bleaching hits a record'), 'Oceans and ice');
-  assert.equal(topic('Deforestation in the Amazon rises again'), 'Forests and land');
-  assert.equal(topic('Orangutan habitat shrinks as poaching grows'), 'Biodiversity');
-  assert.equal(topic('Solar and wind overtake coal in power mix'), 'Emissions and energy');
-  assert.equal(topic('COP17 delivers fragile deal to boost conservation and funding'), 'Biodiversity');
-  assert.equal(topic('Negotiators trade blame at climate talks'), 'Climate policy');
+  assert.equal(topic('Wildfire smoke closes schools across the province'), 'Climate and weather');
+  assert.equal(topic('Carbon monoxide levels spike over the city'), 'Pollution and water');
+  assert.equal(topic('Typhoon makes landfall as floods spread'), 'Climate and weather');
+  assert.equal(topic('Coral reef bleaching hits a record'), 'Nature and land');
+  assert.equal(topic('Deforestation in the Amazon rises again'), 'Nature and land');
+  assert.equal(topic('Orangutan habitat shrinks as poaching grows'), 'Nature and land');
+  assert.equal(topic('Solar and wind overtake coal in power mix'), 'Energy and policy');
+  assert.equal(topic('COP17 delivers fragile deal to boost conservation and funding'), 'Nature and land');
+  assert.equal(topic('Negotiators trade blame at climate talks'), 'Energy and policy');
 });
 
 test('a word in the title outweighs the summary, and words match whole', () => {
-  assert.equal(topic('Wildfire season begins', 'flood flood flood'), 'Wildfires');
+  assert.equal(topic('Wildfire season begins', 'coal coal'), 'Climate and weather');
   // "dam" must not match inside "damage", and "ai" style short stems must not match inside other words.
-  assert.equal(topic('Storm damage is costly'), 'Extreme weather');
+  assert.equal(topic('Storm damage is costly'), 'Climate and weather');
 });
 
 test('a post nothing matches is Other, and every topic is listed', () => {
@@ -29,7 +29,7 @@ test('a post nothing matches is Other, and every topic is listed', () => {
 });
 
 test('a post about two things gets both topics, the stronger first, and no more than the cap', () => {
-  assert.deepEqual(envTopics({ title: 'Wildfire smoke sends air quality to its worst level' }), ['Wildfires', 'Air quality']);
+  assert.deepEqual(envTopics({ title: 'Wildfire smoke sends air quality to its worst level' }), ['Climate and weather', 'Pollution and water']);
   // Both are in the title; the tie keeps the topic listed first, and a third is cut by the cap.
   const three = envTopics({ title: 'Wildfire smoke, flood and coal plant pollution hit the region' });
   assert.equal(three.length, MAX_ENV_TOPICS);
@@ -38,15 +38,15 @@ test('a post about two things gets both topics, the stronger first, and no more 
 
 test('a weak second topic is not added, and one topic is always kept', () => {
   // One summary word (score 1) is not enough for a second topic; the title decides.
-  assert.deepEqual(envTopics({ title: 'Wildfire season begins', summary: 'A storm is expected.' }), ['Wildfires']);
+  assert.deepEqual(envTopics({ title: 'Wildfire season begins', summary: 'A storm is expected.' }), ['Climate and weather']);
   // A single weak hit still gives its topic, as before.
-  assert.deepEqual(envTopics({ title: 'A quiet Tuesday', summary: 'A storm passed.' }), ['Extreme weather']);
+  assert.deepEqual(envTopics({ title: 'A quiet Tuesday', summary: 'A storm passed.' }), ['Climate and weather']);
   assert.deepEqual(envTopics({ title: 'A quiet Tuesday' }), ['Other']);
 });
 
 test('a cap of 1 gives every post a single topic, as the first version did', () => {
-  assert.deepEqual(envTopics({ title: 'Wildfire smoke sends air quality to its worst level' }, 1), ['Wildfires']);
-  assert.equal(envTopic({ title: 'Wildfire smoke sends air quality to its worst level' }), 'Wildfires');
+  assert.deepEqual(envTopics({ title: 'Wildfire smoke sends air quality to its worst level' }, 1), ['Climate and weather']);
+  assert.equal(envTopic({ title: 'Wildfire smoke sends air quality to its worst level' }), 'Climate and weather');
 });
 
 // Real Environment posts (from the live /api/news on 1 Nov 2026), each with the topics a reader would accept as the main one.
@@ -54,7 +54,7 @@ test('a cap of 1 gives every post a single topic, as the first version did', () 
 import labels from '../../worker/eval/environment-labels.json' with { type: 'json' };
 
 test('real posts land under a topic a reader would accept, and few fall under Other', () => {
-  const wrong = labels.filter((l) => !l.accept.includes(envTopics(l)[0]!)).map((l) => l.title);
+  const wrong = labels.filter((l) => !l.accept.map((a) => ENV_GROUP_OF[a] ?? a).includes(envTopics(l)[0]!)).map((l) => l.title);
   assert.deepEqual(wrong, []);
   const other = labels.filter((l) => envTopics(l)[0] === 'Other').length;
   assert.ok(other / labels.length < 0.25, `${other} of ${labels.length} fall under Other`);
