@@ -140,8 +140,8 @@ const MIN_HEADING_CHARS = 4;
 const LINK_HEAVY = 0.6;
 const BOILERPLATE_MAX_CHARS = 250;
 const GOOD_TEXT_CHARS = 500;
-// Only the top of a page is read; the article is almost always near it, and parsing less keeps the free plan's CPU budget.
-const MAX_PARSE_BYTES = 500 * 1024;
+// Only the top of a page is read, and parsing less keeps the free plan's CPU budget. Raised from 500 KB to the whole 1 MB read: a news page can be 900 KB with the article after the first 500 KB (CNBC gave 0 characters).
+const MAX_PARSE_BYTES = MAX_PAGE_BYTES;
 
 interface Paragraph {
   text: string;
