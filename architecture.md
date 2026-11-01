@@ -15,8 +15,8 @@ Aster (repo `aster`, served at <https://aster.chan179.com>) aggregates posts fro
                        ├─► /api/feeds ───────────────────────────► userfeeds.ts ──► D1 + KV  ◄── refreshUserFeed (cron 2)│──► user-supplied feeds
                        ├─► /api/summary ─────────────────────────► summary.ts ───► D1 + Workers AI (LLM) + blog pages  │
                        ├─► /api/ai-status, /api/ai-eval ─────────► ai-classify.ts / ai-eval.ts                         │
-                       ├─► /api/vectors ─────────────────────────► vectors.ts (KV `vec:v2`, cron 3 embeds recent posts)  │
-                       ├─► /api/news* ───────────────────────────► news.ts (D1 `news_posts`, cron 4 reads feeds)         │──► news RSS feeds
+                       ├─► /api/vectors ─────────────────────────► vectors.ts (KV `vec:v2`; its cron is not scheduled)  │
+                       ├─► /api/news* ───────────────────────────► news.ts (D1 `news_posts`, cron 3 reads feeds)         │──► news RSS feeds
                        └─► anything else ───────────────────────► ASSETS (dist/, the built Astro site)                 │
                        └───────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -50,8 +50,8 @@ worker/
   src/userfeeds.ts                           feeds that signed-in users add themselves
   src/ai-classify.ts, ai-topics.ts, ai-eval.ts   AI topic fallback (+ evaluation endpoint)
   src/summary.ts                             on-demand AI summaries
-  src/vectors.ts                             embeddings of recent posts for Trending by meaning (cron 3, /api/vectors)
-  src/news.ts                                general news into D1, with embeddings, and /api/news* (cron 4)
+  src/vectors.ts                             embeddings of recent posts for Trending by meaning (cron not scheduled, /api/vectors)
+  src/news.ts                                general news into D1, with embeddings, and /api/news* (cron 3)
   eval/labels.json       hand-labelled posts for scoring the topic method; eval/score.ts scores the rules on them (`npm run eval:rules`)
   eval/stories.json      posts that must (and must not) be one Trending story, for tuning stories.ts
 scripts/                 trending-now.ts and stories-now.ts: print Trending with the site's own code, from live feeds or saved copies
@@ -106,7 +106,7 @@ Sign-in is off until `DB`, `GOOGLE_CLIENT_ID` and the `GOOGLE_CLIENT_SECRET` sec
 
 ### 3.6 General news (News view)
 
-Full design and the reasons for each number: [`docs/news-trending-design.md`](docs/news-trending-design.md). In short: ~24 general news feeds (`src/data/news-sources.json`, with an `Asia` section; Xinhua's feed is stale and shows no posts, and Viet Nam News is UTF-16, decoded by `decodeFeed`) are read by a fourth cron (`*/2 * * * *`, `NEWS_CRON`) into **D1** (`news_posts`, `news_feeds`, migration 0005), because KV's 1,000 writes a day are already largely spent by the blog ingest. Each run reads the one feed that has waited longest, parses only the first 40 KB of it, keeps posts of the last 48 hours, embeds up to 20 new ones and deletes rows older than 4 days. `GET /api/news`, `/api/news-vectors` (edge-cached 5 minutes, under the path alone so a `?x=1` cannot force a fresh D1 read; any method but GET/HEAD gets 405) and `/api/news-status` serve it; the page fetches the first two only when the News chip is opened. Needs `DB` and `AI_CLASSIFY` `on`. News posts never enter "All".
+Full design and the reasons for each number: [`docs/news-trending-design.md`](docs/news-trending-design.md). In short: ~24 general news feeds (`src/data/news-sources.json`, with an `Asia` section; Xinhua's feed is stale and shows no posts, and Viet Nam News is UTF-16, decoded by `decodeFeed`) are read by a third cron (`*/2 * * * *`, `NEWS_CRON`) into **D1** (`news_posts`, `news_feeds`, migration 0005), because KV's 1,000 writes a day are already largely spent by the blog ingest. Each run reads the one feed that has waited longest, parses only the first 40 KB of it, keeps posts of the last 48 hours, embeds up to 20 new ones and deletes rows older than 4 days. `GET /api/news`, `/api/news-vectors` (edge-cached 5 minutes, under the path alone so a `?x=1` cannot force a fresh D1 read; any method but GET/HEAD gets 405) and `/api/news-status` serve it; the page fetches the first two only when the News chip is opened. Needs `DB` and `AI_CLASSIFY` `on`. News posts never enter "All".
 
 ## 4. Front end
 
@@ -135,7 +135,7 @@ Detailed in [`docs/ai-classification-design.md`](docs/ai-classification-design.m
 > The page no longer shows blog or research trending (only the News view uses `stories.ts`). The rest of this section describes code that is kept but unused by the page.
 
 The Trending and Research trends chips group posts by what they are about, not by shared words (`src/lib/stories.ts`).
-- **Vectors:** a third cron (`1-59/10 * * * *`, `VECTORS_CRON`, own CPU budget) embeds up to 20 recent posts per run with the same model as the topic stage (`worker/src/vectors.ts`), keeps them in KV key `vec:v2` (one byte per number, base64, with the post's date) and forgets vectors older than 8 days. A run reads only 12 of the sources (`SOURCES_PER_RUN`), chosen from the clock so no cursor is written: parsing every source's posts took about half of the 10 ms CPU budget. A lap over all sources takes about 40 minutes. `GET /api/vectors` serves the vectors. Needs `AI_CLASSIFY` `on`.
+- **Vectors:** a cron that is **not scheduled** (`1-59/10 * * * *`, `VECTORS_CRON`, own CPU budget; add it to `wrangler.jsonc` to use it, since nothing on the page reads its output) embeds up to 20 recent posts per run with the same model as the topic stage (`worker/src/vectors.ts`), keeps them in KV key `vec:v2` (one byte per number, base64, with the post's date) and forgets vectors older than 8 days. A run reads only 12 of the sources (`SOURCES_PER_RUN`), chosen from the clock so no cursor is written: parsing every source's posts took about half of the 10 ms CPU budget. A lap over all sources takes about 40 minutes. `GET /api/vectors` serves the vectors. Needs `AI_CLASSIFY` `on`.
 - **Grouping runs in the browser,** because comparing every post with every other is too much CPU for a Worker run on the free plan. Every pair is turned into a z-score against the week's own pairs (the model scores unrelated posts very high, so a fixed cosine cutoff would join everything). Two posts link when z is at least `Z_LINK` (3 for engineering, 4 for papers, from one week of real data) and each is among the other's `NEIGHBOURS` closest; linked posts form a story, cut down to its tightest posts when their average z is under `Z_AVG`. A story needs 2 blogs (research and news: 5 different papers; a paper listed in two feeds counts once). At most 5 and 3 stories. The name is the phrase most of its titles share, else the title of its most central post.
 - **Fallback:** until at least 80% of the week's posts have a vector (AI off, first fill, endpoint down) the page counts words in titles as before (`src/lib/trending.ts`).
 - **Groups:** `kind` Research in `sources.json` is the research group; everything else is engineering. General news is a third, separate pipeline (§3.6) that uses the same grouping code with `NEWS_STORIES` (48-hour window, outlets, ranked by freshness, named by a headline); its settings are not tuned yet (`docs/news-trending-design.md`).

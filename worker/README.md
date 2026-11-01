@@ -98,22 +98,22 @@ curl http://127.0.0.1:8787/reads.json
 
 - Free plan: 10 ms of CPU per invocation, so one feed per cron run (`SOURCES_PER_RUN` in `worker/src/ingest.ts`).
 - Runs with nothing due write nothing to KV.
-- Free plan: 1,000 KV writes per day, shared by the first three crons (news uses D1). A run of the main cron that reads a source writes 2 values
+- Free plan: 1,000 KV writes per day, shared by the ingest and user-feed crons (news uses D1, and the vectors cron is not scheduled). A run of the main cron that reads a source writes 2 values
   (the attempt note and `aggregate`) and 2 more (`reads-json`, `reads-head`) when what the page shows changed. The user-feed
-  cron writes one per refresh, the vectors cron one per run that embeds or drops something. Check the real count in the KV
+  cron writes one per refresh (and the vectors cron, if you turn it on, one per run that embeds or drops something). Check the real count in the KV
   metrics of the dashboard.
-- Third cron (`1-59/10 * * * *`, `VECTORS_CRON`): embeds recent posts into KV `vec:v2` for Trending by meaning, served at
+- Not scheduled (off since nothing reads it; add `1-59/10 * * * *` to `wrangler.jsonc` to turn it on): the `VECTORS_CRON` job embeds recent posts into KV `vec:v2` for Trending by meaning, served at
   `GET /api/vectors`. It needs `AI_CLASSIFY` set to `"on"`. Each run reads only 12 of the sources (chosen from the clock), so
   a lap over all of them takes about 40 minutes and the first fill about two laps. The page falls back to counting title
   words until 80% of the week's posts have a vector. Free accounts allow 5 Cron Triggers.
-- Fourth cron (`*/2 * * * *`, `NEWS_CRON`): reads one general news feed per run into the D1 tables `news_feeds` and `news_posts`
+- Third cron (`*/2 * * * *`, `NEWS_CRON`): reads one general news feed per run into the D1 tables `news_feeds` and `news_posts`
   (migration `0005_news.sql`: `wrangler d1 migrations apply`, which `make deploy` runs) and embeds its new posts, for the News view
   (`GET /api/news`, `/api/news-vectors`, `/api/news-status`). It needs `DB`, the AI binding and `AI_CLASSIFY` set to `"on"`; without
   them the News chip does not appear. The first fill takes about 50 minutes (24 feeds). Grouping settings are tuned after a few days of
   data (`docs/news-trending-design.md`). Check Workers Logs for `exceededCpu` after the first runs.
   Its embedding has a daily ceiling of 400,000 estimated tokens (`ai_usage`) and retries a failed post on its own, which needs
   `migrations/0007_embed_guard.sql`: run the migrations command again, or the embedding step logs a database error and News gets no
-  vectors. The vectors cron has the same ceiling and retry rule, kept in the header of `vec:v2` (no migration).
+  vectors. The vectors cron, if turned on, has the same ceiling and retry rule, kept in the header of `vec:v2` (no migration).
 
 ## AI summaries
 
@@ -124,5 +124,10 @@ sends up to 12,000 characters (the start and end of a longer article) to `SUMMAR
 posts, not from the request, which carries only the link); a link that is not a stored post is refused before anything is fetched, and keeps the 3 bullets in D1, so a post is summarised once. Each UTC
 day it makes at most `SUMMARY_PER_USER_DAY` (20 in wrangler.jsonc, 10 if unset) summaries per reader and `SUMMARY_SITE_DAY` (300) in total, so the free
 10,000-neuron allowance is shared safely with the topic stage. Cached summaries are always free to read.
+To remove a summary you do not trust, delete its row; the next request makes a new one from the stored post:
+`npx wrangler d1 execute engineering-blog --remote -c worker/wrangler.jsonc --command "DELETE FROM summaries WHERE link = '<the post link>'"`.
+To look first: `SELECT link, created_at, bullets FROM summaries ORDER BY created_at DESC LIMIT 50`. Summaries made before the title and
+description came from the stored post (commit `ce33361`) could have been steered by the reader who asked; `DELETE FROM summaries` clears
+all of them (each is made again on demand, within the daily limits).
 A unit of the allowance is taken just before the model runs and given back only if the model errors, so a request that ends
 with no summary (the page text is not the article, or the reply is not bullets) still counts; an unreadable page does not.
