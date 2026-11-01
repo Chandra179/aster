@@ -1,0 +1,300 @@
+// Browser smoke test for the page script in src/pages/index.astro, which the unit tests cannot reach (it is only type-checked).
+//
+// It serves the built site (dist/) from a small local server, answers the Worker's routes (/reads.json, /api/me, /api/news,
+// /api/summary ...) with fixed data, and drives the page in headless Chromium. Every test also fails on a script error, a
+// console error or a Content-Security-Policy violation, so a build that breaks the page or its CSP is caught here.
+//
+//   npm run build && npm run test:page          (DIST_DIR=/some/other/dist to test another build)
+//
+// Playwright is not a dependency of the project (its browsers are large). The test uses the copy that is installed on the
+// machine and skips itself when there is none; set REQUIRE_BROWSER=1 to fail instead (CI).
+
+import assert from 'node:assert/strict';
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { createRequire } from 'node:module';
+import { extname, join, normalize, resolve } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+
+const DIST = resolve(process.env.DIST_DIR ?? 'dist');
+const HOUR = 3_600_000;
+
+// ---- fixtures ----------------------------------------------------------------------------------------------------------
+
+interface Post { source: string; title: string; link: string; date: string; summary: string; categories?: string[]; section?: string }
+
+// Topics need 10 posts to get a chip (MIN_TOPIC_POSTS), and a page is 20 posts, so: 12 + 12 posts, 20 of them on the first page.
+const BLOG_SOURCES: [string, string][] = [['OpenAI', 'AI and ML'], ['Hugging Face', 'AI and ML'], ['Netflix', 'Infrastructure'], ['Cloudflare', 'Infrastructure']];
+
+function blogPosts(now: number): Post[] {
+  const posts: Post[] = [];
+  BLOG_SOURCES.forEach(([source, category], s) => {
+    for (let n = 0; n < 6; n++) {
+      posts.push({
+        source,
+        title: `${source} post ${n + 1}`,
+        link: `https://example.com/${source.replace(/\W/g, '').toLowerCase()}/${n + 1}`,
+        date: new Date(now - (n * 4 + s) * HOUR).toISOString(),
+        summary: `About ${category.toLowerCase()} number ${n + 1}.`,
+        categories: [category],
+      });
+    }
+  });
+  posts[3]!.title = 'Quokka scheduling at OpenAI';
+  return posts.sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+
+function newsPosts(now: number): Post[] {
+  const rows: [string, string][] = [['BBC News', 'World'], ['The Guardian', 'World'], ['BBC News', 'Business'], ['The Guardian', 'Business']];
+  return rows.map(([source, section], i) => ({
+    source,
+    section,
+    title: `${section} headline ${i + 1}`,
+    link: `https://news.example.com/${i + 1}`,
+    date: new Date(now - i * HOUR).toISOString(),
+    summary: '',
+  }));
+}
+
+// ---- the local site ----------------------------------------------------------------------------------------------------
+
+interface Behaviour {
+  signedIn: boolean;
+  readsStatus: number;
+  summaryRequests: string[];
+  summaryReply: { status: number; body: unknown };
+}
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.json': 'application/json', '.webp': 'image/webp', '.ico': 'image/x-icon', '.txt': 'text/plain',
+};
+
+function startSite(behaviour: Behaviour): Promise<Server> {
+  const reply = (res: ServerResponse, status: number, body: unknown) => {
+    res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.end(JSON.stringify(body));
+  };
+  const readBody = async (req: IncomingMessage) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    return Buffer.concat(chunks).toString('utf8');
+  };
+  const server = createServer(async (req, res) => {
+    const now = Date.now();
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const path = url.pathname;
+    const blogs = blogPosts(now);
+    const sources = BLOG_SOURCES.map(([source]) => ({ source, ok: true, count: blogs.filter((p) => p.source === source).length }));
+    if (path === '/reads.json' || path === '/reads-head.json') {
+      if (behaviour.readsStatus !== 200) return reply(res, behaviour.readsStatus, { error: 'down' });
+      return reply(res, 200, { items: path === '/reads.json' ? blogs : blogs.slice(0, 6), sources });
+    }
+    if (path === '/api/me') {
+      const user = behaviour.signedIn ? { id: 'u1', name: 'Ada', picture: null } : null;
+      return reply(res, 200, { authEnabled: true, user, ...(user ? { state: { read: {}, saved: {} } } : {}) });
+    }
+    if (path === '/api/state') return reply(res, 200, req.method === 'POST' ? { ok: true } : { read: {}, saved: {} });
+    if (path === '/api/feeds') return reply(res, behaviour.signedIn ? 200 : 401, behaviour.signedIn ? { feeds: [], items: [] } : { error: 'Sign in first' });
+    if (path === '/api/news-status') return reply(res, 200, { on: true });
+    if (path === '/api/news') return reply(res, 200, { items: newsPosts(now), feeds: [] });
+    if (path === '/api/news-vectors') return reply(res, 200, { vectors: {} });
+    if (path === '/api/summary' && req.method === 'POST') {
+      behaviour.summaryRequests.push(await readBody(req));
+      return reply(res, behaviour.summaryReply.status, behaviour.summaryReply.body);
+    }
+    // Anything else is the built site.
+    const file = normalize(join(DIST, path === '/' ? 'index.html' : path));
+    if (!file.startsWith(DIST) || !existsSync(file) || !statSync(file).isFile()) return reply(res, 404, { error: 'not found' });
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
+    createReadStream(file).pipe(res);
+  });
+  return new Promise((done) => server.listen(0, '127.0.0.1', () => done(server)));
+}
+
+// ---- the browser -------------------------------------------------------------------------------------------------------
+
+function findPlaywright(): any {
+  try {
+    return createRequire(import.meta.url)('playwright');
+  } catch {
+    return null;
+  }
+}
+
+const playwright = findPlaywright();
+if (!playwright && process.env.REQUIRE_BROWSER) throw new Error('REQUIRE_BROWSER is set but Playwright is not installed');
+const skip = !existsSync(join(DIST, 'index.html')) ? 'dist/ is missing: run npm run build first' : !playwright ? 'Playwright is not installed' : false;
+
+describe('page script', { skip }, () => {
+  const behaviour: Behaviour = { signedIn: false, readsStatus: 200, summaryRequests: [], summaryReply: { status: 200, body: { bullets: ['First point', 'Second point'], cached: false } } };
+  let server: Server;
+  let base: string;
+  let browser: any;
+
+  before(async () => {
+    server = await startSite(behaviour);
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    browser = await playwright.chromium.launch({ args: ['--no-sandbox'] });
+  });
+  after(async () => {
+    await browser?.close();
+    server?.close();
+  });
+
+  // A fresh page (own storage) on the site as `overrides` make it, that records everything that went wrong in it. `ignore`
+  // lists the console errors that are expected (the browser logs every 4xx/5xx answer the test causes on purpose).
+  async function open(path: string, overrides: Partial<Behaviour> = {}, ignore: RegExp[] = []) {
+    Object.assign(behaviour, { signedIn: false, readsStatus: 200, summaryRequests: [], summaryReply: { status: 200, body: { bullets: ['First point', 'Second point'], cached: false } } }, overrides);
+    const context = await browser.newContext({ viewport: { width: 1000, height: 900 } });
+    const page = await context.newPage();
+    const problems: string[] = [];
+    const note = (what: string) => {
+      if (!ignore.some((re) => re.test(what))) problems.push(what);
+    };
+    page.on('pageerror', (err: Error) => note(`script error: ${err.message}`));
+    page.on('console', (msg: any) => msg.type() === 'error' && note(`console error: ${msg.text()}`));
+    await page.goto(base + path);
+    return { page, context, problems };
+  }
+
+  const rows = (page: any) => page.locator('#reads-list > li[data-link]');
+  const sourcesOf = async (page: any): Promise<string[]> => [...new Set<string>(await rows(page).evaluateAll((lis: HTMLElement[]) => lis.map((li) => li.querySelector('h3 a')!.textContent!)))];
+  const waitForRows = (page: any, count: number) => page.waitForFunction((n: number) => document.querySelectorAll('#reads-list > li[data-link]').length === n, count);
+  const pressed = (page: any, selector: string) => page.locator(selector).first().getAttribute('aria-pressed');
+
+  it('draws the first page of posts and the topic chips without errors', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    // The full list replaces the short list the page first drew.
+    await page.waitForFunction(() => document.querySelector('#load-more') && !(document.querySelector('#more-posts') as HTMLElement).hidden);
+    const chips = await page.locator('#category-chips button:visible').allTextContents();
+    assert.deepEqual(chips.map((c: string) => c.trim()), ['Tech', 'News', 'AI and ML', 'Infrastructure']);
+    assert.equal(await pressed(page, '#category-chips button'), 'true', 'Tech is pressed while no topic is chosen');
+    assert.equal(await page.locator('#reads-status').innerText(), '');
+    await page.click('#load-more');
+    await waitForRows(page, 24);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('a topic chip narrows the list and Tech brings everything back', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    await page.click('button[data-category="AI and ML"]');
+    await waitForRows(page, 12);
+    assert.deepEqual((await sourcesOf(page)).every((t) => /OpenAI|Hugging Face|Quokka/.test(t)), true);
+    assert.equal(await pressed(page, 'button[data-category="AI and ML"]'), 'true');
+    assert.equal(await pressed(page, '#category-chips button'), 'false');
+    assert.match(page.url(), /category=AI/);
+    await page.click('#category-chips button:has-text("Tech")');
+    await waitForRows(page, 20);
+    assert.equal(await pressed(page, '#category-chips button'), 'true');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('a link with a topic in it opens on that topic', async () => {
+    const { page, context, problems } = await open('/?category=Infrastructure');
+    await waitForRows(page, 12);
+    assert.equal(await pressed(page, 'button[data-category="Infrastructure"]'), 'true');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('search finds a post and clearing it restores the list', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    await page.fill('#search', 'quokka');
+    await waitForRows(page, 1);
+    assert.match(await rows(page).first().innerText(), /Quokka scheduling/);
+    await page.click('#search-clear');
+    await waitForRows(page, 20);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('saved and read posts are kept across a reload', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    await rows(page).first().locator('[data-save]').click();
+    await rows(page).nth(1).locator('[data-toggle]').click();
+    assert.equal(await page.locator('#saved-count').innerText(), '1');
+    assert.equal(await rows(page).nth(1).locator('[data-toggle]').getAttribute('aria-pressed'), 'true');
+    await page.reload();
+    await waitForRows(page, 20);
+    assert.equal(await page.locator('#saved-count').innerText(), '1');
+    assert.equal(await rows(page).nth(1).locator('[data-toggle]').getAttribute('aria-pressed'), 'true');
+    await page.click('#tab-saved');
+    await waitForRows(page, 1);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('the News chip shows the news posts, sections narrow them, and they are not in All', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    assert.equal((await page.locator('#reads-list').innerText()).includes('headline'), false, 'news is not in All');
+    await page.click('button[data-news]');
+    await waitForRows(page, 4);
+    assert.equal(await pressed(page, 'button[data-news]'), 'true');
+    // (No vectors in this fixture, so the bar has no stories and no height: check the attribute, not the layout.)
+    assert.equal(await page.locator('#news-bar').evaluate((bar: HTMLElement) => bar.hidden), false);
+    await page.click('button[data-section="World"]');
+    await waitForRows(page, 2);
+    await page.click('button[data-news]');
+    await waitForRows(page, 20);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('a link into the news view draws the news at once', async () => {
+    const { page, context, problems } = await open('/?news=1');
+    await waitForRows(page, 4);
+    assert.equal(await pressed(page, 'button[data-news]'), 'true');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('signed out, Summarise asks the reader to sign in and sends nothing', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    await rows(page).first().locator('[data-summarise]').click();
+    await page.getByText('Sign in to summarise posts').waitFor();
+    assert.deepEqual(behaviour.summaryRequests, []);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('signed in, Summarise sends only the link and shows the bullets', async () => {
+    const { page, context, problems } = await open('/', { signedIn: true });
+    await waitForRows(page, 20);
+    const link = await rows(page).first().getAttribute('data-link');
+    await rows(page).first().locator('[data-summarise]').click();
+    await page.getByText('AI summary').waitFor();
+    assert.deepEqual(behaviour.summaryRequests.map((b) => JSON.parse(b)), [{ link }], 'the request carries the link and nothing else');
+    assert.match(await rows(page).first().innerText(), /First point[\s\S]*Second point/);
+    await page.click('[data-summary-hide]');
+    await page.getByText('AI summary').waitFor({ state: 'detached' });
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('a refused summary shows the reason it was given', async () => {
+    const reply = { status: 422, body: { error: 'unreadable', reason: 'This post is no longer in the list, so it cannot be summarised.' } };
+    const { page, context, problems } = await open('/', { signedIn: true, summaryReply: reply }, [/status of 422/]);
+    await waitForRows(page, 20);
+    await rows(page).first().locator('[data-summarise]').click();
+    await page.getByText('no longer in the list').waitFor();
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('says so when the posts cannot be loaded', async () => {
+    const { page, context, problems } = await open('/', { readsStatus: 500 }, [/status of 500/]);
+    await page.getByText('Posts could not be loaded').waitFor();
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+});

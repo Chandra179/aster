@@ -312,6 +312,7 @@ const tabBtn =
   }
 
   const PAGE_SIZE = 20;
+  const LOAD_FAILED = 'Posts could not be loaded. Try again later.';
   // Curated sources come from /reads.json; the visitor's own feeds from /api/feeds (signed in only).
   const MY_CATEGORY = 'My feeds';
   interface MyFeed { url: string; source: string; ok: boolean; error?: string; count: number }
@@ -322,6 +323,8 @@ const tabBtn =
   let myFeedList: MyFeed[] = [];
   let myNames: string[] = [];
   let allItems: Item[] = [];
+  // Neither /reads.json nor /reads-head.json could be read. Every redraw rewrites the status line, so it must know.
+  let loadFailed = false;
   let sourceInfos: SourceInfo[] = [];
   const byLink = new Map<string, Item>();
   let view: 'all' | 'read' | 'unread' | 'saved' = 'all';
@@ -925,7 +928,9 @@ const tabBtn =
             ? "You're all caught up.\nNo unread posts left."
             : allItems.length
               ? 'No posts match.'
-              : 'No posts are available right now.';
+              : loadFailed
+                ? LOAD_FAILED
+                : 'No posts are available right now.';
     list.replaceChildren(...filtered.slice(0, visible).map(renderItem));
     const remaining = filtered.length - visible;
     morePosts.hidden = remaining <= 0;
@@ -1467,7 +1472,8 @@ const tabBtn =
       }).catch(() => {
         failed += 1;
         if (failed === requests.length && !drawn) {
-          status.textContent = 'Posts could not be loaded. Try again later.';
+          loadFailed = true;
+          status.textContent = LOAD_FAILED;
           firstDraw();
         }
       });

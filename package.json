@@ -11,7 +11,8 @@
     "build": "astro check && astro build",
     "eval:rules": "node --disable-warning=ExperimentalWarning --experimental-strip-types worker/eval/score.ts",
     "preview": "astro preview",
-    "test": "node --disable-warning=ExperimentalWarning --test --experimental-strip-types \"src/**/*.test.ts\" \"worker/src/**/*.test.ts\""
+    "test": "node --disable-warning=ExperimentalWarning --test --experimental-strip-types \"src/**/*.test.ts\" \"worker/src/**/*.test.ts\"",
+    "test:page": "node --disable-warning=ExperimentalWarning --test --experimental-strip-types e2e/page.e2e.ts"
   },
   "dependencies": {
     "astro": "^7.4.4",
