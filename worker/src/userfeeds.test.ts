@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { checkFeedUrl } from '../../src/lib/feed-url.ts';
 import { FeedError } from '../../src/lib/feeds.ts';
 import { sha256Hex } from './http.ts';
+import { CRASH_ERROR } from './ingest.ts';
 import { BadRequest } from './state.ts';
 import { fakeD1, skip } from './test-db.ts';
 import { endlessUpload } from './test-upload.ts';
@@ -383,4 +384,60 @@ test('adding a feed: an upload that never ends is refused after a bounded read a
   assert.equal(seen.cancelled, true);
   assert.ok(seen.pulled <= 16, `read ${seen.pulled} KB of an endless body`);
   assert.equal(fetched, 0);
+});
+
+test('fetchUserFeed keeps the newest posts of a feed that is too long to parse and reads nothing past them', async () => {
+  // 3,000 posts is about 400 KB: under the download cap, far over what is parsed. The last one is dated newest, so it only
+  // shows up if the whole text was parsed.
+  const old = (i: number) => `<item><title>Post ${i}</title><link>https://example.com/p${i}</link><pubDate>Tue, 20 Oct 2026 10:00:00 GMT</pubDate><description>${'text '.repeat(20)}</description></item>`;
+  const last = '<item><title>Last</title><link>https://example.com/last</link><pubDate>Fri, 30 Oct 2026 10:00:00 GMT</pubDate></item>';
+  const text = `<?xml version="1.0"?><rss version="2.0"><channel><title>Long</title>${Array.from({ length: 3000 }, (_, i) => old(i)).join('')}${last}</channel></rss>`;
+  assert.ok(text.length > 300_000 && text.length < MAX_FEED_BYTES);
+  const feed = await fetchUserFeed('https://example.com/f', (async () => new Response(text)) as typeof fetch);
+  assert.equal(feed.title, 'Long');
+  assert.equal(feed.items.length, 50);
+  assert.ok(feed.items.every((i) => i.link !== 'https://example.com/last'));
+});
+
+test('fetchUserFeed says so when the first 100 KB of a feed holds no complete post', async () => {
+  const text = `<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><description>${'x'.repeat(150_000)}</description><item><title>A</title><link>https://example.com/a</link></item></channel></rss>`;
+  await assert.rejects(fetchUserFeed('https://example.com/f', (async () => new Response(text)) as typeof fetch), (e) => e instanceof FeedError && !e.retryable && /no complete post to keep/.test(e.message));
+});
+
+test('refreshUserFeed writes the attempt down before it fetches, and a successful read replaces it', { skip }, async () => {
+  const { env, user, db } = await setup();
+  const a = await user('a');
+  const url = 'https://one.example/feed';
+  await call(env, 'POST', a, { url });
+  db.prepare('UPDATE feeds SET last_fetched_at = ? WHERE url = ?').run(NOW - 5 * HOUR, url);
+  const now = NOW + HOUR;
+  let during: unknown;
+  await refreshUserFeed(env, async () => {
+    during = { ...db.prepare('SELECT last_fetched_at, fail_count, error FROM feeds WHERE url = ?').get(url)! };
+    return feedOf('Refreshed');
+  }, now);
+  assert.deepEqual(during, { last_fetched_at: now, fail_count: 1, error: CRASH_ERROR });
+  assert.deepEqual({ ...db.prepare('SELECT last_fetched_at, fail_count, error FROM feeds WHERE url = ?').get(url)! }, { last_fetched_at: now, fail_count: 0, error: null });
+});
+
+test('refreshUserFeed: a feed whose read never finishes does not keep the other feeds waiting', { skip }, async () => {
+  const { env, user, db } = await setup();
+  const a = await user('a');
+  await call(env, 'POST', a, { url: 'https://hostile.example/feed' });
+  await call(env, 'POST', a, { url: 'https://fine.example/feed' });
+  // The hostile feed is the most overdue; the run that reads it is killed (here: never resolves) before it can record anything.
+  db.prepare('UPDATE feeds SET last_fetched_at = ? WHERE url = ?').run(NOW - 9 * HOUR, 'https://hostile.example/feed');
+  db.prepare('UPDATE feeds SET last_fetched_at = ? WHERE url = ?').run(NOW - 5 * HOUR, 'https://fine.example/feed');
+  const first = NOW + HOUR;
+  void refreshUserFeed(env, () => new Promise<UserFeed>(() => undefined), first);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  const seen: string[] = [];
+  const fetcher = async (url: string) => (seen.push(url), feedOf());
+  assert.equal(await refreshUserFeed(env, fetcher, first + 5 * 60 * 1000), 'https://fine.example/feed', 'the next run moves on');
+  assert.deepEqual(seen, ['https://fine.example/feed']);
+  const hostile = db.prepare('SELECT fail_count, error FROM feeds WHERE url = ?').get('https://hostile.example/feed')!;
+  assert.deepEqual({ ...hostile }, { fail_count: 1, error: CRASH_ERROR });
+  // It is tried again later, and each run that dies makes it wait longer.
+  assert.equal(await refreshUserFeed(env, fetcher, first + 20 * 60 * 1000), null, 'still backing off');
 });

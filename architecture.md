@@ -97,7 +97,8 @@ Sign-in is off until `DB`, `GOOGLE_CLIENT_ID` and the `GOOGLE_CLIENT_SECRET` sec
 
 - D1: `feeds` (one row per URL: fetch state, shared by all followers) and `subscriptions` (private, per user). KV: posts under `userfeed:<hash>`.
 - **SSRF defences**: only plain public `https://` URLs (no IPs, ports, credentials, internal names – `normalizeFeedUrl` / `checkFeedUrl`, a hostname pattern plus URL parsing), every redirect re-checked, ≤3 redirects, 1 MB and 8 s limits.
-- **Second cron** `2-59/5 * * * *` (`USER_FEEDS_CRON`, separate invocation = its own CPU budget) refreshes the one most-overdue followed feed: every 3 h, exponential backoff 15 min→24 h on failure. A feed nobody follows is deleted.
+- **Second cron** `2-59/5 * * * *` (`USER_FEEDS_CRON`, separate invocation = its own CPU budget) refreshes the one most-overdue followed feed: every 3 h, exponential backoff 15 min→24 h on failure. A feed nobody follows is deleted. The attempt is written to D1 *before* the fetch, as a failure (`fail_count + 1`, error `CRASH_ERROR`) and replaced by the result: a feed that runs the invocation out of CPU while it is parsed would otherwise stay the most overdue feed and starve all the others (the curated ingest does the same with its `ingest-attempt` marker). Only the first 100 KB of a feed is parsed (`limitFeedText`, as for the curated sources), because parsing costs CPU in proportion to size and a run has about 10 ms.
+- **Parser limits**: feeds are text from anyone, so `PARSER_LIMITS` in `src/lib/feeds.ts` fixes what a feed may ask of fast-xml-parser: external entities are refused, at most 20 declared entities of 1,000 characters, expanding to at most 100,000, and 100 levels of nesting. `maxTotalExpansions` is deliberately not set: it also counts `&amp;`/`&lt;`, so any value that stops an entity flood also rejects an ordinary feed that carries its HTML escaped.
 - These posts are not AI-categorized.
 
 ### 3.5 AI summaries

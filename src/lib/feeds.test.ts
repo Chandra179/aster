@@ -330,3 +330,54 @@ test('leaves UTF-8 feeds alone, including a first character that is not ASCII', 
   assert.equal(decodeFeedBytes(new Uint8Array([0xef, 0xbb, 0xbf, 0x3c, 0x72, 0x73, 0x73, 0x3e])), '<rss>');
   assert.equal(decodeFeedBytes(new Uint8Array()), '');
 });
+
+// ---- what a feed may ask of the parser ----
+
+const feedWith = (description: string, head = '') =>
+  `<?xml version="1.0"?>${head}<rss version="2.0"><channel><title>T</title><item><title>Post</title><link>https://example.com/p</link><pubDate>Tue, 20 Oct 2026 10:00:00 GMT</pubDate><description>${description}</description></item></channel></rss>`;
+const summaryOf = (xml: string) => parseFeed(xml, 'S', undefined, { categorize: false })[0]?.summary;
+// Wall-clock limits are loose on purpose: each of these takes a few milliseconds, and a parser without limits takes seconds or never ends.
+const within = (ms: number, work: () => unknown) => {
+  const start = performance.now();
+  try {
+    work();
+  } catch {
+    // a refusal is an answer too
+  }
+  assert.ok(performance.now() - start < ms, `took ${Math.round(performance.now() - start)} ms`);
+};
+
+test('a feed that carries its markup escaped, with thousands of entities, still parses', () => {
+  assert.match(summaryOf(feedWith('&lt;b&gt;x&lt;/b&gt; &amp; '.repeat(3000)))!, /^x & x & x & x/);
+  assert.match(summaryOf(feedWith('a&nbsp;b &copy; &hellip; &#8217; '.repeat(1500)))!, /^a b © … ’ a b/);
+});
+
+test('a feed may declare a few small entities of its own', () => {
+  assert.equal(summaryOf(feedWith('a&nbsp;b &site;', '<!DOCTYPE rss [<!ENTITY nbsp "&#160;"><!ENTITY site "Example">]>')), 'a b Example');
+});
+
+test('entities that would blow a feed up are refused or cost next to nothing', () => {
+  // Nested declarations that multiply by ten each level (one billion copies of "lol").
+  const levels = Array.from({ length: 9 }, (_, i) => `<!ENTITY a${i + 1} "${`&a${i};`.repeat(10)}">`).join('');
+  within(500, () => assert.ok((summaryOf(feedWith('&a9;', `<!DOCTYPE rss [<!ENTITY a0 "lol">${levels}]>`)) ?? '').length <= 200));
+  // One big entity, used over and over.
+  assert.throws(() => parseFeed(feedWith('&big;'.repeat(200), `<!DOCTYPE rss [<!ENTITY big "${'x'.repeat(5000)}">]>`), 'S'), /exceeds maximum allowed size/);
+  // Thousands of declarations.
+  const many = Array.from({ length: 5000 }, (_, i) => `<!ENTITY e${i} "v">`).join('');
+  assert.throws(() => parseFeed(feedWith('&e1;', `<!DOCTYPE rss [${many}]>`), 'S'), /Entity count/);
+});
+
+test('an entity that points at a file or a URL is refused', () => {
+  for (const target of ['SYSTEM "file:///etc/passwd"', 'SYSTEM "http://169.254.169.254/latest/meta-data/"']) {
+    assert.throws(() => parseFeed(feedWith('&x;', `<!DOCTYPE rss [<!ENTITY x ${target}>]>`), 'S'), /External entities are not supported/, target);
+  }
+  // The PUBLIC form is not understood at all, which is a refusal too.
+  assert.throws(() => parseFeed(feedWith('&x;', '<!DOCTYPE rss [<!ENTITY x PUBLIC "-//x" "http://example.com/x.ent">]>'), 'S'));
+});
+
+test('tags nested without end are refused instead of being followed', () => {
+  within(500, () => assert.throws(() => parseFeed(`<rss version="2.0"><channel>${'<a>'.repeat(20_000)}</channel></rss>`, 'S'), /nested/i));
+  within(500, () => assert.throws(() => parseFeed(`<rss version="2.0"><channel><item>${'<i>'.repeat(5000)}`, 'S'), /nested/i));
+  // ... while the nesting of an ordinary post (XHTML in an Atom entry) is fine.
+  assert.ok(summaryOf(feedWith('<div>'.repeat(30) + 'deep' + '</div>'.repeat(30))) !== undefined);
+});

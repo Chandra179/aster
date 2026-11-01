@@ -1,10 +1,10 @@
 import { getSessionUser, type AuthEnv } from './auth.ts';
 import { checkFeedUrl } from '../../src/lib/feed-url.ts';
-import { FeedError, USER_AGENT, parseFeedWithTitle } from '../../src/lib/feeds.ts';
+import { FeedError, USER_AGENT, limitFeedText, parseFeedWithTitle } from '../../src/lib/feeds.ts';
 import { json, readTextUpTo, sameOrigin, sha256Hex } from './http.ts';
 import { BadRequest } from './state.ts';
 import { limitOf, takeBoth, utcDay } from './usage.ts';
-import type { StoredItem } from './ingest.ts';
+import { CRASH_ERROR, type StoredItem } from './ingest.ts';
 
 // Feeds a signed-in user adds themselves. Subscriptions are private to the user; the fetch state and the
 // fetched posts are shared by everyone who follows the same URL, so each feed is fetched once.
@@ -108,7 +108,10 @@ export async function fetchUserFeed(rawUrl: string, fetcher: Fetcher = fetch): P
     if (!res.ok) throw new FeedError(`HTTP ${res.status}`, res.status === 408 || res.status >= 500);
     let parsed;
     try {
-      parsed = parseFeedWithTitle(await readCapped(res), '');
+      // Cut to the newest posts before parsing, as the curated sources are: parsing is CPU work, and a run only has a few
+      // milliseconds of it. A 1 MB feed costs about eight times what its first 100 KB does, and a run that is killed for it
+      // records nothing.
+      parsed = parseFeedWithTitle(limitFeedText(await readCapped(res)), '');
     } catch (err) {
       throw err instanceof FeedError ? err : new FeedError('That is not an RSS or Atom feed', false);
     }
@@ -143,11 +146,9 @@ async function recordSuccess(env: UserFeedEnv, url: string, feed: UserFeed, now:
     .run();
 }
 
+// The attempt was already counted when it was claimed (see refreshUserFeed): this only says why it failed.
 async function recordFailure(env: UserFeedEnv, url: string, err: unknown, now: number) {
-  await env
-    .DB!.prepare('UPDATE feeds SET last_fetched_at = ?, fail_count = fail_count + 1, error = ? WHERE url = ?')
-    .bind(now, message(err), url)
-    .run();
+  await env.DB!.prepare('UPDATE feeds SET last_fetched_at = ?, error = ? WHERE url = ?').bind(now, message(err), url).run();
 }
 
 // Cron entry: refreshes the one most overdue feed that someone follows. Returns its URL, or null if none is due.
@@ -166,6 +167,11 @@ export async function refreshUserFeed(
     .all<{ url: string; last_fetched_at: number | null; fail_count: number }>();
   const due = results.find((r) => isFeedDue(r, now));
   if (!due) return null;
+  // The attempt is written down before the feed is fetched, as a failure. A feed that runs the invocation out of CPU while it
+  // is being parsed kills this run before anything below can record the result, and it would be the most overdue feed again on
+  // the next run, and the next, with every other feed waiting behind it. Claimed up front it backs off like any failing feed;
+  // a read that works (or fails in the ordinary way) replaces the note.
+  await env.DB.prepare('UPDATE feeds SET last_fetched_at = ?, fail_count = fail_count + 1, error = ? WHERE url = ?').bind(now, CRASH_ERROR, due.url).run();
   try {
     await recordSuccess(env, due.url, await fetcher(due.url), now);
   } catch (err) {

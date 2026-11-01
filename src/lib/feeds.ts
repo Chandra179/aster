@@ -33,10 +33,25 @@ const MAX_PER_SOURCE = 100;
 const SUMMARY_MAX = 200;
 const FETCH_TIMEOUT_MS = 10_000;
 
+// A feed is text from anyone: the user-added ones are chosen by the reader, and a blog can be taken over. What it can ask of the
+// parser is limited here. Most of these are the library's own defaults, written out so that an upgrade which changes a default
+// cannot loosen them unnoticed; feeds.test.ts holds the parser to them. A feed has no use for entities of its own, so only a few,
+// each small, are allowed (a few old feeds declare `nbsp`), and an external one is always refused.
+//
+// maxTotalExpansions is left out on purpose. It counts every `&amp;` and `&lt;` too, so any number that stops a flood of declared
+// entities also rejects an ordinary feed that carries its HTML escaped (thousands of `&lt;`). What bounds the custom entities is
+// their number, their size and the length they expand to.
+export const PARSER_LIMITS = {
+  processEntities: { enabled: true, maxEntitySize: 1_000, maxEntityCount: 20, maxExpandedLength: 100_000 },
+  // Real feeds nest a dozen levels at most (an Atom entry with XHTML content); this stops a run of unclosed tags.
+  maxNestedTags: 100,
+};
+
 const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: '@_',
   htmlEntities: true,
+  ...PARSER_LIMITS,
 });
 
 type Node = Record<string, any>;
