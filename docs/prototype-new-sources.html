@@ -114,12 +114,34 @@
   .st i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
   .st.ok { color: var(--ok); } .st.warn { color: var(--warn); } .st.new { color: var(--new); }
   @media (prefers-reduced-motion: no-preference) { .chip, .src { transition: background 0.15s, box-shadow 0.15s; } }
+  /* Sources list: unavailable first, then a closed group each for Tech, News and Environment, with a status dot and the age of the last post */
+  .sl { list-style: none; margin: 4px 0 0; padding: 0; font-size: 14px; }
+  .sl-bad { margin: 4px 0 8px; padding: 10px 14px; border-radius: 10px; border: 1px solid color-mix(in oklch, var(--new) 35%, var(--line)); background: color-mix(in oklch, var(--new) 8%, var(--bg)); }
+  .sl-bad p { margin: 0; } .sl-bad p + p { margin-top: 4px; overflow-wrap: anywhere; }
+  .sl-bad .t { font-weight: 650; }
+  .sl details { border-top: 1px solid var(--line); }
+  .sl summary { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: 15px; font-weight: 650; color: var(--ink); cursor: pointer; list-style: none; }
+  .sl summary::-webkit-details-marker { display: none; }
+  .sl summary .c { font-weight: 400; color: var(--muted); flex: 1; }
+  .sl summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin: -4px 4px 0 0; flex: none; }
+  .sl details[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
+  .sl .pill { font-size: 12px; font-weight: 700; padding: 1px 9px; border-radius: 999px; background: color-mix(in oklch, var(--new) 12%, var(--bg)); color: var(--new); }
+  .sl-rows { list-style: none; margin: 0 0 8px; padding: 0; }
+  .sl-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; border-top: 1px solid var(--line); }
+  .sl-row:first-child { border-top: 0; }
+  .sl-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .sl-left .disc { width: 28px; height: 28px; font-size: 11px; }
+  .sl-name { color: var(--ink); overflow-wrap: anywhere; }
+  .sl-sec { font-size: 12px; color: var(--muted); flex: none; }
+  .sl-age { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; }
+  .sl-age i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+  .sl-age.bad { color: var(--new); font-weight: 600; } .sl-age.bad i { background: var(--new); }
 </style>
 </head>
 <body>
 <main>
   <div class="proto">
-    <span><b>Prototype.</b> Posts below are sample text. New sources are marked with a red dot. Environment is global only.</span>
+    <span><b>Prototype.</b> Posts and source ages below are sample values. New sources are marked with a red dot. The Sources list at the bottom is the redesigned one.</span>
     <span class="legend"><span><span class="dot" style="display:inline-block;margin-right:6px"></span>New source</span><span id="count"></span></span>
   </div>
 
@@ -145,14 +167,9 @@
   <ul class="posts" id="posts"></ul>
   <button class="more" id="more" type="button">Show 20 more</button>
 
-  <details class="sources" id="srcpanel">
+  <details class="sources" id="srcpanel" open>
     <summary id="srcsum">Sources</summary>
-    <div class="tablewrap">
-      <table>
-        <thead><tr><th>Source</th><th>Feed</th><th>Format</th><th>Status</th></tr></thead>
-        <tbody id="srctable"></tbody>
-      </table>
-    </div>
+    <ul class="sl" id="sl"></ul>
   </details>
 </main>
 
@@ -349,17 +366,37 @@ function renderPosts() {
   if (!rows.length) { const li = el('li','post'); li.style.gridTemplateColumns='1fr'; li.append(el('h2',null,'No posts match.')); ul.append(li); }
 }
 
-function renderTable() {
-  const tb = $('srctable'); tb.replaceChildren();
-  const list = S.filter(s => s.n);
-  $('srcsum').textContent = 'Sources · ' + S.length + ' · ' + list.length + ' new, feeds to check';
-  list.forEach(s => {
-    const tr = el('tr'); const n = el('td'); const b = el('b',null,s.name); n.append(b);
-    const sub = el('div'); sub.style.cssText='color:var(--muted);font-size:12px;margin-top:2px'; sub.textContent = s.note; n.append(sub);
-    const u = el('td','url', s.feed); const f = el('td',null,s.fmt);
-    const labels = { ok:['ok','Path confirmed'], warn:['warn','Likely, check'], new:['new','Unconfirmed'] };
-    const [cls,label] = labels[s.conf]; const stc = el('td'); const sp = el('span','st '+cls); sp.append(el('i'), label); stc.append(sp);
-    tr.append(n,u,f,stc); tb.append(tr);
+/* Sample statuses and ages for the Sources list. Carbon Brief's error is the one you reported; the rest are made up for the demo. */
+const BAD = { cb:'Feed is larger than 40 KB and has no complete post to keep', chn:'HTTP 403' };
+const hrs = id => 1 + ([...id].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) % 70);
+const ageText = h => (h < 48 ? h + 'h ago' : Math.round(h / 24) + 'd ago');
+
+function renderSources() {
+  const parentName = { tech:'Tech', news:'News', env:'Environment' };
+  const groups = ['tech','news','env'].map(k => [k, S.filter(s => parentOf(s) === k)]);
+  const bad = S.filter(s => BAD[s.id]);
+  $('srcsum').textContent = S.length + ' sources' + (bad.length ? ' · ' + bad.length + ' unavailable' : '');
+  const ul = $('sl'); ul.replaceChildren();
+  if (bad.length) {
+    const box = el('li','sl-bad'); box.append(el('p','t', bad.length + ' unavailable'));
+    bad.forEach(s => { const p = el('p'); p.append(el('b', null, s.name + ': '), BAD[s.id]); box.append(p); });
+    ul.append(box);
+  }
+  groups.forEach(([k, list]) => {
+    const li = el('li'); const det = el('details'); const sum = el('summary');
+    const nb = list.filter(s => BAD[s.id]).length;
+    sum.append(el('span', null, parentName[k]), el('span','c', String(list.length)));
+    if (nb) sum.append(el('span','pill', nb + ' unavailable'));
+    det.append(sum);
+    const rows = el('ul','sl-rows');
+    [...list].sort((a,b) => Number(!!BAD[b.id]) - Number(!!BAD[a.id])).forEach(s => {
+      const r = el('li','sl-row'); const left = el('span','sl-left'); left.append(disc(s));
+      const nm = el('span','sl-name', s.name); left.append(nm); if (s.n) left.append(el('span','dot'));
+      if (k === 'news') left.append(el('span','sl-sec', s.section));
+      const age = el('span','sl-age' + (BAD[s.id] ? ' bad' : '')); age.append(el('i'), BAD[s.id] ? 'Unavailable' : ageText(hrs(s.id)));
+      r.append(left, age); rows.append(r);
+    });
+    det.append(rows); li.append(det); ul.append(li);
   });
 }
 
@@ -371,7 +408,7 @@ $('more').addEventListener('click', () => { st.shown += 20; renderPosts(); });
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
   document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', String(x===t)));
 }));
-renderTable(); render();
+renderSources(); render();
 </script>
 </body>
 </html>
