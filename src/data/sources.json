@@ -45,5 +45,7 @@
   { "name": "arXiv cs.AI", "siteUrl": "https://arxiv.org/list/cs.AI/recent", "feedUrl": "https://rss.arxiv.org/rss/cs.AI", "logo": "/logos/arxiv.svg", "logoColor": "#B31B1B", "kind": "Research", "category": "AI and ML" },
   { "name": "arXiv cs.LG", "siteUrl": "https://arxiv.org/list/cs.LG/recent", "feedUrl": "https://rss.arxiv.org/rss/cs.LG", "logo": "/logos/arxiv.svg", "logoColor": "#B31B1B", "kind": "Research", "category": "AI and ML" },
   { "name": "JMLR", "siteUrl": "https://www.jmlr.org/", "feedUrl": "https://www.jmlr.org/jmlr.xml", "logo": "/logos/jmlr.svg", "kind": "Research", "category": "AI and ML" },
-  { "name": "MIT Technology Review", "siteUrl": "https://www.technologyreview.com/topic/artificial-intelligence/", "feedUrl": "https://www.technologyreview.com/topic/artificial-intelligence/feed", "logo": "/logos/mittr.svg", "kind": "Research", "category": "AI and ML" }
+  { "name": "MIT Technology Review", "siteUrl": "https://www.technologyreview.com/topic/artificial-intelligence/", "feedUrl": "https://www.technologyreview.com/topic/artificial-intelligence/feed", "logo": "/logos/mittr.svg", "kind": "Research", "category": "AI and ML" },
+  { "name": "arXiv cs.SE", "siteUrl": "https://arxiv.org/list/cs.SE/recent", "feedUrl": "https://rss.arxiv.org/rss/cs.SE", "logo": "/logos/arxiv.svg", "logoColor": "#B31B1B", "kind": "Research", "category": "Languages" },
+  { "name": "Hacker News", "siteUrl": "https://news.ycombinator.com/", "feedUrl": "https://hnrss.org/best?points=200&count=30", "logo": "/logos/hackernews.svg", "logoColor": "#FF6600", "category": "Product and Business" }
 ]

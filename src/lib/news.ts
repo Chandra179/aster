@@ -1,5 +1,5 @@
 // News Trending, the parts the page and the Worker share: what a news feed and a news post look like, and how the stories
-// from src/lib/stories.ts become the cards of the News view. Posts are sorted by section (World, Business, Politics, Asia) by the
+// from src/lib/stories.ts become the cards of the News view. Posts are sorted by section (World, Business, Politics, the regions) by the
 // feed they come from, not by the topic rules of the blogs.
 
 import { NEWS_STORIES, NEWS_WINDOW_HOURS, storyTrends } from './stories.ts';
@@ -28,7 +28,7 @@ export interface NewsItem extends TrendItem {
   section: string;
 }
 
-export const NEWS_SECTIONS = ['World', 'Business', 'Politics', 'Asia'];
+export const NEWS_SECTIONS = ['World', 'Business', 'Politics', 'Asia', 'South Asia', 'Africa', 'Europe'];
 
 // A story as the News view shows it.
 export interface StoryCard {

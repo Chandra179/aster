@@ -22,5 +22,7 @@
   {"name": "Yonhap", "outlet": "Yonhap", "section": "Asia", "country": "South Korea", "siteUrl": "https://en.yna.co.kr/", "feedUrl": "https://en.yna.co.kr/RSS/national.xml", "maxChars": 25000, "icon": "/logos/news/icons/yonhap.png", "iconOriginal": true},
   {"name": "CNA", "outlet": "CNA", "section": "Asia", "country": "Singapore", "siteUrl": "https://www.channelnewsasia.com/", "feedUrl": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=6511", "icon": "/logos/news/icons/cna.png", "iconColor": "#ab3c3e"},
   {"name": "Viet Nam News", "outlet": "Viet Nam News", "section": "Asia", "country": "Vietnam", "siteUrl": "https://vietnamnews.vn/", "feedUrl": "https://vietnamnews.vn/rss/politics-laws.rss"},
-  {"name": "Tempo · English", "outlet": "Tempo", "section": "Asia", "country": "Indonesia", "siteUrl": "https://en.tempo.co/", "feedUrl": "https://rss.tempo.co/"}
+  {"name": "Tempo · English", "outlet": "Tempo", "section": "Asia", "country": "Indonesia", "siteUrl": "https://en.tempo.co/", "feedUrl": "https://rss.tempo.co/"},
+  {"name": "The Hindu", "outlet": "The Hindu", "section": "South Asia", "country": "India", "siteUrl": "https://www.thehindu.com/news/international/", "feedUrl": "https://www.thehindu.com/news/international/feeder/default.rss"},
+  {"name": "France 24 · Africa", "outlet": "France 24", "section": "Africa", "country": "France", "siteUrl": "https://www.france24.com/en/africa/", "feedUrl": "https://www.france24.com/en/africa/rss", "icon": "/logos/news/icons/france24.png", "iconColor": "#01a8e4"}
 ]
