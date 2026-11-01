@@ -58,11 +58,11 @@ function newsPosts(now: number): Post[] {
     date: new Date(now - i * HOUR).toISOString(),
     summary: '',
   })).concat(
-    [['Mongabay', 'Global'], ['Carbon Brief', 'Global'], ['Climate Home News', 'Global']].map(([source, section], i) => ({
+    [['Mongabay', 'Wildfire'], ['Carbon Brief', 'Wildfire'], ['Climate Home News', 'Flood']].map(([source, subject], i) => ({
       source,
-      section,
+      section: 'Global',
       lane: 'environment',
-      title: `${section} climate headline ${i + 1}`,
+      title: `${subject} climate headline ${i + 1}`,
       link: `https://climate.example.com/${i + 1}`,
       date: new Date(now - i * HOUR).toISOString(),
       summary: '',
@@ -262,7 +262,7 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
-  it('the Environment chip lists only environment posts, has no region chips, and the News view does not show them', async () => {
+  it('the Environment chip lists only environment posts, has topic chips, and the News view does not show them', async () => {
     const { page, context, problems } = await open('/');
     await waitForRows(page, 20);
     await page.click('button[data-lane="environment"]');
@@ -270,9 +270,15 @@ describe('page script', { skip }, () => {
     assert.equal(await pressed(page, 'button[data-lane="environment"]'), 'true');
     assert.equal(await pressed(page, 'button[data-news]'), 'false');
     assert.equal((await page.locator('#reads-list').innerText()).includes('World headline'), false, 'no news in Environment');
-    // Environment is global only: the news sections are hidden and it has no region chips of its own.
+    // Environment is global only: the news sections are hidden and it has topic chips instead of regions.
     assert.equal(await page.locator('button[data-section="World"]').isHidden(), true);
-    assert.equal(await page.locator('button[data-section-lane="environment"]').count(), 0);
+    // Its chips are the topics the posts are about, worked out in the page: Wildfires (2 posts) and Extreme weather (1).
+    assert.equal(await page.locator('button[data-section-lane="environment"]:visible').count(), 2);
+    assert.equal(await page.locator('button[data-section="Wildfires"]').isVisible(), true);
+    await page.click('button[data-section="Wildfires"]');
+    await waitForRows(page, 2);
+    await page.click('button[data-section="Extreme weather"]');
+    await waitForRows(page, 1);
     // Switching to News with one press, no environment post in it.
     await page.click('button[data-news]');
     await waitForRows(page, 4);

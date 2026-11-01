@@ -179,7 +179,8 @@ const tabBtn =
   import { matchesTopics, toggleSource, topicChipPressed, visibleTopics } from '../lib/filters.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
   import { hostAllowed } from '../lib/summary-hosts.ts';
-  import { ago, inSection, LANES, laneOf, NEW_WITHIN_MS, NEWS_SECTIONS, newsTrends, sectionsOf, storyCards, type Lane, type NewsItem, type StoryCard } from '../lib/news.ts';
+  import { envTopic } from '../lib/environment-topics.ts';
+  import { ago, inSection, ENV_SECTIONS, LANES, laneOf, NEW_WITHIN_MS, NEWS_SECTIONS, newsTrends, sectionsOf, storyCards, type Lane, type NewsItem, type StoryCard } from '../lib/news.ts';
 
   interface Item { source: string; title: string; link: string; date: string; summary: string; categories?: string[] }
   type NewsPost = Item & { section: string; lane?: string };
@@ -712,7 +713,11 @@ const tabBtn =
       if (newsOn) render();
       return;
     }
-    newsItems = posts.items.filter((i) => isHttpUrl(i.link)).map((i) => ({ ...i, categories: [i.section] }));
+    newsItems = posts.items.filter((i) => isHttpUrl(i.link)).map((i) => {
+      // An environment post's chip is what it is about, worked out here; a news post keeps its outlet's section.
+      const section = laneOf(i) === 'environment' ? envTopic(i) : i.section;
+      return { ...i, section, categories: [section] };
+    });
     newsFeeds = new Map((posts.feeds ?? []).map((f) => [f.name, f]));
     newsSectionsPresent = new Set(newsItems.map((i) => `${laneOf(i)}:${i.section}`));
     chipsFadedFor = null;
@@ -1184,6 +1189,7 @@ const tabBtn =
       ...(newsAvailable ? [divider()] : []),
       ...categories.map((c) => categoryChip(c, c)),
       ...(newsAvailable ? NEWS_SECTIONS.map((x) => sectionChip(x, 'news')) : []),
+      ...(newsAvailable && hasEnvironment ? ENV_SECTIONS.map((x) => sectionChip(x, 'environment')) : []),
     );
     fadeChips();
   }

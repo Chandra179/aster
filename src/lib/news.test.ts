@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import blogSources from '../data/sources.json' with { type: 'json' };
 import newsSources from '../data/news-sources.json' with { type: 'json' };
 import envSources from '../data/environment-sources.json' with { type: 'json' };
-import { ago, ENV_SECTIONS, inSection, laneOf, NEWS_SECTIONS, newsTrends, storyCards, type NewsItem } from './news.ts';
+import { ago, ENV_REGIONS, inSection, laneOf, NEWS_SECTIONS, newsTrends, storyCards, type NewsItem } from './news.ts';
 import { decodeVector, encodeVector } from './stories.ts';
 
 const NOW = Date.UTC(2026, 9, 31, 12);
@@ -106,7 +106,7 @@ test('no news outlet has the name of a blog source', () => {
 test('every environment feed has a known region and a country, and no name or address is shared with news or the blogs', () => {
   assert.ok(envSources.length > 0);
   for (const f of envSources) {
-    assert.ok(ENV_SECTIONS.includes(f.section), `${f.name}: unknown region ${f.section}`);
+    assert.ok(ENV_REGIONS.includes(f.section), `${f.name}: unknown region ${f.section}`);
     assert.ok(f.country, `${f.name}: no country`);
     assert.ok(!('role' in f) || f.role === 'research' || f.role === 'outlet', `${f.name}: unknown role`);
   }

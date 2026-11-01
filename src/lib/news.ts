@@ -3,6 +3,7 @@
 // feed they come from, not by the topic rules of the blogs.
 
 import { NEWS_STORIES, NEWS_WINDOW_HOURS, storyTrends } from './stories.ts';
+import { ENV_TOPICS } from './environment-topics.ts';
 import type { Trend, TrendItem } from './trending.ts';
 
 // One news feed. An outlet may have several (BBC News has World and Business); a story counts the outlet once.
@@ -37,7 +38,9 @@ export interface NewsItem extends TrendItem {
 export type Lane = 'news' | 'environment';
 export const LANES: Lane[] = ['news', 'environment'];
 // Environment is global only: no region or country filters, so it has one section and no chips for it.
-export const ENV_SECTIONS = ['Global'];
+// Environment posts are all global; their chips are the topics they are about (environment-topics.ts), not regions.
+export const ENV_REGIONS = ['Global'];
+export const ENV_SECTIONS = ENV_TOPICS;
 export const sectionsOf = (lane: Lane): string[] => (lane === 'environment' ? ENV_SECTIONS : NEWS_SECTIONS);
 export const laneOf = (item: { lane?: string }): Lane => (item.lane === 'environment' ? 'environment' : 'news');
 
