@@ -340,7 +340,7 @@ const tabBtn =
   let newsLoading: Promise<void> | null = null;
   let newsLoadedAt = 0;
   let newsSection = '';
-  // The headline of the story picked in the strip.
+  // The id (see StoryCard) of the story picked in the strip.
   let newsStory = '';
   let selected = new Set<string>();
   // Every source is unticked: no post matches. (An empty `selected` means all sources.)
@@ -657,7 +657,7 @@ const tabBtn =
     // Empty if the grouping below throws (whenIdle logs it): no stories, rather than the previous set's.
     newsCards = [];
     newsCards = newsVectors ? storyCards(newsTrends(newsItems as NewsItem[], newsVectors, Date.now(), (outlet) => countryOf.get(outlet) || outlet), newsByLink as Map<string, NewsItem>) : [];
-    if (newsStory && !newsCards.some((c) => c.headline === newsStory)) newsStory = '';
+    if (newsStory && !newsCards.some((c) => c.id === newsStory)) newsStory = '';
   }
 
   // Fetches the news posts (drawn at once) and then their vectors (the strip of stories).
@@ -721,7 +721,7 @@ const tabBtn =
 
   // The news posts under the section, outlets and story that are picked.
   function newsMatches(): Item[] {
-    const story = newsStory ? newsCards.find((c) => c.headline === newsStory) : undefined;
+    const story = newsStory ? newsCards.find((c) => c.id === newsStory) : undefined;
     const links = story ? new Set(story.links) : null;
     return newsItems.filter((i) => newsPasses(i) && (!links || links.has(i.link)));
   }
@@ -986,7 +986,7 @@ const tabBtn =
     const li = el('li', 'w-64 shrink-0 snap-start sm:w-72');
     const btn = el('button', 'flex h-full w-full flex-col gap-2 rounded-xl border border-zinc-300 p-3 text-left hover:bg-zinc-50 aria-pressed:border-indigo-600 aria-pressed:bg-indigo-50 dark:border-zinc-700 dark:hover:bg-zinc-900 dark:aria-pressed:bg-indigo-950');
     btn.setAttribute('type', 'button');
-    btn.setAttribute('aria-pressed', String(newsStory === c.headline));
+    btn.setAttribute('aria-pressed', String(newsStory === c.id));
     btn.setAttribute('aria-label', `${c.headline}, ${c.outlets.length} outlets, updated ${ago(now, c.latestAt)}`);
     const who = el('span', 'flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300');
     const logos = el('span', 'flex items-center gap-1');
@@ -999,7 +999,7 @@ const tabBtn =
       el('span', 'text-xs text-zinc-600 dark:text-zinc-400', `Started ${ago(now, c.firstAt)} · updated ${ago(now, c.latestAt)}`),
     );
     btn.addEventListener('click', () => {
-      newsStory = newsStory === c.headline ? '' : c.headline;
+      newsStory = newsStory === c.id ? '' : c.id;
       visible = PAGE_SIZE;
       go();
     });
@@ -1013,7 +1013,7 @@ const tabBtn =
     const cards = newsCards.filter((c) => storyPosts(c).length);
     newsNote.textContent = !newsVectors ? '' : cards.length ? 'Top stories: 2 or more outlets covered the same thing in the last 2 days.' : 'No story has been covered by 2 or more outlets yet.';
     newsStoriesEl.replaceChildren(...cards.map(newsStoryCard));
-    const picked = newsCards.find((c) => c.headline === newsStory);
+    const picked = newsCards.find((c) => c.id === newsStory);
     newsStateBox.hidden = !picked;
     if (picked) {
       const shown = storyPosts(picked);
@@ -1402,7 +1402,7 @@ const tabBtn =
     newsOn = params.get('news') === '1' && newsItems.length > 0;
     newsSection = newsOn && NEWS_SECTIONS.includes(params.get('section') ?? '') ? params.get('section')! : '';
     newsStory = newsOn ? (params.get('story') ?? '').slice(0, 200) : '';
-    if (newsStory && !newsCards.some((c) => c.headline === newsStory)) newsStory = '';
+    if (newsStory && !newsCards.some((c) => c.id === newsStory)) newsStory = '';
     if (newsOn) chosen = new Set();
     noSources = !newsOn && params.get('source') === 'none';
     selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n) || (newsOn && newsItems.some((i) => i.source === n))));

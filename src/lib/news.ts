@@ -32,6 +32,9 @@ export const NEWS_SECTIONS = ['World', 'Business', 'Politics', 'Asia'];
 
 // A story as the News view shows it.
 export interface StoryCard {
+  // Tells the card apart from the others: the headline, with " (2)", " (3)" for a later card that has the same headline. The page
+  // keys the picked story (and the ?story= link) on this, not on the headline, which two stories can share.
+  id: string;
   headline: string;
   // Different outlets, the newest post's first.
   outlets: string[];
@@ -52,13 +55,17 @@ export function newsTrends(items: NewsItem[], vectors: ReadonlyMap<string, Int8A
 }
 
 export function storyCards(trends: Trend[], byLink: ReadonlyMap<string, NewsItem>): StoryCard[] {
+  const seen = new Map<string, number>();
   return trends.flatMap((t) => {
     const posts = t.links.flatMap((l) => byLink.get(l) ?? []);
     if (!posts.length) return [];
     const times = posts.map((p) => Date.parse(p.date));
     const bySection = new Map<string, number>();
     for (const p of posts) bySection.set(p.section, (bySection.get(p.section) ?? 0) + 1);
+    const nth = (seen.get(t.phrase) ?? 0) + 1;
+    seen.set(t.phrase, nth);
     return {
+      id: nth === 1 ? t.phrase : `${t.phrase} (${nth})`,
       headline: t.phrase,
       outlets: [...new Set(posts.map((p) => p.source))],
       links: t.links,

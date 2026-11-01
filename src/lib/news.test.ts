@@ -29,6 +29,16 @@ test('a story card names its outlets, newest post first, and says when it starte
   assert.equal(card!.headline, 'Binance hacked');
 });
 
+test('two stories with the same headline get different ids, and the first keeps the headline as its id', () => {
+  const posts = ['a', 'b', 'c', 'd', 'e'].map((x, i) => post(i % 2 ? 'CNBC' : 'BBC News', `Story ${x}`, i + 1));
+  const byLink = new Map(posts.map((p) => [p.link, p]));
+  const trend = (phrase: string, ...from: number[]) => ({ phrase, sources: 2, links: from.map((i) => posts[i]!.link) });
+  const cards = storyCards([trend('Markets fall', 0, 1), trend('Vote count', 2, 3), trend('Markets fall', 4), trend('Markets fall', 0)], byLink);
+  assert.deepEqual(cards.map((c) => c.headline), ['Markets fall', 'Vote count', 'Markets fall', 'Markets fall']);
+  assert.deepEqual(cards.map((c) => c.id), ['Markets fall', 'Vote count', 'Markets fall (2)', 'Markets fall (3)']);
+  assert.equal(new Set(cards.map((c) => c.id)).size, cards.length);
+});
+
 test('a story whose posts are no longer on the page has no card', () => {
   assert.deepEqual(storyCards([{ phrase: 'Gone', sources: 2, links: ['https://x.example/1'] }], new Map()), []);
 });

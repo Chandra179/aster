@@ -4,7 +4,7 @@ import { sha256Hex } from './http.ts';
 import { KEY } from './ingest.ts';
 import { serializeAggregate, writePosts, type StoredItem } from './store.ts';
 import { fakeD1, skip } from './test-db.ts';
-import { allowedHosts, buildMessages, extractText, fetchPageText, handleSummary, hostAllowed, parseBullets, readLimited, sample, storedPost, Unreadable, type SummaryDeps, type SummaryEnv } from './summary.ts';
+import { allowedHosts, buildMessages, echoesPrompt, extractText, fetchPageText, handleSummary, hostAllowed, parseBullets, readLimited, sample, storedPost, Unreadable, type SummaryDeps, type SummaryEnv } from './summary.ts';
 
 const ORIGIN = 'https://site.example';
 const NOW = Date.UTC(2026, 9, 30, 12);
@@ -63,7 +63,7 @@ test('parseBullets drops a label line, a "Bullet 1:" prefix and a line that repe
       [
         'Article Summary',
         '* Google Cloud released Agent Compute Engine and other AI infrastructure updates in October.',
-        '* Bullet 2: The key method, evidence, or details that support these updates include microVM sandboxes.',
+        '* Bullet 2: Reply with only the 3 bullet lines. No title, label or heading, and do not repeat these instructions.',
         '* Bullet 3: GKE gets a CPU startup boost and llm-d 1.0 is open source.',
         '* Customers such as AI21 cut time-to-start by 83 percent.',
       ].join('\n'),
@@ -75,6 +75,26 @@ test('parseBullets drops a label line, a "Bullet 1:" prefix and a line that repe
     ],
   );
   assert.deepEqual(parseBullets('Article Summary\n* Only one real bullet is here in this reply.'), []);
+});
+
+test('every sentence of the current prompt is dropped when the model copies it, so the filter cannot fall behind the prompt', () => {
+  const prompt = buildMessages('T', 'text')[0]!.content;
+  const sentences = prompt.split(/(?<=\.) /).filter((x) => x.split(/\s+/).length >= 7);
+  assert.ok(sentences.length >= 8, 'the prompt has its sentences');
+  for (const sentence of sentences) {
+    assert.deepEqual(parseBullets(`- ${sentence}\n- A real bullet about the work that was done.\n- Another real bullet follows after this one.`), ['A real bullet about the work that was done.', 'Another real bullet follows after this one.'], sentence);
+  }
+});
+
+test('a real bullet is kept even when it mentions a bullet number or uses words the prompt uses', () => {
+  const real = [
+    'The patch fixes bullet 3 of the spec and closes two more issues.',
+    'The main point of the article is that caching cut latency by half.',
+    'Readers should take away that the evidence for the change is strong.',
+  ];
+  assert.deepEqual(parseBullets(real.map((x) => `- ${x}`).join('\n')), real);
+  assert.equal(echoesPrompt('Summarise the article into exactly 3 bullet points'), true);
+  assert.equal(echoesPrompt('short line'), false);
 });
 
 test('parseBullets shortens a very long line', () => {
