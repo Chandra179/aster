@@ -76,7 +76,7 @@
     ]
   },
   {
-    "name": "COP17 outcome (run with --lane environment)",
+    "name": "COP17 outcome (Environment lane)",
     "same": true,
     "posts": [
       { "source": "Carbon Brief", "title": "COP17: Key outcomes agreed at the UN biodiversity conference in Yerevan", "link": "https://www.carbonbrief.org/cop17-key-outcomes-agreed-at-the-un-biodiversity-conference-in-yerevan" },
@@ -110,8 +110,9 @@
     ]
   },
   {
-    "name": "France vs Germany protests (adjacent, judgement call)",
+    "name": "France vs Germany protests (adjacent)",
     "same": false,
+    "ambiguous": true,
     "posts": [
       { "source": "The New York Times", "title": "Clashes Erupt Again in France, After Festive Start to Day of Protest", "link": "https://www.nytimes.com/2026/10/31/world/europe/france-protests-clashes.html" },
       { "source": "BBC News", "title": "Shops looted as German cost of living protests turn violent", "link": "https://www.bbc.co.uk/news/articles/cqj34gnd3n30o?at_medium=RSS&at_campaign=rss" }
@@ -126,8 +127,9 @@
     ]
   },
   {
-    "name": "El Nino: Hong Kong October vs Bolivia emergency (judgement call)",
+    "name": "El Nino: Hong Kong October vs Bolivia emergency",
     "same": false,
+    "ambiguous": true,
     "posts": [
       { "source": "South China Morning Post", "title": "El Nino, weak monsoon behind Hong Kong’s warmest October in 142 years", "link": "https://www.scmp.com/news/hong-kong/health-environment/article/3372881/el-nino-weak-monsoon-behind-hong-kongs-warmest-october-142-years" },
       { "source": "Al Jazeera", "title": "Bolivia declares state of emergency over El Nino weather pattern", "link": "https://www.aljazeera.com/news/2026/11/1/bolivia-declares-state-of-emergency-over-el-nino-weather-pattern?traffic_source=rss" }
