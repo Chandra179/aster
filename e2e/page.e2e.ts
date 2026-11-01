@@ -16,6 +16,7 @@ import type { AddressInfo } from 'node:net';
 import { createRequire } from 'node:module';
 import { extname, join, normalize, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { encodeVector } from '../src/lib/stories.ts';
 
 const DIST = resolve(process.env.DIST_DIR ?? 'dist');
 const HOUR = 3_600_000;
@@ -70,6 +71,33 @@ function newsPosts(now: number): Post[] {
   );
 }
 
+// News posts for the story tests: 14 other outlets, so the pair of outlets that share a vector stands out from the rest (a
+// story needs the pair to be several standard deviations above the average pair, which 4 posts cannot show).
+function fillerNews(now: number): Post[] {
+  return Array.from({ length: 14 }, (_, i) => ({
+    source: `Filler ${i + 1}`,
+    section: 'World',
+    title: `Filler headline ${i + 1}`,
+    link: `https://filler.example/${i + 1}`,
+    date: new Date(now - (i + 4) * HOUR).toISOString(),
+    summary: '',
+  }));
+}
+
+// BBC News and The Guardian's first posts have the same vector (one story); every other post has its own.
+function storyVectors(now: number): Record<string, string> {
+  let seed = 7;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2 ** 32 - 0.5;
+  };
+  const own = () => Array.from({ length: 16 }, random);
+  const shared = own();
+  const vectors: Record<string, string> = {};
+  for (const p of [...newsPosts(now), ...fillerNews(now)]) vectors[p.link] = encodeVector(p.link.endsWith('news.example.com/1') || p.link.endsWith('news.example.com/2') ? shared : own());
+  return vectors;
+}
+
 // ---- the local site ----------------------------------------------------------------------------------------------------
 
 interface Behaviour {
@@ -77,7 +105,24 @@ interface Behaviour {
   readsStatus: number;
   summaryRequests: string[];
   summaryReply: { status: number; body: unknown };
+  // The story tests: more news posts with vectors, what /api/story-summary answers to a look and to a press, and what it was asked.
+  stories: boolean;
+  storyRequests: string[];
+  storyLookup: { status: number; body: unknown };
+  storyMake: { status: number; body: unknown };
 }
+
+const STORY_MADE = { bullets: ['Story point one', 'Story point two', 'Story point three'], outlets: ['BBC News', 'The Guardian'], madeAt: Date.now(), cached: false, newOutlets: [] };
+const defaults = (): Behaviour => ({
+  signedIn: false,
+  readsStatus: 200,
+  summaryRequests: [],
+  summaryReply: { status: 200, body: { bullets: ['First point', 'Second point'], cached: false } },
+  stories: false,
+  storyRequests: [],
+  storyLookup: { status: 200, body: { cached: false } },
+  storyMake: { status: 200, body: STORY_MADE },
+});
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
@@ -111,8 +156,14 @@ function startSite(behaviour: Behaviour): Promise<Server> {
     if (path === '/api/state') return reply(res, 200, req.method === 'POST' ? { ok: true } : { read: {}, saved: {} });
     if (path === '/api/feeds') return reply(res, behaviour.signedIn ? 200 : 401, behaviour.signedIn ? { feeds: [], items: [] } : { error: 'Sign in first' });
     if (path === '/api/news-status') return reply(res, 200, { on: true });
-    if (path === '/api/news') return reply(res, 200, { items: newsPosts(now), feeds: [] });
-    if (path === '/api/news-vectors') return reply(res, 200, { vectors: {} });
+    if (path === '/api/news') return reply(res, 200, { items: behaviour.stories ? [...newsPosts(now), ...fillerNews(now)] : newsPosts(now), feeds: [] });
+    if (path === '/api/news-vectors') return reply(res, 200, { vectors: behaviour.stories ? storyVectors(now) : {} });
+    if (path === '/api/story-summary' && req.method === 'POST') {
+      const body = await readBody(req);
+      behaviour.storyRequests.push(body);
+      const answer = (JSON.parse(body) as { make?: boolean }).make ? behaviour.storyMake : behaviour.storyLookup;
+      return reply(res, answer.status, answer.body);
+    }
     if (path === '/api/summary' && req.method === 'POST') {
       behaviour.summaryRequests.push(await readBody(req));
       return reply(res, behaviour.summaryReply.status, behaviour.summaryReply.body);
@@ -141,7 +192,7 @@ if (!playwright && process.env.REQUIRE_BROWSER) throw new Error('REQUIRE_BROWSER
 const skip = !existsSync(join(DIST, 'index.html')) ? 'dist/ is missing: run npm run build first' : !playwright ? 'Playwright is not installed' : false;
 
 describe('page script', { skip }, () => {
-  const behaviour: Behaviour = { signedIn: false, readsStatus: 200, summaryRequests: [], summaryReply: { status: 200, body: { bullets: ['First point', 'Second point'], cached: false } } };
+  const behaviour: Behaviour = defaults();
   let server: Server;
   let base: string;
   let browser: any;
@@ -159,7 +210,7 @@ describe('page script', { skip }, () => {
   // A fresh page (own storage) on the site as `overrides` make it, that records everything that went wrong in it. `ignore`
   // lists the console errors that are expected (the browser logs every 4xx/5xx answer the test causes on purpose).
   async function open(path: string, overrides: Partial<Behaviour> = {}, ignore: RegExp[] = []) {
-    Object.assign(behaviour, { signedIn: false, readsStatus: 200, summaryRequests: [], summaryReply: { status: 200, body: { bullets: ['First point', 'Second point'], cached: false } } }, overrides);
+    Object.assign(behaviour, defaults(), overrides);
     const context = await browser.newContext({ viewport: { width: 1000, height: 900 } });
     const page = await context.newPage();
     const problems: string[] = [];
@@ -356,6 +407,70 @@ describe('page script', { skip }, () => {
     await waitForRows(page, 20);
     await rows(page).first().locator('[data-summarise]').click();
     await page.getByText('no longer in the list').waitFor();
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  // Opens News with the story that BBC News and The Guardian share, and picks it.
+  async function openStory(overrides: Partial<Behaviour>, ignore: RegExp[] = []) {
+    const opened = await open('/', { stories: true, ...overrides }, ignore);
+    await waitForRows(opened.page, 20);
+    await opened.page.click('button[data-news]');
+    await opened.page.locator('#news-stories li button').first().waitFor();
+    await opened.page.locator('#news-stories li button').first().click();
+    await opened.page.locator('#story-sum').waitFor();
+    return opened;
+  }
+
+  it('a story that already has a summary shows it at once, for free, and Hide and Summary toggle it', async () => {
+    const cached = { bullets: ['Cached point one', 'Cached point two'], outlets: ['BBC News', 'The Guardian'], madeAt: Date.now() - 2 * HOUR, cached: true, newOutlets: [] };
+    const { page, context, problems } = await openStory({ signedIn: true, storyLookup: { status: 200, body: cached } });
+    await page.getByText('Cached point one').waitFor();
+    assert.deepEqual(behaviour.storyRequests.map((b) => JSON.parse(b).make), [false], 'only a look was made, nothing was written');
+    assert.equal(JSON.parse(behaviour.storyRequests[0]!).links.length, 2);
+    const panel = await page.locator('#story-panel').innerText();
+    assert.match(panel, /Story summary/);
+    assert.match(panel, /BBC News, The Guardian/);
+    assert.doesNotMatch(panel, /Reported by/);
+    await page.click('[data-story-hide]');
+    await page.locator('#story-panel').waitFor({ state: 'hidden' });
+    await page.click('#story-sum');
+    await page.getByText('Cached point two').waitFor();
+    assert.equal(behaviour.storyRequests.length, 1, 'showing it again asks nothing');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('with no summary yet the panel stays closed until Summarise is pressed, then shows what was written', async () => {
+    const { page, context, problems } = await openStory({ signedIn: true });
+    // The look for a summary has been answered with "none", and the panel is still closed.
+    for (let i = 0; i < 50 && behaviour.storyRequests.length < 1; i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(behaviour.storyRequests.length, 1);
+    assert.equal(await page.locator('#story-panel').isHidden(), true, 'nothing to show before a press');
+    await page.click('#story-sum');
+    await page.getByText('Story point one').waitFor();
+    assert.deepEqual(behaviour.storyRequests.map((b) => JSON.parse(b).make), [false, true]);
+    assert.match(await page.locator('#story-panel').innerText(), /From the titles and descriptions of 2 outlets/);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('signed out, Summarise asks the reader to sign in and sends nothing', async () => {
+    const { page, context, problems } = await openStory({});
+    await page.click('#story-sum');
+    await page.getByText('Sign in to summarise stories').waitFor();
+    assert.deepEqual(behaviour.storyRequests, []);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('a summary that failed the fact check shows one outlet\'s own words instead', async () => {
+    const fallback = { status: 200, body: { fallback: { outlet: 'BBC News', text: 'Dock workers have stopped work.', link: 'https://news.example.com/1' } } };
+    const { page, context, problems } = await openStory({ signedIn: true, storyMake: fallback });
+    await page.click('#story-sum');
+    await page.getByText('did not match the posts').waitFor();
+    assert.match(await page.locator('#story-panel').innerText(), /Dock workers have stopped work\./);
+    assert.equal(await page.getByText('Read on BBC News').getAttribute('href'), 'https://news.example.com/1');
     assert.deepEqual(problems, []);
     await context.close();
   });

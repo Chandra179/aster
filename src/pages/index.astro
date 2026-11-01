@@ -100,9 +100,11 @@ const tabBtn =
   <div id="news-bar" hidden class="mt-3">
     <p id="news-note" class="mt-2 text-sm text-zinc-600 empty:hidden dark:text-zinc-400"></p>
     <ul id="news-stories" aria-label="Top stories" class="thin-scroll mt-2 flex snap-x gap-3 overflow-x-auto pb-2 empty:hidden"></ul>
-    <div id="news-state-box" hidden class="mt-3 rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
+    <div id="news-state-box" hidden class="mt-3 flex items-center justify-between gap-3 rounded-lg bg-indigo-50 py-1 pl-3 pr-1 text-sm text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200">
       <span id="news-state-text" role="status"></span>
+      <button id="story-sum" type="button" class="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-900"></button>
     </div>
+    <div id="story-panel" hidden></div>
   </div>
 
   <p id="reads-status" class="mt-4 whitespace-pre-line rounded-xl bg-zinc-50 px-4 py-10 text-center text-zinc-600 empty:hidden dark:bg-zinc-900 dark:text-zinc-400" role="status">Loading posts…</p>
@@ -199,6 +201,8 @@ const tabBtn =
   const newsNote = $('news-note');
   const newsStoriesEl = $('news-stories');
   const newsStateBox = $('news-state-box');
+  const storySum = $('story-sum');
+  const storyPanelEl = $('story-panel');
   const sourceBar = $('source-bar');
   const sourceChips = $('source-chips');
   const sourceMore = $<HTMLButtonElement>('source-more');
@@ -309,6 +313,8 @@ const tabBtn =
     if (!user) return;
     signedIn = true;
     myFeeds.hidden = false;
+    // A story that is already picked looks for its summary now that the reader is known.
+    if (newsOn) renderNewsBar();
     void loadMyFeeds();
     for (const e of early) recordChange(pending, e.link, e.done, e.at);
     for (const e of earlySaves) recordSave(savePendingMap, e.link, e.on, e.item, e.at);
@@ -603,6 +609,193 @@ const tabBtn =
     if (summariesPaused && !summaries.has(link)) return;
     void summarise(link);
   }
+
+  // One AI summary for a whole story (POST /api/story-summary), kept per story by its posts. A summary somebody already made is
+  // looked up (free) as soon as a story is picked and shown at once; the button writes one otherwise, signed in only.
+  type StoryPanel =
+    | { kind: 'loading' }
+    | { kind: 'bullets'; bullets: string[]; outlets: string[]; madeAt: number; newOutlets: string[] }
+    | { kind: 'fallback'; outlet: string; text: string; link: string }
+    | { kind: 'error'; reason?: string }
+    | { kind: 'limit' | 'site-limit' | 'signin' };
+  type StoryReply = { bullets?: string[]; outlets?: string[]; madeAt?: number; newOutlets?: string[]; fallback?: { outlet: string; text: string; link: string }; error?: string; reason?: string };
+  const storyPanels = new Map<string, StoryPanel>();
+  const storyLooked = new Set<string>();
+  const storyHidden = new Set<string>();
+  const storyKey = (c: StoryCard) => [...c.links].sort().join(' ');
+  // The newest 8 posts: the Worker takes no more.
+  const storyRequest = (c: StoryCard, make: boolean) =>
+    fetch('/api/story-summary', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ links: c.links.slice(0, 8), make }) });
+
+  function storyPanelFor(res: Response, body: StoryReply): StoryPanel {
+    if (res.ok && Array.isArray(body.bullets) && body.bullets.length) {
+      return { kind: 'bullets', bullets: body.bullets, outlets: body.outlets ?? [], madeAt: body.madeAt ?? Date.now(), newOutlets: body.newOutlets ?? [] };
+    }
+    if (res.ok && body.fallback && typeof body.fallback.text === 'string') return { kind: 'fallback', outlet: String(body.fallback.outlet), text: body.fallback.text, link: String(body.fallback.link) };
+    if (res.status === 401) return { kind: 'signin' };
+    if (body.error === 'limit') return { kind: 'limit' };
+    if (body.reason) return { kind: 'error', reason: body.reason };
+    if (body.error === 'site-limit') return { kind: 'site-limit' };
+    return { kind: 'error' };
+  }
+
+  async function lookupStory(c: StoryCard, key: string) {
+    try {
+      const res = await storyRequest(c, false);
+      const body = (await res.json().catch(() => ({}))) as StoryReply;
+      // Only a summary that exists is shown; "nothing yet" shows nothing, and a press may have started in the meantime.
+      if (!storyPanels.has(key) && res.ok && Array.isArray(body.bullets) && body.bullets.length) {
+        storyPanels.set(key, storyPanelFor(res, body));
+        renderNewsBar();
+      }
+    } catch {
+      // No lookup, no summary shown; the button still works.
+    }
+  }
+
+  async function summariseStory(c: StoryCard) {
+    const key = storyKey(c);
+    storyHidden.delete(key);
+    if (!signedIn) {
+      storyPanels.set(key, { kind: 'signin' });
+      renderNewsBar();
+      return;
+    }
+    storyPanels.set(key, { kind: 'loading' });
+    renderNewsBar();
+    let panel: StoryPanel = { kind: 'error' };
+    try {
+      const res = await storyRequest(c, true);
+      panel = storyPanelFor(res, (await res.json().catch(() => ({}))) as StoryReply);
+    } catch {
+      // The offline or failed request shows the "try again" card.
+    }
+    storyPanels.set(key, panel);
+    renderNewsBar();
+  }
+
+  function renderStoryPanel(panel: StoryPanel): HTMLElement {
+    if (panel.kind === 'loading') {
+      const box = el('div', panelClass('info'));
+      box.setAttribute('role', 'status');
+      const bars = el('div', 'mt-2.5 space-y-2.5');
+      for (const w of ['w-full', 'w-11/12', 'w-2/3']) bars.append(el('div', `h-2.5 animate-pulse rounded-full bg-indigo-200 dark:bg-indigo-900 ${w}`));
+      box.append(el('p', 'text-[13px] font-semibold text-indigo-700 dark:text-indigo-300', 'Summarising…'), bars);
+      return box;
+    }
+    if (panel.kind === 'bullets') {
+      const box = el('div', panelClass('info'));
+      const head = el('div', 'flex items-center justify-between gap-2 text-[13px]');
+      head.append(el('span', 'font-semibold text-indigo-700 dark:text-indigo-300', 'Story summary'), el('span', 'text-zinc-600 dark:text-zinc-400', 'AI · may contain mistakes'));
+      const ul = el('ul', 'mt-2.5 list-disc space-y-1.5 pl-[18px]');
+      for (const b of panel.bullets) ul.append(el('li', '', b));
+      box.append(head, ul);
+      if (panel.newOutlets.length) {
+        const joined = el('div', 'mt-3 flex flex-wrap items-center gap-x-3 rounded-lg bg-amber-50 px-3 py-1 text-[13px] text-amber-900 dark:bg-amber-950/40 dark:text-amber-200');
+        joined.append(el('span', '', `${panel.newOutlets.join(', ')} ${panel.newOutlets.length === 1 ? 'has' : 'have'} joined this story since.`), panelButton('data-story-again', 'Summarise again'));
+        box.append(joined);
+      }
+      const n = panel.outlets.length;
+      box.append(el('p', 'mt-2 text-[12px] text-zinc-600 dark:text-zinc-400', `From the titles and descriptions of ${n} outlet${n === 1 ? '' : 's'}${n ? `: ${panel.outlets.join(', ')}` : ''}. Written ${ago(Date.now(), panel.madeAt)}.`));
+      box.append(panelButton('data-story-hide', 'Hide summary'));
+      return box;
+    }
+    if (panel.kind === 'fallback') {
+      const box = el('div', panelClass('warn'));
+      box.append(el('p', '', `The AI summary did not match the posts, so it is not shown. This is what ${panel.outlet} says about the story.`));
+      box.append(el('blockquote', 'mt-2 border-l-4 border-amber-300 pl-3 dark:border-amber-800', panel.text));
+      const row = el('div', 'mt-1 flex items-center gap-5');
+      if (isHttpUrl(panel.link)) {
+        const open = document.createElement('a');
+        open.className = 'inline-flex min-h-11 items-center text-sm font-semibold underline';
+        open.textContent = `Read on ${panel.outlet}`;
+        open.href = panel.link;
+        open.target = '_blank';
+        open.rel = 'noopener noreferrer';
+        row.append(open);
+      }
+      row.append(panelButton('data-story-retry', 'Try again', 'underline'));
+      box.append(row);
+      return box;
+    }
+    const text = {
+      error: ["Couldn't summarise this story. The AI service didn't answer.", 'error'],
+      limit: ["You've used today's summaries. They reset at midnight UTC.", 'warn'],
+      'site-limit': ["Today's AI allowance is used up. Summaries are back after midnight UTC. Stories already summarised stay available.", 'warn'],
+      signin: ['Summaries use a shared daily AI allowance, so they are for signed-in readers.', 'plain'],
+    }[panel.kind] as [string, 'error' | 'warn' | 'plain'];
+    const box = el('div', panelClass(text[1]));
+    box.setAttribute('role', panel.kind === 'error' ? 'alert' : 'status');
+    if (panel.kind === 'signin') box.append(el('p', 'font-semibold', 'Sign in to summarise stories'));
+    box.append(el('p', panel.kind === 'signin' ? 'text-zinc-600 dark:text-zinc-400' : '', panel.kind === 'error' && panel.reason ? `${text[0]} (${panel.reason})` : text[0]));
+    if (panel.kind === 'error') box.append(panelButton('data-story-retry', 'Try again', 'text-red-800 underline dark:text-red-200'));
+    if (panel.kind === 'signin') {
+      const b = el('button', 'mt-3 inline-flex h-11 items-center rounded-full bg-zinc-900 px-5 text-sm font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300', 'Sign in with Google');
+      b.setAttribute('type', 'button');
+      b.setAttribute('data-story-signin', '');
+      box.append(b);
+    }
+    return box;
+  }
+
+  // The button in the story bar and the panel under it, for the picked story (none: both hidden by the bar).
+  function renderStory(picked: StoryCard | undefined) {
+    if (!picked) {
+      storyPanelEl.hidden = true;
+      storyPanelEl.replaceChildren();
+      return;
+    }
+    const key = storyKey(picked);
+    if (signedIn && !storyLooked.has(key)) {
+      storyLooked.add(key);
+      void lookupStory(picked, key);
+    }
+    const panel = storyPanels.get(key);
+    const shown = !!panel && !storyHidden.has(key);
+    const busy = panel?.kind === 'loading';
+    const label = busy ? 'Summarising, please wait' : shown ? 'Hide story summary' : 'Summarise this story';
+    storySum.innerHTML = `${iconSvg('sparkle', 20)}<span class="hidden sm:inline">${shown ? 'Summary' : 'Summarise'}</span>`;
+    storySum.setAttribute('aria-label', label);
+    storySum.title = label;
+    storySum.setAttribute('aria-expanded', String(shown));
+    storySum.setAttribute('aria-busy', String(busy));
+    storyPanelEl.hidden = !shown;
+    if (shown) storyPanelEl.replaceChildren(renderStoryPanel(panel));
+    else storyPanelEl.replaceChildren();
+  }
+
+  storySum.addEventListener('click', () => {
+    const picked = newsCards.find((c) => c.id === newsStory);
+    if (!picked) return;
+    const key = storyKey(picked);
+    const panel = storyPanels.get(key);
+    if (panel?.kind === 'loading') return;
+    if (panel && !storyHidden.has(key)) {
+      storyHidden.add(key);
+      renderNewsBar();
+      return;
+    }
+    if (panel?.kind === 'bullets') {
+      storyHidden.delete(key);
+      renderNewsBar();
+      return;
+    }
+    void summariseStory(picked);
+  });
+  storyPanelEl.addEventListener('click', (e) => {
+    const button = (e.target as HTMLElement).closest('button');
+    const picked = newsCards.find((c) => c.id === newsStory);
+    if (!button || !picked) return;
+    if (button.hasAttribute('data-story-hide')) {
+      storyHidden.add(storyKey(picked));
+      renderNewsBar();
+      storySum.focus();
+    } else if (button.hasAttribute('data-story-retry') || button.hasAttribute('data-story-again')) {
+      void summariseStory(picked);
+    } else if (button.hasAttribute('data-story-signin')) {
+      (document.getElementById('signin-dialog') as HTMLDialogElement | null)?.showModal();
+    }
+  });
 
   const BLUE = ['text-blue-700', 'dark:text-blue-400'];
   const GREY = ['text-zinc-600', 'dark:text-zinc-400'];
@@ -1117,6 +1310,7 @@ const tabBtn =
       const outlets = new Set(shown.map((p) => p.source)).size;
       $('news-state-text').textContent = `${shown.length} post${shown.length === 1 ? '' : 's'} about ${picked.headline} from ${outlets} outlet${outlets === 1 ? '' : 's'}`;
     }
+    renderStory(picked);
   }
 
   function categoryChip(label: string, value: string) {

@@ -129,3 +129,9 @@ description came from the stored post (commit `ce33361`) could have been steered
 demand, within the daily limits). A post that has dropped out of the list cannot be summarised again, so its summary is gone for good.
 A unit of the allowance is taken just before the model runs and given back only if the model errors, so a request that ends
 with no summary (the page text is not the article, or the reply is not bullets) still counts; an unreadable page does not.
+
+Story summaries (the Summarise button in the News and Environment story bar, `POST /api/story-summary`, `worker/src/story-summary.ts`) need
+`migrations/0010_story_summaries.sql` (run the migrations command, or the button answers with an error), and are on with the same `SUMMARY`
+setting and the same Workers AI binding. They are signed-in only, count against the same daily limits as a post summary, and
+read only what News stored (no pages are fetched). To remove one you do not trust:
+`npx wrangler d1 execute engineering-blog --remote -c worker/wrangler.jsonc --command "DELETE FROM story_summaries"` (rows go after 3 days anyway).

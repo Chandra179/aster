@@ -11,6 +11,7 @@ import { viaEdge } from './edge.ts';
 import { json, readOnlyMethod } from './http.ts';
 import { aiOn, aiStatus, ensureTopics, makeClassifier } from './ai-classify.ts';
 import { runIngest, type Env } from './ingest.ts';
+import { handleStorySummary } from './story-summary.ts';
 import { allowedHosts, handleSummary } from './summary.ts';
 import { evaluate, type Label } from './ai-eval.ts';
 import { NEWS_CRON, runNews, serveNews } from './news.ts';
@@ -58,6 +59,12 @@ export default {
     if (pathname === '/api/summary') {
       if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, { allow: 'POST' });
       return handleSummary(request, env, summaryHosts);
+    }
+
+    // One summary for a whole News or Environment story (worker/src/story-summary.ts).
+    if (pathname === '/api/story-summary') {
+      if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, { allow: 'POST' });
+      return handleStorySummary(request, env);
     }
 
     // A minute at the edge: it reads KV, and anyone may ask.

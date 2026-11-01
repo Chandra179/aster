@@ -153,7 +153,7 @@
         <label class="opt"><input type="radio" name="mode" value="ready" checked> Button only <small>before a press</small></label>
         <label class="opt"><input type="radio" name="mode" value="loading"> Summarising</label>
         <label class="opt"><input type="radio" name="mode" value="done"> Done <small>just made</small></label>
-        <label class="opt"><input type="radio" name="mode" value="cached"> Already made <small>by someone else</small></label>
+        <label class="opt"><input type="radio" name="mode" value="cached"> Already made <small>opens by itself</small></label>
         <label class="opt"><input type="radio" name="mode" value="stale"> Outlet joined since</label>
         <label class="opt"><input type="radio" name="mode" value="fallback"> Fact check failed</label>
         <label class="opt"><input type="radio" name="mode" value="signedout"> Signed out</label>
@@ -162,9 +162,10 @@
         <label class="opt"><input type="radio" name="mode" value="error"> AI did not answer</label>
       </fieldset>
       <div class="notes">
-        <p><b>Where it lives.</b> Pick a story and a Summarise button sits in the bar under the strip, as on a tech post. The panel only opens after you press it, above the posts. The cards stay plain buttons that only select a story.</p>
-        <p><b>Who sees what.</b> One summary per story, shared. Writing it costs one of your 10 a day. Reading one someone else made costs nothing.</p>
-        <p><b>Outlet names under each bullet</b> are found by the Worker, not written by the model: an outlet is listed when its text contains the bullet's numbers and names.</p>
+        <p><b>Where it lives.</b> Pick a story and a Summarise button sits in the bar under the strip, as on a tech post. The panel opens after you press it, above the posts.</p>
+        <p><b>Already made.</b> If anyone has summarised the story, the panel opens by itself when you pick it. Looking is free and needs no press.</p>
+        <p><b>Who can use it.</b> Signed-in readers only. Writing a summary costs one of your 10 a day, the same 10 as a post summary. Reading one someone else made costs nothing.</p>
+        <p><b>Fact check.</b> Every number and name in a bullet must appear in the posts the AI was given. If too few bullets pass, the panel shows one outlet's own description instead.</p>
       </div>
     </div>
 
@@ -303,7 +304,7 @@
     sum.setAttribute('aria-expanded', String(open && !hidden));
     sum.setAttribute('aria-label', open ? 'Story summary' : 'Summarise story. Uses 1 of your 10 summaries a day, unless it was already made.');
     sum.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9L12 2zm7 12l.9 2.6 2.6.9-2.6.9L19 21l-.9-2.6-2.6-.9 2.6-.9L19 14z"/></svg><span>' + (open ? 'Summary' : 'Summarise') + '</span>';
-    var right = h('span', 'acts'); right.append(sum, button('Clear', 'clr', function () { story = 0; setMode('ready'); }));
+    var right = h('span', 'acts'); right.append(sum);
     bar.replaceChildren(h('span', 'cnt', plural(s.posts.length, 'post') + ' · ' + plural(s.outlets.length, 'outlet')), right);
   }
 
@@ -328,7 +329,7 @@
   function bulletList(s) {
     var ul = h('ul', 'bullets');
     s.bullets.forEach(function (b) {
-      var li = h('li'); li.append(h('span', '', b[0]), h('small', '', 'Reported by ' + b[1].join(', ')));
+      var li = h('li'); li.append(h('span', '', b[0]));
       ul.append(li);
     });
     return ul;
@@ -372,7 +373,7 @@
       link.addEventListener('click', function (ev) { ev.preventDefault(); });
       b.append(q, link,
         button('Try again', 'btn quiet small', function () { setMode('loading'); timer = setTimeout(function () { setMode('done'); }, 1400); }));
-      parts.push(b, h('p', 'meta', 'Nothing was added to your count of 10.'));
+      parts.push(b, h('p', 'meta', 'The AI ran, so this still counts as one of your 10.'));
     } else if (mode === 'signedout') {
       var so = h('div', 'box plain');
       so.append(h('p', '', null), h('p', 'meta', 'Summaries use a shared daily AI allowance, so they are for signed-in readers: 10 a day each.'));

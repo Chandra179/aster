@@ -6,8 +6,8 @@ import { isHttpUrl } from '../../src/lib/url.ts';
 import { allowedHosts, hostAllowed } from '../../src/lib/summary-hosts.ts';
 import { giveBackBoth, limitOf, takeBoth, utcDay } from './usage.ts';
 
-const MAX_LINK_LENGTH = 2048;
-const MAX_BODY_BYTES = 8 * 1024;
+export const MAX_LINK_LENGTH = 2048;
+export const MAX_BODY_BYTES = 8 * 1024;
 const MAX_PAGE_BYTES = 1024 * 1024;
 const MAX_TEXT_CHARS = 12000;
 // A long article keeps its start and its end: the conclusion or result is often past a plain cut.
@@ -28,9 +28,9 @@ const MAX_REPLY_TOKENS = 400;
 const SAMPLING = { temperature: 0.2, top_p: 0.9, repetition_penalty: 1.1 };
 const MAX_REDIRECTS = 3;
 const FETCH_TIMEOUT_MS = 8000;
-const PER_USER_DAY = 10;
-const SITE_DAY = 300;
-const DEFAULT_MODEL = '@cf/meta/llama-3.2-3b-instruct';
+export const PER_USER_DAY = 10;
+export const SITE_DAY = 300;
+export const DEFAULT_MODEL = '@cf/meta/llama-3.2-3b-instruct';
 const USER_AGENT = 'engineering-blog-aggregator/1.0 (+https://aster.chan179.com)';
 
 export interface SummaryEnv extends AuthEnv {
@@ -77,11 +77,13 @@ const MIN_BULLET_WORDS = 4;
 const ECHO_RUN = 7;
 const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 const runsOf = (words: string[]) => Array.from({ length: Math.max(0, words.length - ECHO_RUN + 1) }, (_, i) => words.slice(i, i + ECHO_RUN).join(' '));
-const PROMPT_RUNS = new Set(runsOf(wordsOf(SYSTEM_PROMPT)));
-export const echoesPrompt = (line: string): boolean => runsOf(wordsOf(line)).some((run) => PROMPT_RUNS.has(run));
+// The runs of words a prompt has; the story summary (story-summary.ts) has a prompt of its own.
+export const promptRuns = (prompt: string): Set<string> => new Set(runsOf(wordsOf(prompt)));
+const PROMPT_RUNS = promptRuns(SYSTEM_PROMPT);
+export const echoesPrompt = (line: string, runs: ReadonlySet<string> = PROMPT_RUNS): boolean => runsOf(wordsOf(line)).some((run) => runs.has(run));
 
 // Turns the model's reply into 2 or 3 plain-text bullets. Fewer than 2 means the reply was not a summary.
-export function parseBullets(reply: string): string[] {
+export function parseBullets(reply: string, runs: ReadonlySet<string> = PROMPT_RUNS): string[] {
   const bullets = reply
     .split('\n')
     .map((line) =>
@@ -92,7 +94,7 @@ export function parseBullets(reply: string): string[] {
         .replace(/^bullet\s*\d+\s*[:.)-]\s*/i, '')
         .trim(),
     )
-    .filter((line) => line.length >= 10 && !line.endsWith(':') && !echoesPrompt(line))
+    .filter((line) => line.length >= 10 && !line.endsWith(':') && !echoesPrompt(line, runs))
     .filter((line) => SENTENCE_END.test(line) || line.split(/\s+/).length >= MIN_BULLET_WORDS)
     .map((line) => (line.length > MAX_BULLET_CHARS ? `${line.slice(0, MAX_BULLET_CHARS - 1).trimEnd()}…` : line))
     .slice(0, 3);
@@ -272,7 +274,7 @@ export async function storedPost(env: { FEEDS?: KVNamespace }, link: string): Pr
   return null;
 }
 
-const realDeps: SummaryDeps = {
+export const realDeps: SummaryDeps = {
   pageText: (link, hosts) => fetchPageText(link, hosts),
   knownPost: (env, link) => storedPost(env, link),
   ask: async (env, model, messages) => {
