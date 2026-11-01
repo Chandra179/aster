@@ -283,7 +283,8 @@ export async function newsPost(env: { DB?: D1Database }, link: string): Promise<
 
 export const realDeps: SummaryDeps = {
   pageText: (link, hosts) => fetchPageText(link, hosts),
-  knownPost: async (env, link) => (await storedPost(env, link)) ?? (await newsPost(env, link)),
+  // D1 first: one indexed read. A blog link then falls through to the KV search, which parses the stored state.
+  knownPost: async (env, link) => (await newsPost(env, link)) ?? (await storedPost(env, link)),
   ask: async (env, model, messages) => {
     const out = (await env.AI!.run(model as keyof AiModels, { messages, max_tokens: MAX_REPLY_TOKENS, ...SAMPLING } as never)) as { response?: string };
     return out.response ?? '';
