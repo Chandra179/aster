@@ -37,7 +37,6 @@
   .page { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; display: flex; flex-direction: column; gap: 20px; }
   .lede { color: var(--muted); max-width: 62ch; }
   .bench { display: grid; grid-template-columns: minmax(0, 280px) minmax(0, 1fr); gap: 28px; align-items: start; }
-  @media (max-width: 760px) { .bench { grid-template-columns: minmax(0, 1fr); } }
   .controls { display: flex; flex-direction: column; gap: 18px; }
   fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   legend { padding: 0 0 6px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
@@ -114,13 +113,26 @@
   .posts .pm { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font-size: 12px; color: var(--muted); }
   .tag { padding: 1px 8px; border-radius: 999px; background: var(--surface); font-size: 12px; color: var(--ink); }
   .tag.main { background: var(--accent-soft); }
+  /* Phone width: the two option groups become one scrolling row each, then the phone, then the notes. */
+  @media (max-width: 760px) {
+    .bench { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .controls { display: contents; }
+    .controls fieldset { order: 1; flex-direction: row; overflow-x: auto; align-items: center; padding-bottom: 4px; scrollbar-width: none; }
+    .controls fieldset + fieldset { order: 2; }
+    .phone { order: 3; }
+    .notes { order: 4; }
+    legend { flex: none; padding: 0 8px 0 0; }
+    .opt { flex: none; white-space: nowrap; min-height: 36px; border-radius: 999px; }
+    .opt small { display: none; }
+    fieldset { display: flex; }
+  }
 </style>
 </head>
 <body>
 <div class="page">
   <header>
     <h1>Story summary</h1>
-    <p class="lede">One summary for a whole story, written from the titles and descriptions the feeds already give us. The posts below are made-up examples. Pick a state on the left to see every case the panel has to handle, or press Summarise story in the phone to run the normal path.</p>
+    <p class="lede">One summary for a whole story, written from the titles and descriptions the feeds already give us. The posts below are made-up examples. Pick a state in the first rows to see every case the panel has to handle, or press Summarise story in the phone to run the normal path.</p>
   </header>
 
   <div class="bench">
