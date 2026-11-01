@@ -920,11 +920,13 @@ const tabBtn =
       if (newsOn) render();
       return;
     }
-    newsItems = posts.items.filter((i) => isHttpUrl(i.link) && !(topicalOnly.has(i.source) && envTopics(i)[0] === 'Other')).map((i) => {
-      // An environment post's chips are what it is about (up to MAX_ENV_TOPICS, the main one first), worked out here; a news
-      // post keeps its outlet's section.
+    // An environment post's chips are what it is about (up to MAX_ENV_TOPICS, the main one first), worked out here once per post;
+    // a news post keeps its outlet's section. A broad feed's post that matches no topic ('Other') is left out.
+    newsItems = posts.items.flatMap((i) => {
+      if (!isHttpUrl(i.link)) return [];
       const topics = laneOf(i) === 'environment' ? envTopics(i) : [i.section];
-      return { ...i, section: topics[0]!, categories: topics };
+      if (topicalOnly.has(i.source) && topics[0] === 'Other') return [];
+      return [{ ...i, section: topics[0]!, categories: topics }];
     });
     newsFeeds = new Map((posts.feeds ?? []).map((f) => [f.name, f]));
     newsSectionsPresent = new Set(newsItems.flatMap((i) => (i.categories ?? [i.section]).map((x) => `${laneOf(i)}:${x}`)));

@@ -50,21 +50,24 @@ const FINE_RULES: [topic: string, words: string[]][] = [
 
 // The word lists above are kept fine-grained so they stay easy to read and to split again, but the chips are the four groups
 // below: with about 15 posts a day, ten topics left most with one or two rows. A group's words are all its members' words.
-const GROUPS: [group: string, members: string[]][] = [
-  ['Nature and land', ['Biodiversity', 'Forests and land', 'Oceans and ice']],
-  ['Energy and policy', ['Emissions and energy', 'Climate policy']],
-  ['Climate and weather', ['Climate science', 'Extreme weather', 'Wildfires']],
-  ['Pollution and water', ['Pollution and waste', 'Water', 'Air quality']],
+// `tie` is who wins when two groups score the same: the narrow topics first, the broad one whose words ("energy", "carbon")
+// turn up everywhere last. The groups are listed in chip order.
+const GROUPS: { name: string; members: string[]; tie: number }[] = [
+  { name: 'Nature and land', members: ['Biodiversity', 'Forests and land', 'Oceans and ice'], tie: 2 },
+  { name: 'Energy and policy', members: ['Emissions and energy', 'Climate policy'], tie: 3 },
+  { name: 'Climate and weather', members: ['Climate science', 'Extreme weather', 'Wildfires'], tie: 0 },
+  { name: 'Pollution and water', members: ['Pollution and waste', 'Water', 'Air quality'], tie: 1 },
 ];
-// The group a fine topic belongs to (used to read the fine labels in worker/eval/environment-labels.json).
-export const ENV_GROUP_OF: Record<string, string> = Object.fromEntries(GROUPS.flatMap(([g, members]) => members.map((m) => [m, g])));
-const RULES: [topic: string, words: string[]][] = GROUPS.map(([group, members]) => [
-  group,
-  [...new Set(members.flatMap((m) => FINE_RULES.find(([t]) => t === m)![1]))],
+// The fine topics, and the group each belongs to (used to read the fine labels in worker/eval/environment-labels.json). A
+// member name that matches no fine list is left out here, not thrown on: this module loads with the page, and
+// environment-topics.test.ts checks that every fine topic has exactly one group.
+export const ENV_FINE_TOPICS = FINE_RULES.map(([t]) => t);
+export const ENV_GROUP_OF: Record<string, string> = Object.fromEntries(GROUPS.flatMap((g) => g.members.map((m) => [m, g.name])));
+const RULES: [topic: string, words: string[]][] = GROUPS.map((g) => [
+  g.name,
+  [...new Set(g.members.flatMap((m) => FINE_RULES.find(([t]) => t === m)?.[1] ?? []))],
 ]);
-
-// Who wins a tie: the narrow topics before the broad one whose words ("energy", "carbon") turn up everywhere.
-const TIE_ORDER = ['Climate and weather', 'Pollution and water', 'Nature and land', 'Energy and policy'];
+const TIE = new Map(GROUPS.map((g) => [g.name, g.tie]));
 
 export const ENV_TOPICS = [...RULES.map(([t]) => t), 'Other'];
 
@@ -91,12 +94,12 @@ const EXTRA_SHARE = 0.5;
 export function envTopics(item: { title: string; summary?: string }, max = MAX_ENV_TOPICS): string[] {
   const title = item.title.toLowerCase();
   const summary = (item.summary ?? '').toLowerCase();
-  // A tie goes to the more specific topic (TIE_ORDER), not the chip order: "carbon monoxide" is Pollution and water even though
+  // A tie goes to the more specific group (its `tie` rank), not the chip order: "carbon monoxide" is Pollution and water even though
   // "carbon" alone scores for Energy and policy.
   const scored = matchers
     .map(({ topic, re }) => ({ topic, score: hits(title, re) * 3 + Math.min(hits(summary, re), 3) }))
     .filter((t) => t.score > 0)
-    .sort((a, b) => b.score - a.score || TIE_ORDER.indexOf(a.topic) - TIE_ORDER.indexOf(b.topic));
+    .sort((a, b) => b.score - a.score || TIE.get(a.topic)! - TIE.get(b.topic)!);
   if (!scored.length) return ['Other'];
   const top = scored[0]!.score;
   return scored.filter((t, i) => i === 0 || (t.score >= MIN_EXTRA_SCORE && t.score >= top * EXTRA_SHARE)).slice(0, Math.max(1, max)).map((t) => t.topic);

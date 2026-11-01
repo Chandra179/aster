@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ENV_GROUP_OF, ENV_TOPICS, envTopic, envTopics, MAX_ENV_TOPICS } from './environment-topics.ts';
+import { ENV_FINE_TOPICS, ENV_GROUP_OF, ENV_TOPICS, envTopic, envTopics, MAX_ENV_TOPICS } from './environment-topics.ts';
 
 const topic = (title: string, summary = '') => envTopic({ title, summary });
 
@@ -22,6 +22,11 @@ test('a word in the title outweighs the summary, and words match whole', () => {
   assert.equal(topic('Storm damage is costly'), 'Climate and weather');
 });
 
+test('every fine topic belongs to exactly one group, and no group names a missing topic', () => {
+  assert.deepEqual(Object.keys(ENV_GROUP_OF).sort(), [...ENV_FINE_TOPICS].sort());
+  assert.deepEqual([...new Set(Object.values(ENV_GROUP_OF))], ENV_TOPICS.slice(0, -1));
+});
+
 test('a post nothing matches is Other, and every topic is listed', () => {
   assert.equal(topic('A quiet Tuesday'), 'Other');
   assert.equal(ENV_TOPICS.at(-1), 'Other');
@@ -30,10 +35,12 @@ test('a post nothing matches is Other, and every topic is listed', () => {
 
 test('a post about two things gets both topics, the stronger first, and no more than the cap', () => {
   assert.deepEqual(envTopics({ title: 'Wildfire smoke sends air quality to its worst level' }), ['Climate and weather', 'Pollution and water']);
-  // Both are in the title; the tie keeps the topic listed first, and a third is cut by the cap.
-  const three = envTopics({ title: 'Wildfire smoke, flood and coal plant pollution hit the region' });
-  assert.equal(three.length, MAX_ENV_TOPICS);
-  assert.deepEqual(envTopics({ title: 'Wildfire smoke, flood and coal plant pollution hit the region' }, 3).length, 3);
+  // All three groups score the same from the title. A tie goes to the more specific group (not the chip order), so the broad
+  // Energy and policy comes last and is the one the cap cuts.
+  const title = 'Wildfire smoke, flood and coal plant pollution hit the region';
+  assert.deepEqual(envTopics({ title }), ['Climate and weather', 'Pollution and water']);
+  assert.equal(MAX_ENV_TOPICS, 2);
+  assert.deepEqual(envTopics({ title }, 3), ['Climate and weather', 'Pollution and water', 'Energy and policy']);
 });
 
 test('a weak second topic is not added, and one topic is always kept', () => {
