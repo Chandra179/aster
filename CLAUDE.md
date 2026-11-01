@@ -7,9 +7,9 @@ Aster (`aster`, https://aster.chan179.com): an Astro static page plus one Cloudf
 ## Commands
 
 ```sh
-npm test                      # all unit tests (node:test, no build needed; the SQL tests need Node 22 for node:sqlite)
+npm test                      # all unit tests (node:test, no build needed; the SQL tests need Node 22 for node:sqlite; Astro 7 needs Node 22.23.4 or newer)
 node --disable-warning=ExperimentalWarning --test --experimental-strip-types src/lib/trending.test.ts   # one test file
-npx astro check               # type-check .astro and .ts (the page script in src/pages/index.astro is only checked here)
+npx astro check               # type-check .astro and .ts
 npm run build                 # astro check + astro build -> dist/
 make local                    # build, then run the Worker at http://127.0.0.1:8787 (wrangler dev --local)
 make ingest                   # with `make local` running: trigger every source once

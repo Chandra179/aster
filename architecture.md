@@ -23,7 +23,7 @@ Aster (repo `aster`, served at <https://aster.chan179.com>) aggregates posts fro
 
 | Layer | Technology | Where |
 |---|---|---|
-| Front end | Astro 6 (static output), Tailwind 4, one large client script | `src/pages/index.astro`, `src/layouts/BaseLayout.astro` |
+| Front end | Astro 7 (static output), Tailwind 4, one large client script | `src/pages/index.astro`, `src/layouts/BaseLayout.astro` |
 | Shared logic | Plain TypeScript, no framework, used by both page and Worker | `src/lib/` |
 | Backend | Cloudflare Worker (fetch + scheduled handlers) | `worker/src/` |
 | Feed cache / aggregate | Workers KV (`FEEDS`) | – |
