@@ -307,7 +307,7 @@ test('/api/news serves the last 48 hours newest first, /api/news-vectors their v
   const posts = await serveNews(new Request('https://site.example/api/news'), env, c, 'posts', cache, NOW);
   const body = (await posts.json()) as { items: { source: string; section: string; title: string; link: string; date: string; summary: string }[]; feeds: { name: string; ok: number | null; error: string | null; checked_at: string }[] };
   assert.deepEqual(body.items.map((i) => i.title), ['Newest', 'No vector yet', 'Older']);
-  assert.deepEqual(Object.keys(body.items[0]!).sort(), ['date', 'link', 'section', 'source', 'summary', 'title']);
+  assert.deepEqual(Object.keys(body.items[0]!).sort(), ['date', 'lane', 'link', 'section', 'source', 'summary', 'title']);
   assert.equal(body.items[0]!.source, 'BBC News');
   // The state of each feed that has been read, for the Sources list.
   assert.deepEqual(body.feeds.map((f) => [f.name, f.ok, f.error]), [['BBC News · World', 1, null]]);
@@ -372,4 +372,22 @@ test('/api/news-status says whether news is set up, without reading the database
   assert.deepEqual(await asked(setup({ DB: undefined }).env), { on: false });
   const unreadable = { ...setup().env, DB: { prepare: () => { throw new Error('database read'); } } as unknown as D1Database };
   assert.deepEqual(await asked(unreadable), { on: true });
+});
+
+test('a feed of the environment lane stores its posts under that lane, and /api/news serves the lane with each post', { skip }, async () => {
+  const { env, rows } = setup();
+  const feeds: NewsSource[] = [
+    { name: 'Carbon Brief', outlet: 'Carbon Brief', section: 'Global', lane: 'environment', siteUrl: 'https://cb.example', feedUrl: 'https://cb.example/feed' },
+    FEEDS[2]!,
+  ];
+  const { fetcher } = serving({ 'Carbon Brief': [item('Coal use falls', 3)], CNBC: [item('Oil edges up', 3)] });
+  await runNews(env, feeds, fetcher, NOW);
+  await runNews(env, feeds, fetcher, minutes(1));
+  assert.deepEqual(rows('SELECT outlet, lane FROM news_posts ORDER BY outlet').map((r) => ({ ...r })), [
+    { outlet: 'CNBC', lane: 'news' },
+    { outlet: 'Carbon Brief', lane: 'environment' },
+  ]);
+  const res = await serveNews(new Request('https://site.example/api/news'), env, { waitUntil() {} }, 'posts', undefined, NOW);
+  const body = (await res.json()) as { items: { source: string; lane: string }[] };
+  assert.deepEqual(body.items.map((i) => [i.source, i.lane]).sort(), [['CNBC', 'news'], ['Carbon Brief', 'environment']]);
 });

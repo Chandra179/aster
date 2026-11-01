@@ -9,7 +9,7 @@ import { viaEdge, type Edge } from './edge.ts';
 import { publicError } from './public-error.ts';
 import { utcDay } from './usage.ts';
 
-// News Trending's data: general news feeds, read by their own cron into D1, with one embedding per post. The page loads it
+// News Trending's data: general news feeds (and the Environment view's, told apart by `lane`), read by their own cron into D1, with one embedding per post. The page loads it
 // only when the News view is opened (GET /api/news, then /api/news-vectors) and groups the posts in the browser, as for
 // blogs (src/lib/stories.ts).
 //
@@ -17,7 +17,7 @@ import { utcDay } from './usage.ts';
 // one source per five minutes. News is read every few minutes, its feeds are long, and nothing in it needs to outlive four
 // days.
 
-// Every two minutes, one feed: a lap of 16 feeds is about half an hour. Its own cron, so it gets its own CPU budget.
+// Every two minutes, one feed: a lap of the news and environment feeds (about 30) is about an hour. Its own cron, so it gets its own CPU budget.
 export const NEWS_CRON = '*/2 * * * *';
 // A news feed lists the newest posts first and is read often, so only the start of it is parsed. Guardian and New York
 // Times feeds take 8 to 10 ms to parse whole and 3 ms at this size, against the 10 ms a scheduled run may use.
@@ -121,8 +121,8 @@ async function readOne(db: D1Database, feed: NewsSource, row: FeedRow | undefine
   await db.batch([
     ...added.map((i) =>
       db
-        .prepare('INSERT OR IGNORE INTO news_posts (link, outlet, section, title, summary, date) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
-        .bind(i.link, feed.outlet, feed.section, i.title.slice(0, TITLE_MAX), i.summary, iso(i.date.getTime())),
+        .prepare('INSERT OR IGNORE INTO news_posts (link, outlet, section, lane, title, summary, date) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+        .bind(i.link, feed.outlet, feed.section, feed.lane ?? 'news', i.title.slice(0, TITLE_MAX), i.summary, iso(i.date.getTime())),
     ),
     db
       .prepare('UPDATE news_feeds SET ok = 1, error = NULL, retry_at = NULL, ttl_ms = ?2, etag = ?3, last_modified = ?4 WHERE name = ?1')
@@ -188,7 +188,7 @@ const headers = (full: boolean) => ({ 'content-type': 'application/json; charset
 // The body of /api/news: the posts since `since`, newest first, and each feed's last read, so the page can tell a feed that failed
 // from one that is quiet (24 small rows). `any` is false when there are no posts, which is only cached for a minute.
 async function postsBody(db: D1Database, since: string): Promise<{ body: string; any: boolean }> {
-  const rows = (await db.prepare('SELECT link, outlet AS source, section, title, summary, date FROM news_posts WHERE date >= ?1 ORDER BY date DESC').bind(since).all()).results;
+  const rows = (await db.prepare('SELECT link, outlet AS source, section, lane, title, summary, date FROM news_posts WHERE date >= ?1 ORDER BY date DESC').bind(since).all()).results;
   const feeds = (await db.prepare('SELECT name, ok, error, checked_at FROM news_feeds').all<{ name: string; ok: number | null; error: string | null; checked_at: string | null }>()).results.map((f) => ({ ...f, error: publicError(f.error) }));
   return { body: JSON.stringify({ items: rows, feeds }), any: rows.length > 0 };
 }

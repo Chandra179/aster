@@ -3,6 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { SITE_DESCRIPTION } from '../consts';
 import sources from '../data/sources.json';
 import newsSources from '../data/news-sources.json';
+import envSources from '../data/environment-sources.json';
 
 // Logos and categories come from the build, so they show even before the Worker's stored feed includes them.
 const sourceMeta = Object.fromEntries(
@@ -10,11 +11,12 @@ const sourceMeta = Object.fromEntries(
 );
 
 // The news outlets for the Sources list (an outlet's feeds count as one), known at build time so the list needs no request.
-const outletMeta = [...newsSources.reduce((byOutlet, n) => {
-  const o = byOutlet.get(n.outlet) ?? { outlet: n.outlet, country: n.country ?? '', icon: n.icon ?? '', iconColor: n.iconColor ?? '', iconOriginal: !!n.iconOriginal, feeds: [] as string[] };
+// The Environment view's outlets (environment-sources.json) are listed after the news ones; `research` outlets (journals, agencies) are never counted as covering a story.
+const outletMeta = [...[...newsSources.map((n) => ({ ...n, lane: 'news', role: '' })), ...envSources.map((n) => ({ ...n, lane: 'environment', role: (n as { role?: string }).role ?? '' }))].reduce((byOutlet, n) => {
+  const o = byOutlet.get(n.outlet) ?? { outlet: n.outlet, lane: n.lane, research: n.role === 'research', country: n.country ?? '', icon: (n as { icon?: string }).icon ?? '', iconColor: (n as { iconColor?: string }).iconColor ?? '', iconOriginal: !!(n as { iconOriginal?: boolean }).iconOriginal, feeds: [] as string[] };
   o.feeds.push(n.name);
   return byOutlet.set(n.outlet, o);
-}, new Map<string, { outlet: string; country: string; icon: string; iconColor: string; iconOriginal: boolean; feeds: string[] }>()).values()];
+}, new Map<string, { outlet: string; lane: string; research: boolean; country: string; icon: string; iconColor: string; iconOriginal: boolean; feeds: string[] }>()).values()];
 
 const iconBtn =
   'inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800';
@@ -160,10 +162,10 @@ const tabBtn =
   import { decodeVector } from '../lib/stories.ts';
   import { matchesTopics, toggleSource, topicChipPressed, visibleTopics } from '../lib/filters.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
-  import { ago, inSection, NEW_WITHIN_MS, NEWS_SECTIONS, newsTrends, storyCards, type NewsItem, type StoryCard } from '../lib/news.ts';
+  import { ago, ENV_SECTIONS, inSection, LANES, laneOf, NEW_WITHIN_MS, NEWS_SECTIONS, newsTrends, sectionsOf, storyCards, type Lane, type NewsItem, type StoryCard } from '../lib/news.ts';
 
   interface Item { source: string; title: string; link: string; date: string; summary: string; categories?: string[] }
-  type NewsPost = Item & { section: string };
+  type NewsPost = Item & { section: string; lane?: string };
   interface SourceInfo { source: string; logo?: string; ok: boolean; error?: string; count: number; fetched?: number }
   interface Reads { items: Item[]; sources: SourceInfo[] }
 
@@ -337,6 +339,9 @@ const tabBtn =
   const newsByLink = new Map<string, NewsPost>();
   let newsVectors: Map<string, Int8Array> | null = null;
   let newsPhase: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  // News and Environment are two views of the same posts (the Worker's `lane`). Each is grouped into stories on its own.
+  let newsLane: Lane = 'news';
+  let laneCards: Record<Lane, StoryCard[]> = { news: [], environment: [] };
   let newsCards: StoryCard[] = [];
   let newsCardsFrom: [NewsPost[], Map<string, Int8Array> | null] | null = null;
   let newsIndex: SearchIndex | null = null;
@@ -360,15 +365,23 @@ const tabBtn =
   const meta = new Map<string, { logo?: string; icon?: string; color?: string; category?: string; kind?: string }>(
     Object.entries(JSON.parse($('source-meta').textContent ?? '{}')),
   );
-  const newsMeta: { outlet: string; country: string; icon: string; iconColor: string; iconOriginal: boolean; feeds: string[] }[] = JSON.parse($('news-outlets').textContent ?? '[]');
+  const newsMeta: { outlet: string; lane: Lane; research: boolean; country: string; icon: string; iconColor: string; iconOriginal: boolean; feeds: string[] }[] = JSON.parse($('news-outlets').textContent ?? '[]');
   // Outlets draw their square icon where a tech source draws its glyph (see logoEl): as a one-colour shape, or as it is.
   for (const o of newsMeta) if (o.icon) meta.set(o.outlet, o.iconOriginal ? { icon: o.icon } : { logo: o.icon, color: o.iconColor || undefined });
   const countryOf = new Map(newsMeta.map((o) => [o.outlet, o.country]));
+  // Journals and agencies are listed but a paper is not a second outlet, so they are left out of the grouping.
+  const researchOutlets = new Set(newsMeta.filter((o) => o.research).map((o) => o.outlet));
+  const hasEnvironment = newsMeta.some((o) => o.lane === 'environment');
+  const laneName = (lane: Lane) => (lane === 'environment' ? 'Environment' : 'News');
+  function useLane(lane: Lane) {
+    newsLane = lane;
+    newsCards = laneCards[lane];
+  }
   // What the Worker last found when it read each news feed, by feed name; empty until the News view has loaded.
   let newsFeeds = new Map<string, { ok: number | null; error: string | null; checked_at: string | null }>();
-  // The sections that have posts, so the section chips of an empty one stay hidden.
+  // The sections that have posts, as `lane:section`, so the section chips of an empty one stay hidden.
   let newsSectionsPresent = new Set<string>();
-  let chipsFadedFor: boolean | null = null;
+  let chipsFadedFor: string | null = null;
   let categories: string[] = [];
 
   const el = (tag: string, className = '', text = '') => {
@@ -658,8 +671,15 @@ const tabBtn =
     if (newsCardsFrom && newsCardsFrom[0] === newsItems && newsCardsFrom[1] === newsVectors) return;
     newsCardsFrom = [newsItems, newsVectors];
     // Empty if the grouping below throws (whenIdle logs it): no stories, rather than the previous set's.
+    laneCards = { news: [], environment: [] };
     newsCards = [];
-    newsCards = newsVectors ? storyCards(newsTrends(newsItems as NewsItem[], newsVectors, Date.now(), (outlet) => countryOf.get(outlet) || outlet), newsByLink as Map<string, NewsItem>) : [];
+    if (newsVectors) {
+      for (const lane of LANES) {
+        const posts = newsItems.filter((i) => laneOf(i) === lane && !researchOutlets.has(i.source));
+        laneCards[lane] = storyCards(newsTrends(posts as NewsItem[], newsVectors, Date.now(), (outlet) => countryOf.get(outlet) || outlet), newsByLink as Map<string, NewsItem>);
+      }
+    }
+    newsCards = laneCards[newsLane];
     if (newsStory && !newsCards.some((c) => c.id === newsStory)) newsStory = '';
   }
 
@@ -675,7 +695,7 @@ const tabBtn =
     }
     newsItems = posts.items.filter((i) => isHttpUrl(i.link)).map((i) => ({ ...i, categories: [i.section] }));
     newsFeeds = new Map((posts.feeds ?? []).map((f) => [f.name, f]));
-    newsSectionsPresent = new Set(newsItems.map((i) => i.section));
+    newsSectionsPresent = new Set(newsItems.map((i) => `${laneOf(i)}:${i.section}`));
     chipsFadedFor = null;
     newsByLink.clear();
     for (const i of newsItems) {
@@ -718,7 +738,7 @@ const tabBtn =
   }
 
   // A news post under the section and the outlets that are picked.
-  const newsPasses = (i: NewsPost) => inSection(i, newsSection) && (!selected.size || selected.has(i.source));
+  const newsPasses = (i: NewsPost) => laneOf(i) === newsLane && inSection(i, newsSection) && (!selected.size || selected.has(i.source));
   // The posts of a story that the list shows: the same ones, so the strip, its bar and the list never disagree.
   const storyPosts = (c: StoryCard) => c.links.flatMap((l) => { const p = newsByLink.get(l); return p && newsPasses(p) ? [p] : []; });
 
@@ -832,7 +852,7 @@ const tabBtn =
   // The news part of the Sources list: each outlet with its icon, drawn as in the blog rows, and country. Post counts are known once the News view has loaded.
   // What the list says of an outlet: not loaded, never read, every feed failing, or its posts in the last two days.
   function newsOutletState(o: { outlet: string; feeds: string[] }, posts: number): { text: string; bad: boolean } {
-    if (newsPhase !== 'ready') return { text: 'Open News to load', bad: false };
+    if (newsPhase !== 'ready') return { text: 'Open News or Environment to load', bad: false };
     const rows = o.feeds.flatMap((f) => newsFeeds.get(f) ?? []);
     const read = rows.filter((r) => r.checked_at);
     if (!read.length) return { text: 'Not read yet', bad: false };
@@ -846,10 +866,9 @@ const tabBtn =
     if (!newsAvailable) return [];
     const counts = new Map<string, number>();
     for (const i of newsItems) counts.set(i.source, (counts.get(i.source) ?? 0) + 1);
-    const heading = el('li', 'pt-3 text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400', 'News');
-    return [
-      heading,
-      ...newsMeta.map((o) => {
+    return LANES.flatMap((lane) => [
+      el('li', 'pt-3 text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400', laneName(lane)),
+      ...newsMeta.filter((o) => o.lane === lane).map((o) => {
         const li = el('li', 'flex flex-wrap items-center justify-between gap-x-4 gap-y-1');
         const name = el('span', 'flex items-center gap-2 text-zinc-900 dark:text-zinc-100');
         name.append(logoEl(o.outlet), o.country ? `${o.outlet} · ${o.country}` : o.outlet);
@@ -857,7 +876,7 @@ const tabBtn =
         li.append(name, el('span', state.bad ? 'text-amber-800 dark:text-amber-400' : 'text-zinc-600 dark:text-zinc-400', state.text));
         return li;
       }),
-    ];
+    ]);
   }
 
   // The Sources list and its one-line summary: the blogs' own state, then the news outlets once the Worker has news.
@@ -866,7 +885,8 @@ const tabBtn =
     if (!sourceInfos.length) return;
     const bad = sourceInfos.filter((s) => !s.ok).length;
     const newsBad = newsMeta.filter((o) => newsOutletState(o, 0).bad).length;
-    const news = newsAvailable ? ` · ${newsMeta.length} news outlets${newsBad ? ` (${newsBad} unavailable)` : ''}` : '';
+    const inLane = (lane: Lane) => newsMeta.filter((o) => o.lane === lane).length;
+    const news = newsAvailable ? ` · ${inLane('news')} news outlets${hasEnvironment ? ` · ${inLane('environment')} environment outlets` : ''}${newsBad ? ` (${newsBad} unavailable)` : ''}` : '';
     sourcesSummary.textContent = `${sourceInfos.length - bad} sources ok${bad ? ` · ${bad} unavailable` : ''}${news}`;
     sourceList.replaceChildren(...sourceInfos.map(renderSource), ...renderNewsSources());
   }
@@ -882,6 +902,7 @@ const tabBtn =
     for (const c of chosen) params.append('category', c);
     if (newsOn) {
       params.set('news', '1');
+      if (newsLane === 'environment') params.set('lane', 'environment');
       if (newsSection) params.set('section', newsSection);
       if (newsStory) params.set('story', newsStory);
     }
@@ -910,14 +931,14 @@ const tabBtn =
 
     searchEmpty.hidden = !(searchOn && !filtered.length);
     searchEmptyTitle.textContent = `No posts match “${query}”`;
-    const scope = [{ all: 'All', read: 'Read', unread: 'Unread', saved: 'Saved' }[view], ...(view === 'saved' ? [] : newsOn ? ['News'] : [...chosen])].join(' · ');
+    const scope = [{ all: 'All', read: 'Read', unread: 'Unread', saved: 'Saved' }[view], ...(view === 'saved' ? [] : newsOn ? [laneName(newsLane)] : [...chosen])].join(' · ');
     searchInfo.textContent = searchOn && filtered.length
       ? `${closeMatches ? 'Close matches: ' : ''}${filtered.length} result${filtered.length === 1 ? '' : 's'} in ${scope} · best match first`
       : '';
     status.textContent = filtered.length || searchOn
       ? ''
-      : newsOn && view !== 'saved' && !newsItems.length
-        ? newsPhase === 'failed' ? 'News could not be loaded. Try again later.' : newsPhase === 'ready' ? 'No news yet. It appears a few minutes after the first feeds are read.' : 'Loading news…'
+      : newsOn && view !== 'saved' && !newsItems.some((i) => laneOf(i) === newsLane)
+        ? newsPhase === 'failed' ? `${laneName(newsLane)} could not be loaded. Try again later.` : newsPhase === 'ready' ? `No ${laneName(newsLane).toLowerCase()} yet. It appears a few minutes after the first feeds are read.` : `Loading ${laneName(newsLane).toLowerCase()}…`
       : noSources && view !== 'saved'
         ? 'No sources selected.\nOpen Sources in the menu and pick at least one.'
       : view === 'saved' && !Object.keys(saved).length
@@ -941,8 +962,8 @@ const tabBtn =
     categoryBar.hidden = view === 'saved';
     syncChips(categoryChips);
     // The row's edges only change when News opens or closes (or its sections arrive), not on every redraw.
-    if (chipsFadedFor !== newsOn) {
-      chipsFadedFor = newsOn;
+    if (chipsFadedFor !== `${newsOn}:${newsLane}`) {
+      chipsFadedFor = `${newsOn}:${newsLane}`;
       fadeChips();
     }
     renderNewsBar();
@@ -966,13 +987,16 @@ const tabBtn =
     go();
   }
 
-  // The News chip opens the news view: every news post newest first, under a strip of the stories several outlets covered.
-  function newsChip() {
-    const btn = el('button', chipClass, 'News');
+  // The News and Environment chips open their view: every post of the lane newest first, under a strip of the stories several
+  // outlets covered. Pressing the chip of the open view closes it; pressing the other one switches.
+  function laneChip(lane: Lane) {
+    const btn = el('button', chipClass, laneName(lane));
     btn.setAttribute('type', 'button');
-    btn.dataset.news = '';
+    btn.dataset.lane = lane;
+    if (lane === 'news') btn.dataset.news = '';
     btn.addEventListener('click', () => {
-      newsOn = !newsOn;
+      newsOn = !(newsOn && newsLane === lane);
+      useLane(lane);
       newsSection = '';
       newsStory = '';
       chosen.clear();
@@ -1043,11 +1067,13 @@ const tabBtn =
     return line;
   }
 
-  // A news section (World, Business, Politics, Asia): toggles like a topic, and only shows while News is open.
-  function sectionChip(section: string) {
+  // A section (World, Business, Politics, Asia, ... for News; Global, Asia, ... for Environment): toggles like a topic, and only
+  // shows while its own view is open.
+  function sectionChip(section: string, lane: Lane) {
     const btn = el('button', chipClass, section);
     btn.setAttribute('type', 'button');
     btn.dataset.section = section;
+    btn.dataset.sectionLane = lane;
     btn.addEventListener('click', () => {
       newsSection = newsSection === section ? '' : section;
       newsStory = '';
@@ -1061,12 +1087,12 @@ const tabBtn =
 
   const syncChips = (root: Element) => {
     for (const btn of root.querySelectorAll('button')) {
-      if (btn.dataset.news !== undefined) {
-        btn.setAttribute('aria-pressed', String(newsOn));
+      if (btn.dataset.lane !== undefined) {
+        btn.setAttribute('aria-pressed', String(newsOn && newsLane === btn.dataset.lane));
         continue;
       }
       if (btn.dataset.section !== undefined) {
-        btn.hidden = !newsOn || !newsSectionsPresent.has(btn.dataset.section);
+        btn.hidden = !newsOn || newsLane !== btn.dataset.sectionLane || !newsSectionsPresent.has(`${btn.dataset.sectionLane}:${btn.dataset.section}`);
         btn.setAttribute('aria-pressed', String(newsSection === btn.dataset.section));
         continue;
       }
@@ -1093,10 +1119,11 @@ const tabBtn =
     categories = [...visibleTopics(counts, TOPICS), ...(counts.has(MY_CATEGORY) ? [MY_CATEGORY] : [])];
     categoryChips.replaceChildren(
       categoryChip('Tech', ''),
-      ...(newsAvailable ? [newsChip()] : []),
+      ...(newsAvailable ? [laneChip('news'), ...(hasEnvironment ? [laneChip('environment')] : [])] : []),
       ...(newsAvailable ? [divider()] : []),
       ...categories.map((c) => categoryChip(c, c)),
-      ...(newsAvailable ? NEWS_SECTIONS.map(sectionChip) : []),
+      ...(newsAvailable ? NEWS_SECTIONS.map((x) => sectionChip(x, 'news')) : []),
+      ...(newsAvailable && hasEnvironment ? ENV_SECTIONS.map((x) => sectionChip(x, 'environment')) : []),
     );
     fadeChips();
   }
@@ -1115,7 +1142,7 @@ const tabBtn =
   // The outlets of the news in the picked section, the busiest first, in the same shape as the blog sources.
   function railNewsSources() {
     const counts = new Map<string, number>();
-    for (const i of newsItems) if (inSection(i, newsSection)) counts.set(i.source, (counts.get(i.source) ?? 0) + 1);
+    for (const i of newsItems) if (laneOf(i) === newsLane && inSection(i, newsSection)) counts.set(i.source, (counts.get(i.source) ?? 0) + 1);
     return [...counts].sort((a, b) => b[1] - a[1]).map(([source, count]) => ({ source, count }));
   }
   const railSources = () => (newsOn ? railNewsSources() : sourcesInCategory().filter((s) => s.count > 0));
@@ -1131,7 +1158,7 @@ const tabBtn =
       disc.setAttribute('aria-hidden', 'true');
       disc.append(logoEl(source, 'h-5 w-5'));
       btn.append(disc, el('span', 'src-name', source));
-    } else btn.append('All', el('span', 'src-all-more', newsOn ? 'news' : 'tech'));
+    } else btn.append('All', el('span', 'src-all-more', newsOn ? laneName(newsLane).toLowerCase() : 'tech'));
     return btn;
   }
 
@@ -1164,7 +1191,7 @@ const tabBtn =
     if (sourceBar.hidden) return;
     // A different topic or set of sources starts closed. Closed, the chosen sources lead the row so they are never
     // hidden past the edge; they only move when the row is rebuilt, not under the finger as one is tapped.
-    const base = `${newsOn ? `news:${newsSection}` : [...chosen].join('|')}#${infos.map((s) => s.source).join('|')}`;
+    const base = `${newsOn ? `${newsLane}:${newsSection}` : [...chosen].join('|')}#${infos.map((s) => s.source).join('|')}`;
     if (base !== railBase) { railBase = base; sourcesOpen = false; }
     const sig = `${base}#${sourcesOpen}`;
     if (sig !== railSig) {
@@ -1406,7 +1433,8 @@ const tabBtn =
     view = tabs.find(([name]) => name === wanted)?.[0] ?? 'all';
     chosen = keepKnown(params.getAll('category'));
     newsOn = params.get('news') === '1' && newsItems.length > 0;
-    newsSection = newsOn && NEWS_SECTIONS.includes(params.get('section') ?? '') ? params.get('section')! : '';
+    useLane(newsOn && hasEnvironment && params.get('lane') === 'environment' ? 'environment' : 'news');
+    newsSection = newsOn && sectionsOf(newsLane).includes(params.get('section') ?? '') ? params.get('section')! : '';
     newsStory = newsOn ? (params.get('story') ?? '').slice(0, 200) : '';
     if (newsStory && !newsCards.some((c) => c.id === newsStory)) newsStory = '';
     if (newsOn) chosen = new Set();

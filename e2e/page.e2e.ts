@@ -54,7 +54,17 @@ function newsPosts(now: number): Post[] {
     link: `https://news.example.com/${i + 1}`,
     date: new Date(now - i * HOUR).toISOString(),
     summary: '',
-  }));
+  })).concat(
+    [['Mongabay', 'Global'], ['Carbon Brief', 'Global'], ['Inside Climate News', 'Americas']].map(([source, section], i) => ({
+      source,
+      section,
+      lane: 'environment',
+      title: `${section} climate headline ${i + 1}`,
+      link: `https://climate.example.com/${i + 1}`,
+      date: new Date(now - i * HOUR).toISOString(),
+      summary: '',
+    })),
+  );
 }
 
 // ---- the local site ----------------------------------------------------------------------------------------------------
@@ -170,7 +180,7 @@ describe('page script', { skip }, () => {
     // The full list replaces the short list the page first drew.
     await page.waitForFunction(() => document.querySelector('#load-more') && !(document.querySelector('#more-posts') as HTMLElement).hidden);
     const chips = await page.locator('#category-chips button:visible').allTextContents();
-    assert.deepEqual(chips.map((c: string) => c.trim()), ['Tech', 'News', 'AI and ML', 'Infrastructure']);
+    assert.deepEqual(chips.map((c: string) => c.trim()), ['Tech', 'News', 'Environment', 'AI and ML', 'Infrastructure']);
     assert.equal(await pressed(page, '#category-chips button'), 'true', 'Tech is pressed while no topic is chosen');
     assert.equal(await page.locator('#reads-status').innerText(), '');
     await page.click('#load-more');
@@ -245,6 +255,36 @@ describe('page script', { skip }, () => {
     await waitForRows(page, 2);
     await page.click('button[data-news]');
     await waitForRows(page, 20);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('the Environment chip lists only environment posts, its regions narrow them, and the News view does not show them', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    await page.click('button[data-lane="environment"]');
+    await waitForRows(page, 3);
+    assert.equal(await pressed(page, 'button[data-lane="environment"]'), 'true');
+    assert.equal(await pressed(page, 'button[data-news]'), 'false');
+    assert.equal((await page.locator('#reads-list').innerText()).includes('World headline'), false, 'no news in Environment');
+    // News sections are hidden here, the regions of the lane with posts are shown.
+    assert.equal(await page.locator('button[data-section="World"]').isHidden(), true);
+    assert.equal(await page.locator('button[data-section-lane="environment"][data-section="Americas"]').isVisible(), true);
+    assert.equal(await page.locator('button[data-section-lane="environment"][data-section="Europe"]').isHidden(), true, 'a region with no posts has no chip');
+    await page.click('button[data-section-lane="environment"][data-section="Americas"]');
+    await waitForRows(page, 1);
+    // Switching to News with one press, no environment post in it.
+    await page.click('button[data-news]');
+    await waitForRows(page, 4);
+    assert.equal((await page.locator('#reads-list').innerText()).includes('climate headline'), false, 'no environment in News');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('a link with lane=environment opens the Environment view in its region', async () => {
+    const { page, context, problems } = await open('/?news=1&lane=environment&section=Global');
+    await waitForRows(page, 2);
+    assert.equal(await pressed(page, 'button[data-lane="environment"]'), 'true');
     assert.deepEqual(problems, []);
     await context.close();
   });

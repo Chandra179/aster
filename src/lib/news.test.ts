@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import blogSources from '../data/sources.json' with { type: 'json' };
 import newsSources from '../data/news-sources.json' with { type: 'json' };
-import { ago, inSection, NEWS_SECTIONS, newsTrends, storyCards, type NewsItem } from './news.ts';
+import envSources from '../data/environment-sources.json' with { type: 'json' };
+import { ago, ENV_SECTIONS, inSection, laneOf, NEWS_SECTIONS, newsTrends, storyCards, type NewsItem } from './news.ts';
 import { decodeVector, encodeVector } from './stories.ts';
 
 const NOW = Date.UTC(2026, 9, 31, 12);
@@ -98,4 +99,26 @@ test('no news outlet has the name of a blog source', () => {
   const blogs = new Set(blogSources.map((s) => s.name));
   const clash = [...new Set(newsSources.map((f) => f.outlet))].filter((outlet) => blogs.has(outlet));
   assert.deepEqual(clash, []);
+});
+
+// Environment feeds ride the news pipeline, so they follow the same rules, and a name or feed address used by two lists would
+// make the page and the Worker mix the lanes up.
+test('every environment feed has a known region and a country, and no name or address is shared with news or the blogs', () => {
+  assert.ok(envSources.length > 0);
+  for (const f of envSources) {
+    assert.ok(ENV_SECTIONS.includes(f.section), `${f.name}: unknown region ${f.section}`);
+    assert.ok(f.country, `${f.name}: no country`);
+    assert.ok(!('role' in f) || f.role === 'research' || f.role === 'outlet', `${f.name}: unknown role`);
+  }
+  const names = [...blogSources.map((s) => s.name), ...newsSources.flatMap((f) => [f.name, f.outlet]), ...envSources.flatMap((f) => [f.name, f.outlet])];
+  const own = envSources.flatMap((f) => [f.name, f.outlet]);
+  assert.deepEqual(own.filter((n) => names.filter((x) => x === n).length > own.filter((x) => x === n).length), []);
+  const urls = [...newsSources, ...envSources].map((f) => f.feedUrl);
+  assert.equal(new Set(urls).size, urls.length, 'duplicate feed url');
+});
+
+test('a post with no lane is news', () => {
+  assert.equal(laneOf({}), 'news');
+  assert.equal(laneOf({ lane: 'environment' }), 'environment');
+  assert.equal(laneOf({ lane: 'other' }), 'news');
 });

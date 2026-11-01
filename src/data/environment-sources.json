@@ -1,0 +1,7 @@
+[
+  {"name": "NASA Earth Observatory", "outlet": "NASA Earth Observatory", "section": "Global", "country": "United States", "role": "research", "siteUrl": "https://earthobservatory.nasa.gov/", "feedUrl": "https://earthobservatory.nasa.gov/feeds/earth-observatory.rss"},
+  {"name": "Mongabay", "outlet": "Mongabay", "section": "Global", "country": "United States", "siteUrl": "https://news.mongabay.com/", "feedUrl": "https://news.mongabay.com/feed/"},
+  {"name": "Carbon Brief", "outlet": "Carbon Brief", "section": "Global", "country": "United Kingdom", "siteUrl": "https://www.carbonbrief.org/", "feedUrl": "https://www.carbonbrief.org/feed/"},
+  {"name": "Climate Home News", "outlet": "Climate Home News", "section": "Global", "country": "United Kingdom", "siteUrl": "https://www.climatechangenews.com/", "feedUrl": "https://www.climatechangenews.com/feed/"},
+  {"name": "Inside Climate News", "outlet": "Inside Climate News", "section": "Americas", "country": "United States", "siteUrl": "https://insideclimatenews.org/", "feedUrl": "https://insideclimatenews.org/feed/"}
+]

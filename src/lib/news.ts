@@ -10,6 +10,10 @@ export interface NewsSource {
   name: string;
   outlet: string;
   section: string;
+  // 'environment' for the Environment view's feeds; news when absent. Set by the Worker from the list a feed comes from.
+  lane?: Lane;
+  // 'research' for a journal or an agency: listed in its view, but never counted as an outlet covering a story.
+  role?: 'outlet' | 'research';
   // Where the outlet is based. Stories covered from several countries rank higher.
   country?: string;
   // A square icon (128 px, under /logos/news/icons/) for the chips, story cards and Sources list. Drawn as a one-colour
@@ -26,7 +30,15 @@ export interface NewsSource {
 // A news post as /api/news serves it. `source` is the outlet, so the page and the grouping treat it like any other post.
 export interface NewsItem extends TrendItem {
   section: string;
+  lane?: Lane;
 }
+
+// The views built on the news pipeline (feeds in D1, an embedding per post, stories grouped in the browser).
+export type Lane = 'news' | 'environment';
+export const LANES: Lane[] = ['news', 'environment'];
+export const ENV_SECTIONS = ['Global', 'Asia', 'Africa', 'Americas', 'Europe'];
+export const sectionsOf = (lane: Lane): string[] => (lane === 'environment' ? ENV_SECTIONS : NEWS_SECTIONS);
+export const laneOf = (item: { lane?: string }): Lane => (item.lane === 'environment' ? 'environment' : 'news');
 
 export const NEWS_SECTIONS = ['World', 'Business', 'Politics', 'Asia', 'South Asia', 'Africa', 'Europe'];
 
