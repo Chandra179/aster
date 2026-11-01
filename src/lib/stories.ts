@@ -1,48 +1,41 @@
-// Trending by meaning. Posts from the last 7 days are placed by their embedding (the worker makes one per post, see
-// worker/src/vectors.ts) and posts about the same thing from different blogs form a story. Words are not counted, so a
-// word every blog uses ("agentic", "next") brings nothing together unless the posts under it are about the same thing.
+// Stories by meaning, for the News and Environment views. Posts from the last two days are placed by their embedding (the
+// worker makes one per post, see worker/src/news.ts) and posts about the same thing from different outlets form a story.
+// Words are not counted, so a name every outlet uses brings nothing together unless the posts under it are about the same thing.
 //
 // The embedding model scores unrelated posts of one field very high (0.8 and more), so a fixed cosine cutoff would join
-// everything. Instead every pair is compared with the pairs of the same week: the z-score of a pair is how many standard
-// deviations above the week's average similarity it is.
+// everything. Instead every pair is compared with the pairs of the same window: the z-score of a pair is how many standard
+// deviations above the window's average similarity it is.
 
-import { DAY, RESEARCH_VAGUE, VAGUE, WINDOW_DAYS, WORD, paperKey, phrasesOf, type Trend, type TrendItem } from './trending.ts';
+import { DAY, type Trend, type TrendItem } from './trending.ts';
 
-// Two posts are linked when their pair is at least this many standard deviations above the week's average...
-// (Checked on a week of real vectors: 3 finds the engineering stories two blogs covered, and at 3.5 and above most are
-// missed. Papers need 4: at 3 five unrelated arXiv papers that all say "Large Language Models" form a group.)
-export const Z_LINK = 4;
-const Z_LINK_ENGINEERING = 3;
+// Two posts are linked when their pair is at least this many standard deviations above the window's average...
+// (Found on a week of real blog vectors, not yet on news: 3 finds the stories two outlets covered, and at 3.5 and above
+// most are missed.)
+export const Z_LINK = 3;
 // ...and each is among the other's closest posts.
 export const NEIGHBOURS = 5;
 // A story whose posts are on average less than this far above the average is cut down to its tightest posts.
 export const Z_AVG = 3;
 
 export interface StoryOptions {
-  // 'source' counts different blogs (or outlets, for news); 'post' counts different papers.
-  unit?: 'source' | 'post';
+  // How many different outlets a story needs.
   minCount?: number;
   maxGroups?: number;
   zLink?: number;
   neighbours?: number;
   zAvg?: number;
-  extraVague?: ReadonlySet<string>;
-  // How far back posts are taken, in hours. Default: the 7 days of Trending.
+  // How far back posts are taken, in hours.
   windowHours?: number;
-  // What a story is called: the phrase most of its titles share (blogs), or the headline of its most central post (news).
-  name?: 'phrase' | 'headline';
-  // 'size' puts the story with the most blogs first; 'fresh' counts each outlet by how recently it last wrote about the
-  // story (so many outlets writing now beat many outlets writing yesterday), and drops a story whose newest post is old,
-  // because news that nobody has written about for a day is not trending.
-  rank?: 'size' | 'fresh';
-  // The country an outlet is from. With 'fresh', a story covered from several countries ranks a little higher than one
-  // covered from a single country.
+  // The country an outlet is from. A story covered from several countries ranks a little higher than one covered from a
+  // single country.
   countryOf?: (source: string) => string;
 }
 
-// News is a story that outlets covered within the last two days; the feeds list little more than that. These settings are
-// NOT tuned yet: they are the engineering ones, to be replaced from a week of real news vectors
-// (scripts/stories-now.ts --news, see docs/news-trending-design.md).
+// A story is something outlets covered within the last two days; the feeds list little more than that. Stories are ranked
+// by how recently each outlet last wrote about them (so many outlets writing now beat many outlets writing yesterday), and
+// a story whose newest post is old is dropped, because news that nobody has written about for a day is not trending.
+// These settings are NOT tuned yet: they came from blog data, to be replaced from a week of real news vectors
+// (scripts/stories-now.ts, see docs/news-trending-design.md).
 export const NEWS_WINDOW_HOURS = 48;
 export const FRESH_HALF_LIFE_HOURS = 12;
 export const FRESH_STALE_HOURS = 36;
@@ -51,9 +44,7 @@ export const COUNTRY_BONUS = 0.1;
 const COUNTRY_BONUS_MAX = 3;
 const HOUR = 60 * 60 * 1000;
 
-export const ENGINEERING_STORIES: StoryOptions = { unit: 'source', minCount: 2, maxGroups: 5, zLink: Z_LINK_ENGINEERING };
-export const RESEARCH_STORIES: StoryOptions = { unit: 'post', minCount: 5, maxGroups: 3, extraVague: RESEARCH_VAGUE };
-export const NEWS_STORIES: StoryOptions = { unit: 'source', minCount: 2, maxGroups: 8, zLink: Z_LINK_ENGINEERING, windowHours: NEWS_WINDOW_HOURS, name: 'headline', rank: 'fresh' };
+export const NEWS_STORIES: StoryOptions = { minCount: 2, maxGroups: 8, windowHours: NEWS_WINDOW_HOURS };
 
 const norm = (v: ArrayLike<number>): number => {
   let sum = 0;
@@ -92,22 +83,15 @@ export interface StoryResult {
 // no posts x posts table of results (only each post's few closest posts are kept, in a small sorted list), and exact
 // statistics from running sums.
 export function findStories(items: TrendItem[], vectors: ReadonlyMap<string, Int8Array>, now: number, options: StoryOptions = {}): StoryResult {
-  const { unit = 'source', minCount = 2, zLink = Z_LINK, neighbours = NEIGHBOURS, zAvg = Z_AVG, windowHours = WINDOW_DAYS * 24 } = options;
+  const { minCount = 2, zLink = Z_LINK, neighbours = NEIGHBOURS, zAvg = Z_AVG, windowHours = NEWS_WINDOW_HOURS } = options;
   const windowMs = windowHours * HOUR;
   const seen = new Set<string>();
-  const papers = new Set<string>();
   const posts: TrendItem[] = [];
   for (const item of items) {
     if (seen.has(item.link) || !vectors.has(item.link)) continue;
     seen.add(item.link);
     const age = now - Date.parse(item.date);
     if (!Number.isFinite(age) || age < -DAY || age >= windowMs) continue;
-    if (unit === 'post') {
-      // The same paper listed in two feeds is one paper.
-      const key = paperKey(item.title);
-      if (!key || papers.has(key)) continue;
-      papers.add(key);
-    }
     posts.push(item);
   }
   const n = posts.length;
@@ -208,8 +192,7 @@ export function findStories(items: TrendItem[], vectors: ReadonlyMap<string, Int
     }
     if (alive.length < 2) continue;
     const members = alive.map((a) => component[a]!);
-    const count = unit === 'post' ? members.length : new Set(members.map((x) => posts[x]!.source)).size;
-    if (count < minCount) continue;
+    if (new Set(members.map((x) => posts[x]!.source)).size < minCount) continue;
     stories.push({ members, z: average() });
   }
   return { posts, zOf, stories };
@@ -221,34 +204,17 @@ function centre(result: StoryResult, story: Story): number {
   return story.members.reduce((w, a) => (fit(a) > fit(w) ? a : w));
 }
 
-// A short name for a story: the phrase most of its titles share, else the title of its most central post.
-function nameOf(result: StoryResult, story: Story, options: StoryOptions): string {
-  const vague = options.extraVague;
-  const count = new Map<string, { shown: string; titles: number; words: number }>();
-  if (options.name !== 'headline') {
-    for (const m of story.members) {
-      const post = result.posts[m]!;
-      const ignore = new Set((post.source.toLowerCase().match(WORD) ?? []).filter((w) => w.length >= 3));
-      for (const [key, shown] of phrasesOf(post.title, ignore, vague ? new Set([...VAGUE, ...vague]) : undefined)) {
-        const c = count.get(key);
-        if (c) c.titles++;
-        else count.set(key, { shown, titles: 1, words: key.split(' ').length });
-      }
-    }
-  }
-  const best = [...count.entries()].filter(([, c]) => c.titles >= 2).sort(([ka, a], [kb, b]) => b.titles - a.titles || b.words - a.words || (ka < kb ? -1 : 1))[0];
-  if (best) return best[1].shown;
-  // News headlines share the names of people and places ("Binance"), which would name every story about them alike, so
-  // a headline story is called by one real headline; it may be a little longer than a phrase.
-  const limit = options.name === 'headline' ? 14 : 6;
+// What a story is called: the headline of its most central post, cut to 14 words. (Headlines share the names of people and
+// places ("Binance"), so a name made of the words they share would call every story about them alike.)
+function nameOf(result: StoryResult, story: Story): string {
   const words = result.posts[centre(result, story)]!.title.split(/\s+/);
-  return words.length > limit ? `${words.slice(0, limit).join(' ')}…` : words.join(' ');
+  return words.length > 14 ? `${words.slice(0, 14).join(' ')}…` : words.join(' ');
 }
 
 export function storyTrends(items: TrendItem[], vectors: ReadonlyMap<string, Int8Array>, now: number, options: StoryOptions = {}): Trend[] {
-  const { unit = 'source', maxGroups = 5, rank = 'size' } = options;
+  const { maxGroups = 8 } = options;
   const result = findStories(items, vectors, now, options);
-  const size = (s: Story) => (unit === 'post' ? s.members.length : new Set(s.members.map((m) => result.posts[m]!.source)).size);
+  const size = (s: Story) => new Set(s.members.map((m) => result.posts[m]!.source)).size;
   // Hours since the story's newest post, for dropping stories nobody has written about lately.
   const quiet = (s: Story) => Math.max(0, (now - Math.max(...s.members.map((m) => Date.parse(result.posts[m]!.date)))) / HOUR);
   // Each outlet counts once, by its newest post on the story, halving every FRESH_HALF_LIFE_HOURS.
@@ -264,12 +230,12 @@ export function storyTrends(items: TrendItem[], vectors: ReadonlyMap<string, Int
     return sum * (1 + COUNTRY_BONUS * Math.min(countries - 1, COUNTRY_BONUS_MAX));
   };
   return result.stories
-    .filter((s) => rank !== 'fresh' || quiet(s) <= FRESH_STALE_HOURS)
-    .map((story) => ({ story, score: rank === 'fresh' ? heat(story) : size(story) }))
+    .filter((s) => quiet(s) <= FRESH_STALE_HOURS)
+    .map((story) => ({ story, score: heat(story) }))
     .sort((a, b) => b.score - a.score || size(b.story) - size(a.story) || b.story.z - a.story.z)
     .slice(0, maxGroups)
     .map(({ story }) => ({
-      phrase: nameOf(result, story, options),
+      phrase: nameOf(result, story),
       sources: size(story),
       links: story.members
         .map((m) => result.posts[m]!)

@@ -13,7 +13,7 @@ export interface Source {
   logoColor?: string;
   // Topic used by the category filter, e.g. "AI and ML".
   category?: string;
-  // What kind of blog it is: Engineering (the default) or Research (see KINDS in filters.ts).
+  // What kind of blog it is: Engineering (the default) or Research. Only recorded; nothing filters or groups by it now.
   kind?: string;
 }
 

@@ -7,9 +7,6 @@
   // The second cron refreshes one feed that signed-in users added themselves (it does nothing until D1 is set up).
   // The third reads one general news feed and embeds its new posts into D1, for the News view (worker/src/news.ts, needs DB and
   // AI_CLASSIFY "on" and migrations 0005 and 0007); it must match NEWS_CRON.
-  // Not scheduled: the cron that embeds blog posts for Trending by meaning (worker/src/vectors.ts, "1-59/10 * * * *", VECTORS_CRON).
-  // The page no longer shows blog trending, so nothing reads its output and it only spent KV writes and AI budget. To bring it back,
-  // add that expression to the list below (it must match VECTORS_CRON). Two of the five cron triggers a free account has are left.
   "triggers": { "crons": ["*/5 * * * *", "2-59/5 * * * *", "*/2 * * * *"] },
   // Create with: npx wrangler kv namespace create FEEDS, then paste the id here.
   "kv_namespaces": [{ "binding": "FEEDS", "id": "e4e812a74d65486abfaa76400d2b8f57" }],

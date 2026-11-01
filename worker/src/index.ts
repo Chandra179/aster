@@ -14,7 +14,6 @@ import { runIngest, type Env } from './ingest.ts';
 import { allowedHosts, handleSummary } from './summary.ts';
 import { evaluate, type Label } from './ai-eval.ts';
 import { NEWS_CRON, runNews, serveNews } from './news.ts';
-import { runVectors, serveVectors, VECTORS_CRON } from './vectors.ts';
 import labels from '../eval/labels.json';
 
 const CACHE = 'public, max-age=300';
@@ -22,7 +21,7 @@ const CACHE = 'public, max-age=300';
 const newsSources: NewsSource[] = [...newsFeeds.map((f) => ({ ...f, lane: 'news' as const })), ...(envFeeds as NewsSource[]).map((f) => ({ ...f, lane: 'environment' as const }))];
 const summaryHosts = allowedHosts(sources);
 // Public endpoints that only read. They are served from the edge copy when there is one, so other methods are refused up front.
-const READ_ONLY = new Set(['/reads.json', '/reads-head.json', '/reads.xml', '/api/ai-status', '/api/ai-eval', '/api/vectors', '/api/news', '/api/news-vectors', '/api/news-status']);
+const READ_ONLY = new Set(['/reads.json', '/reads-head.json', '/reads.xml', '/api/ai-status', '/api/ai-eval', '/api/news', '/api/news-vectors', '/api/news-status']);
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -76,9 +75,6 @@ export default {
       }))!;
     }
 
-    // The embeddings the page groups posts by (src/lib/stories.ts).
-    if (pathname === '/api/vectors') return serveVectors(request, env, ctx);
-
     // General news for the News view: the last 48 hours of posts, and their embeddings (worker/src/news.ts).
     if (pathname === '/api/news') return serveNews(request, env, ctx, 'posts');
     if (pathname === '/api/news-vectors') return serveNews(request, env, ctx, 'vectors');
@@ -91,17 +87,13 @@ export default {
   },
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    // The four crons are separate invocations so each gets its own CPU budget.
+    // The three crons are separate invocations so each gets its own CPU budget.
     if (controller.cron === NEWS_CRON) {
       ctx.waitUntil(runNews(env, newsSources));
       return;
     }
     if (controller.cron === USER_FEEDS_CRON) {
       ctx.waitUntil(refreshUserFeed(env));
-      return;
-    }
-    if (controller.cron === VECTORS_CRON) {
-      ctx.waitUntil(runVectors(env));
       return;
     }
     // Only the cron path retries: it can wait minutes, a visitor's request cannot.

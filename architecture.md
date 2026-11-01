@@ -15,7 +15,6 @@ Aster (repo `aster`, served at <https://aster.chan179.com>) aggregates posts fro
                        ├─► /api/feeds ───────────────────────────► userfeeds.ts ──► D1 + KV  ◄── refreshUserFeed (cron 2)│──► user-supplied feeds
                        ├─► /api/summary ─────────────────────────► summary.ts ───► D1 + Workers AI (LLM) + blog pages  │
                        ├─► /api/ai-status, /api/ai-eval ─────────► ai-classify.ts / ai-eval.ts                         │
-                       ├─► /api/vectors ─────────────────────────► vectors.ts (KV `vec:v2`; its cron is not scheduled)  │
                        ├─► /api/news* ───────────────────────────► news.ts (D1 `news_posts`, cron 3 reads feeds)         │──► news RSS feeds
                        └─► anything else ───────────────────────► ASSETS (dist/, the built Astro site)                 │
                        └───────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -39,7 +38,7 @@ The Worker is the entry point for the whole site: `assets.run_worker_first` rout
 src/
   data/sources.json      curated source list (name, siteUrl, feedUrl, logo, category, kind) – single source of truth
   data/news-sources.json general news feeds (name, outlet, section, feedUrl) for the News view
-  lib/                   code shared by page and Worker (feeds, categories, filters, search, trending, stories, news, read-state, sync, url helpers)
+  lib/                   code shared by page and Worker (feeds, categories, filters, search, trending (the post and story types), stories, news, environment-topics, read-state, sync, url helpers)
   pages/index.astro      the only page: markup + ~1,200-line client script
   layouts/BaseLayout.astro, styles/global.css
 worker/
@@ -50,11 +49,9 @@ worker/
   src/userfeeds.ts                           feeds that signed-in users add themselves
   src/ai-classify.ts, ai-topics.ts, ai-eval.ts   AI topic fallback (+ evaluation endpoint)
   src/summary.ts                             on-demand AI summaries
-  src/vectors.ts                             embeddings of recent posts for Trending by meaning (cron not scheduled, /api/vectors)
   src/news.ts                                general news into D1, with embeddings, and /api/news* (cron 3)
   eval/labels.json       hand-labelled posts for scoring the topic method; eval/score.ts scores the rules on them (`npm run eval:rules`)
-  eval/stories.json      posts that must (and must not) be one Trending story, for tuning stories.ts
-scripts/                 trending-now.ts and stories-now.ts: print Trending with the site's own code, from live feeds or saved copies
+scripts/                 stories-now.ts: prints the News or Environment stories with the site's own code, from saved copies of the endpoints
   wrangler.jsonc, README.md
 migrations/              D1 schema 0001..0008
 docs/ai-classification-design.md
@@ -116,7 +113,7 @@ Full design and the reasons for each number: [`docs/news-trending-design.md`](do
 - **State**: fetched items, source info, read/saved maps (localStorage via `read-state.ts`), selected sources/topics, tab (All / Read / Unread / Saved), sort, query.
 - **Search**: client-side `minisearch` index (`search.ts`) over title, source, topics and summary with field boosts, typo tolerance only for longer terms, and highlight segments.
 - **News view**: a "News" chip (shown when `/api/news-status` says news is set up) opens a news-only view: section chips (World, Business, Politics), a sideways strip of top stories (outlet logos, how many outlets, when it started and last moved) and every news post newest first. Picking a story narrows the list to its posts. State is in the address (`news=1`, `section`, `story`). The grouping runs in idle time, after the list is drawn.
-- **Filtering**: one row of topic chips (built from the topics the posts have, one chip per topic with ≥10 posts, not from the sources' own labels; sub-topics and `kind` are still stored but have no chip of their own), a "News" chip (§3.6; trending lives only there since the "Trending" and "Research trends" chips were removed, and the page no longer fetches `/api/vectors`), and a Sources dialog behind the ⋯ menu (select all/none, per-source status); "My feeds" form calls `/api/feeds` after a client-side `checkFeedUrl`.
+- **Filtering**: one row of topic chips (built from the topics the posts have, one chip per topic with ≥10 posts, not from the sources' own labels; sub-topics and `kind` are still stored but have no chip of their own), a "News" chip (§3.6; stories live only there), and a Sources dialog behind the ⋯ menu (select all/none, per-source status); "My feeds" form calls `/api/feeds` after a client-side `checkFeedUrl`.
 - **Pagination**: "load more" over the filtered list.
 - **Security**: Astro's `security.csp` emits hashes for inline scripts; `connect-src` is `self` plus Cloudflare Insights; `public/_headers` adds `frame-ancestors 'none'`, `nosniff`, referrer policy, and immutable caching for `/_astro/*`.
 
@@ -127,22 +124,18 @@ Detailed in [`docs/ai-classification-design.md`](docs/ai-classification-design.m
 1. **Rules first** (`categories.ts`): weighted keyword match (tags 3, title 2, summary 1) over 7 topics: AI and ML, Infrastructure, Security, Data, Languages, Web and Mobile, Product and Business. Max 2 topics. Sub-topics (`SUBRULES`: Language and Agents, Vision and Robotics, Safety and Alignment, ML Systems, Applied ML) are scored the same way but only for a post that already has the parent, need a score of 2 (a title or tag word), and are kept out of `RULES` on purpose: every `RULES` entry becomes an AI centre, and overlapping sub-topics could pull the agreement check below its floor and switch the stage off. Below `LOW_SCORE` the post is low-confidence and falls back to the source's label.
 2. **Embedding fallback** (`ai-classify.ts`, `ai-topics.ts`): topic "centres" are the mean embeddings (`bge-small-en-v1.5`) of real posts the rules were sure about (≤8 per blog, ≤40 per topic), cached in KV (`topics:v2`), rebuilt every 14 days. A leave-one-out `agreement` ≥ 0.6 gates the stage (`ready`). Posts are embedded ≤20 per run in one batched call; nearest centre by cosine similarity wins, with a second topic if within 0.04, and posts below `minSim` keep the label.
 3. **Budget guard**: estimated tokens per UTC day capped at 3 M (`DAILY_TOKEN_CAP`, ≈60% of the free allowance); the classifier never throws – on any failure the rules' answer stands.
-   The two embedding jobs that are not the topic stage have ceilings of their own (`embed-plan.ts`): News 400,000 estimated tokens a day (`ai_usage` in D1) and the vectors cron 400,000 (`usage` in the header of `vec:v2`, so no extra KV key). A normal day is about a quarter of that. A call that fails is counted too. These are ceilings per job, not a shared pool: together with the 3 M of the topic stage and the summaries (about 20 neurons each, up to 300 a day) they can add up to more than the 10,000 neurons of the free plan, so watch the dashboard's Workers AI usage.
-   A batch that fails is marked (`embed_failed_at` for News, `failed` in the `vec:v2` header), left alone for 15 minutes, and then retried one post at a time, one per run, so a post the model rejects fails alone instead of holding back the 19 posts batched with it and every post behind them.
+   The embedding job that is not the topic stage has a ceiling of its own (`embed-plan.ts`): News 400,000 estimated tokens a day (`ai_usage` in D1). A normal day is about a quarter of that. A call that fails is counted too. This is a ceiling per job, not a shared pool: together with the 3 M of the topic stage and the summaries (about 20 neurons each, up to 300 a day) they can add up to more than the 10,000 neurons of the free plan, so watch the dashboard's Workers AI usage.
+   A batch that fails is marked (`embed_failed_at`), left alone for 15 minutes, and then retried one post at a time, one per run, so a post the model rejects fails alone instead of holding back the 19 posts batched with it and every post behind them.
 4. `/api/ai-status` reports readiness/agreement; `/api/ai-eval` (unauthenticated and closed unless `AI_EVAL` is set to `on` in the dashboard; it is no longer in `wrangler.jsonc`) scores the method against `worker/eval/labels.json`.
 
-## 5b. Trending by meaning
+## 5b. Stories by meaning
 
-> The page no longer shows blog or research trending (only the News view uses `stories.ts`). The rest of this section describes code that is kept but unused by the page.
-
-The Trending and Research trends chips group posts by what they are about, not by shared words (`src/lib/stories.ts`).
-- **Vectors:** a cron that is **not scheduled** (`1-59/10 * * * *`, `VECTORS_CRON`, own CPU budget; add it to `wrangler.jsonc` to use it, since nothing on the page reads its output) embeds up to 20 recent posts per run with the same model as the topic stage (`worker/src/vectors.ts`), keeps them in KV key `vec:v2` (one byte per number, base64, with the post's date) and forgets vectors older than 8 days. A run reads only 12 of the sources (`SOURCES_PER_RUN`), chosen from the clock so no cursor is written: parsing every source's posts took about half of the 10 ms CPU budget. A lap over all sources takes about 40 minutes. `GET /api/vectors` serves the vectors. Needs `AI_CLASSIFY` `on`.
-- **Grouping runs in the browser,** because comparing every post with every other is too much CPU for a Worker run on the free plan. Every pair is turned into a z-score against the week's own pairs (the model scores unrelated posts very high, so a fixed cosine cutoff would join everything). Two posts link when z is at least `Z_LINK` (3 for engineering, 4 for papers, from one week of real data) and each is among the other's `NEIGHBOURS` closest; linked posts form a story, cut down to its tightest posts when their average z is under `Z_AVG`. A story needs 2 blogs (research and news: 5 different papers; a paper listed in two feeds counts once). At most 5 and 3 stories. The name is the phrase most of its titles share, else the title of its most central post.
-- **Fallback:** until at least 80% of the week's posts have a vector (AI off, first fill, endpoint down) the page counts words in titles as before (`src/lib/trending.ts`).
-- **Groups:** `kind` Research in `sources.json` is the research group; everything else is engineering. General news is a third, separate pipeline (§3.6) that uses the same grouping code with `NEWS_STORIES` (48-hour window, outlets, ranked by freshness, named by a headline); its settings are not tuned yet (`docs/news-trending-design.md`).
+The News and Environment views group posts by what they are about, not by shared words (`src/lib/stories.ts`, settings in `NEWS_STORIES`). Blog and research Trending (word counts and a vectors cron over the blogs) was removed; nothing on the page used it.
+- **Vectors:** the News cron embeds each new post with the same model as the topic stage (§3.6) and keeps the vector in D1; `GET /api/news-vectors` serves them.
+- **Grouping runs in the browser,** because comparing every post with every other is too much CPU for a Worker run on the free plan. Every pair is turned into a z-score against the window's own pairs (the model scores unrelated posts very high, so a fixed cosine cutoff would join everything). Two posts link when z is at least `Z_LINK` (3) and each is among the other's `NEIGHBOURS` (5) closest; linked posts form a story, cut down to its tightest posts when their average z is under `Z_AVG` (3). A story needs 2 outlets (`research` outlets in the Environment lane never count). Posts of the last 48 hours; stories are ranked by how recently each outlet last wrote about them, a story whose newest post is over 36 hours old is dropped, and at most 8 are shown. The name is the headline of the story's most central post.
+- **Settings are untuned:** they came from a week of blog vectors, not news. See `docs/news-trending-design.md`.
 - **Cost:** the grouping is a dot product per pair of posts, so it grows with the square of the posts. `findStories` keeps one block of unit vectors and each post's 5 closest posts, not a posts x posts table, and the page groups only when its input changed.
-- **Tuning:** save `/reads.json` and `/api/vectors` and run `scripts/stories-now.ts reads.json vectors.json --pairs`; it prints the stories and the z of the labelled pairs in `worker/eval/stories.json`. Change `Z_LINK`, `NEIGHBOURS`, `Z_AVG` from the data, not by guess.
-
+- **Tuning:** save `/api/news` and `/api/news-vectors` and run `scripts/stories-now.ts news.json news-vectors.json --pairs`; it prints the stories and the z of the labelled pairs in `worker/eval/news-stories.json`. Change `Z_LINK`, `NEIGHBOURS`, `Z_AVG` from the data, not by guess.
 
 ## 6. Data model
 
@@ -162,14 +155,14 @@ The Trending and Research trends chips group posts by what they are about, not b
 | `news_posts` (0005, 0007) | one row per news post of the last 4 days: outlet, section, title, summary, date, embedding (base64) and its model, and `embed_failed_at` (when the model last failed to embed it) |
 | `ai_usage` (0007) | estimated tokens the News embedding sent on a UTC day, one row per job (`kind='news'`) |
 
-**KV** (`FEEDS`): `aggregate` (per-source text lines), `reads-json`, `reads-head`, `ingest-attempt`, `topics:v2`, `vec:v2`, `userfeed:<hash>`.
+**KV** (`FEEDS`): `aggregate` (per-source text lines), `reads-json`, `reads-head`, `ingest-attempt`, `topics:v2`, `userfeed:<hash>` (an old `vec:v2` key from the removed blog-vectors cron may still sit in KV; it is never read and can be deleted).
 
 **Browser localStorage**: `reads:read:v1`, `reads:pending:v1`, `reads:saved:v1`, `reads:saved-pending:v1`, `reads:synced-user:v1`.
 
 ## 7. Cross-cutting concerns
 
-- **Public read routes** (`/reads.json`, `/reads-head.json`, `/reads.xml`, `/api/vectors`, `/api/news*`, `/api/ai-status`, `/api/ai-eval`) are all served through `edge.ts`: the edge copy is keyed by path alone, only successful GET responses are stored, other methods get 405. The failure text they show (`sources[].error`, news `feeds[].error`, `/api/ai-status`) is cleaned by `public-error.ts`: only the messages the code writes itself are kept, a network or TLS exception is shown as "Could not be fetched"; the full text stays in the stored state and Workers Logs.
-- **Free-plan budgeting** is the main architectural driver: one source per cron run, text-line aggregate, conditional GETs, no-op runs write nothing, four crons for separate CPU budgets, news in D1 because KV writes are the scarcest limit, AI/summary daily caps, smart placement to keep D1/KV calls near each other.
+- **Public read routes** (`/reads.json`, `/reads-head.json`, `/reads.xml`, `/api/news*`, `/api/ai-status`, `/api/ai-eval`) are all served through `edge.ts`: the edge copy is keyed by path alone, only successful GET responses are stored, other methods get 405. The failure text they show (`sources[].error`, news `feeds[].error`, `/api/ai-status`) is cleaned by `public-error.ts`: only the messages the code writes itself are kept, a network or TLS exception is shown as "Could not be fetched"; the full text stays in the stored state and Workers Logs.
+- **Free-plan budgeting** is the main architectural driver: one source per cron run, text-line aggregate, conditional GETs, no-op runs write nothing, three crons for separate CPU budgets, news in D1 because KV writes are the scarcest limit, AI/summary daily caps, smart placement to keep D1/KV calls near each other.
 - **Security**: PKCE + hashed server sessions; same-origin checks on mutating endpoints; host allow-listing and URL validation against SSRF; secrets only via `wrangler secret`; recommended WAF rate limits on `/auth/*` and `POST /api/feeds` (see `worker/README.md`).
 - **Graceful degradation**: sign-in, AI classification and summaries are each feature-flagged/optional; anonymous reading and the rules-only classifier always work.
 - **Testability**: logic is kept in pure modules with injected dependencies (fetchers, AI, storage). Tests use Node's built-in runner with `--experimental-strip-types` (`npm test`); SQL paths run against `node:sqlite` via `worker/src/test-db.ts`.
@@ -187,6 +180,6 @@ The Trending and Research trends chips group posts by what they are about, not b
 - The aggregate lives in a single KV value, so archive size is bounded (50 posts/source, 25 MiB KV value limit) and each write rewrites it.
 - Topic accuracy is measured on 134 hand-labelled posts from 24 sources (`npm run eval:rules`: main topic right 81%, exact set 57%, rules only, so posts the rules cannot decide fall back to the source label here, where the live AI stage would decide). Many of the 43 newest labels were chosen from posts the rules got wrong, so the score is somewhat optimistic until more posts are labelled. Sub-topics have no labels, and a linear classifier trained on the stored embeddings is untried.
 - `index.astro` concentrates UI state and logic in one script; `src/lib` holds the testable parts.
-- News Trending's grouping settings are the engineering ones until a week of real news vectors has been labelled (`scripts/stories-now.ts --news`). Wire copy counts as several outlets.
+- News Trending's grouping settings are placeholders (found on blog data) until a week of real news vectors has been labelled (`scripts/stories-now.ts`). Wire copy counts as several outlets.
 - Last-write-wins sync by client clock; clock skew can reorder edits across devices.
 - The summary model is small and summaries are cached permanently per link.

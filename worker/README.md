@@ -99,14 +99,10 @@ curl http://127.0.0.1:8787/reads.json
 
 - Free plan: 10 ms of CPU per invocation, so one feed per cron run (`SOURCES_PER_RUN` in `worker/src/ingest.ts`).
 - Runs with nothing due write nothing to KV.
-- Free plan: 1,000 KV writes per day, shared by the ingest and user-feed crons (news uses D1, and the vectors cron is not scheduled). A run of the main cron that reads a source writes 2 values
+- Free plan: 1,000 KV writes per day, shared by the ingest and user-feed crons (news uses D1). A run of the main cron that reads a source writes 2 values
   (the attempt note and `aggregate`) and 2 more (`reads-json`, `reads-head`) when what the page shows changed. The user-feed
-  cron writes one per refresh (and the vectors cron, if you turn it on, one per run that embeds or drops something). Check the real count in the KV
+  cron writes one per refresh. Check the real count in the KV
   metrics of the dashboard.
-- Not scheduled (off since nothing reads it; add `1-59/10 * * * *` to `wrangler.jsonc` to turn it on): the `VECTORS_CRON` job embeds recent posts into KV `vec:v2` for Trending by meaning, served at
-  `GET /api/vectors`. It needs `AI_CLASSIFY` set to `"on"`. Each run reads only 12 of the sources (chosen from the clock), so
-  a lap over all of them takes about 40 minutes and the first fill about two laps. The page falls back to counting title
-  words until 80% of the week's posts have a vector. Free accounts allow 5 Cron Triggers.
 - Third cron (`*/2 * * * *`, `NEWS_CRON`): reads one general news feed per run into the D1 tables `news_feeds` and `news_posts`
   (migration `0005_news.sql`: `wrangler d1 migrations apply`, which `make deploy` runs) and embeds its new posts, for the News view
   (`GET /api/news`, `/api/news-vectors`, `/api/news-status`). It needs `DB`, the AI binding and `AI_CLASSIFY` set to `"on"`; without
@@ -114,7 +110,7 @@ curl http://127.0.0.1:8787/reads.json
   data (`docs/news-trending-design.md`). Check Workers Logs for `exceededCpu` after the first runs.
   Its embedding has a daily ceiling of 400,000 estimated tokens (`ai_usage`) and retries a failed post on its own, which needs
   `migrations/0007_embed_guard.sql`: run the migrations command again, or the embedding step logs a database error and News gets no
-  vectors. The vectors cron, if turned on, has the same ceiling and retry rule, kept in the header of `vec:v2` (no migration).
+  vectors.
 
 ## AI summaries
 

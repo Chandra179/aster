@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AI_BATCH, estimateTokens, postText } from './ai-classify.ts';
-import { EMBED_RETRY_MS, planEmbedding, tokensLeft } from './embed-plan.ts';
+import { EMBED_RETRY_MS, planEmbedding } from './embed-plan.ts';
 
 const NOW = Date.UTC(2026, 9, 31, 12);
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -11,13 +11,6 @@ const post = (n: number) => ({ title: `Post ${n}`, summary: `About ${n}` });
 const cost = (n: number) => estimateTokens([postText(post(n))]);
 const posts = (count: number) => Array.from({ length: count }, (_, n) => post(n));
 const titles = (list: { title: string }[]) => list.map((p) => p.title);
-
-test('tokensLeft counts only today\'s use', () => {
-  assert.equal(tokensLeft(undefined, '2026-10-31', 1000), 1000);
-  assert.equal(tokensLeft({ day: '2026-10-31', tokens: 300 }, '2026-10-31', 1000), 700);
-  assert.equal(tokensLeft({ day: '2026-10-30', tokens: 999_999 }, '2026-10-31', 1000), 1000, 'yesterday does not count');
-  assert.equal(tokensLeft({ day: '2026-10-31', tokens: 5000 }, '2026-10-31', 1000), 0, 'never below zero');
-});
 
 test('fresh is the newest posts that never failed, one batch at most', () => {
   const plan = planEmbedding(posts(AI_BATCH + 7), () => undefined, NOW, 1_000_000);
