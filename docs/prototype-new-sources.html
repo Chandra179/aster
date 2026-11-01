@@ -57,6 +57,9 @@
   .chip { flex: none; height: 44px; padding: 0 18px; border-radius: 999px; background: var(--surface); font-size: 15px; font-weight: 500; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; }
   .chip:hover { filter: brightness(0.96); }
   .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .chip:disabled { opacity: 0.5; cursor: not-allowed; }
+  .count { font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .chip[aria-pressed="true"] .count { color: var(--bg); opacity: 0.75; }
   .rule { flex: none; width: 1px; background: var(--line); margin: 6px 4px; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--new); }
   .chip[aria-pressed="true"] .dot { background: var(--bg); }
@@ -168,11 +171,19 @@ const S = [
   { id:'ep',  name:'Epoch AI', cat:'AI and ML', kind:'Research', n:1, h:200, feed:'epoch.ai/rss.xml', fmt:'RSS 2.0', conf:'new', note:'Not confirmed. Fallback: epochai.substack.com/feed' },
 
   /* environment: its own parent area, not filed under Tech */
-  { id:'nasa', name:'NASA Earth Observatory', env:1, n:1, section:'Earth observation', h:240, feed:'earthobservatory.nasa.gov/feeds/earth-observatory.rss', fmt:'RSS 2.0', conf:'warn', note:'Listed as working by a feed directory, about 7 posts a week' },
-  { id:'ncc',  name:'Nature Climate Change', env:1, n:1, section:'Climate', h:150, feed:'nature.com/nclimate.rss', fmt:'RSS 1.0 (RDF)', conf:'warn', note:'RDF: the parser rejects it today, as with DW. Needs a small parser change' },
-  { id:'nsu',  name:'Nature Sustainability', env:1, n:1, section:'Climate', h:160, feed:'nature.com/natsustain.rss', fmt:'RSS 1.0 (RDF)', conf:'warn', note:'Same RDF parser change as Nature Climate Change' },
-  { id:'mon',  name:'Mongabay', env:1, n:1, section:'Wildlife and land', h:130, feed:'news.mongabay.com/feed/', fmt:'RSS 2.0', conf:'new', note:'Site says every topic has a feed; the general path is a guess' },
-  { id:'icn',  name:'Inside Climate News', env:1, n:1, section:'Climate', h:200, feed:'insideclimatenews.org/feed/', fmt:'RSS 2.0', conf:'new', note:'Only a third-party listing; check the site' },
+  /* section = region of coverage. role: 'outlet' counts toward a story, 'research' is listed but never counted. */
+  { id:'nasa', name:'NASA Earth Observatory', env:1, n:1, role:'research', section:'Global', h:240, feed:'earthobservatory.nasa.gov/feeds/earth-observatory.rss', fmt:'RSS 2.0', conf:'warn', note:'Listed as working by a feed directory, about 7 posts a week' },
+  { id:'ncc',  name:'Nature Climate Change', env:1, n:1, role:'research', section:'Global', h:150, feed:'nature.com/nclimate.rss', fmt:'RSS 1.0 (RDF)', conf:'warn', note:'RDF: the parser rejects it today, as with DW. Needs a small parser change' },
+  { id:'nsu',  name:'Nature Sustainability', env:1, n:1, role:'research', section:'Global', h:160, feed:'nature.com/natsustain.rss', fmt:'RSS 1.0 (RDF)', conf:'warn', note:'Same RDF parser change as Nature Climate Change' },
+  { id:'cb',   name:'Carbon Brief', env:1, n:1, role:'outlet', section:'Global', h:25, feed:'carbonbrief.org/feed/', fmt:'RSS 2.0', conf:'new', note:'No feed URL found; check the site footer' },
+  { id:'chn',  name:'Climate Home News', env:1, n:1, role:'outlet', section:'Global', h:200, feed:'climatechangenews.com/feed/', fmt:'RSS 2.0', conf:'new', note:'Not confirmed' },
+  { id:'mon',  name:'Mongabay', env:1, n:1, role:'outlet', section:'Global', h:130, feed:'news.mongabay.com/feed/', fmt:'RSS 2.0', conf:'new', note:'Site says every topic has a feed; the general path is a guess' },
+  { id:'monin',name:'Mongabay India', env:1, n:1, role:'outlet', section:'Asia', h:140, feed:'india.mongabay.com/feed/', fmt:'RSS 2.0', conf:'new', note:'Regional edition; confirm it publishes English' },
+  { id:'dtd',  name:'Dialogue Earth', env:1, n:1, role:'outlet', section:'Asia', h:100, feed:'dialogue.earth/en/feed/', fmt:'RSS 2.0', conf:'new', note:'Formerly China Dialogue; not confirmed' },
+  { id:'dte',  name:'Down To Earth', env:1, n:1, role:'outlet', section:'Asia', h:165, feed:'downtoearth.org.in/rss', fmt:'RSS 2.0', conf:'new', note:'Not confirmed' },
+  { id:'monaf',name:'Mongabay Africa', env:1, n:1, role:'outlet', section:'Africa', h:145, feed:'news.mongabay.com/list/africa/feed/', fmt:'RSS 2.0', conf:'new', note:'Pattern guessed from the site\'s per-location feeds' },
+  { id:'monla',name:'Mongabay Latin America', env:1, n:1, role:'outlet', section:'Americas', h:155, feed:'news.mongabay.com/list/latam/feed/', fmt:'RSS 2.0', conf:'new', note:'Pattern guessed; check the language' },
+  { id:'icn',  name:'Inside Climate News', env:1, n:1, role:'outlet', section:'Americas', h:200, feed:'insideclimatenews.org/feed/', fmt:'RSS 2.0', conf:'new', note:'US focus; only a third-party listing' },
 
   /* news */
   { id:'bbc', name:'BBC News', news:1, section:'World', h:20 },
@@ -203,11 +214,18 @@ const P = [
   ['hn','Postmortem of a 40 minute global outage','7h','Community', {pts:488, com:203}],
   ['se','Do coding agents repair flaky tests?','6h','Software engineering', {id:'2610.04213', au:'Chen, Okafor, et al.'}],
   ['se','An empirical study of dependency pinning in CI','6h','Software engineering', {id:'2610.04187', au:'Larsen, Iyer'}],
-  ['ncc','Warming thresholds and regional drought risk','12h','Climate', {id:'Nature Climate Change', au:'Research article'}],
-  ['nsu','Cutting food system emissions: what scales','1d','Climate', {id:'Nature Sustainability', au:'Research article'}],
+  ['ncc','Warming thresholds and regional drought risk','12h','Climate', {id:'Research article', au:'Nature Climate Change'}],
+  ['nsu','Cutting food system emissions: what scales','1d','Food and land', {id:'Research article', au:'Nature Sustainability'}],
   ['nasa','Smoke plume tracked across the Pacific','8h','Earth observation', {id:'Image of the day', au:'NASA'}],
-  ['mon','Community patrols cut logging in a protected forest','4h','Wildlife and land', {}],
-  ['icn','Utilities file plans for grid storage targets','6h','Climate', {}],
+  ['cb','Analysis: how fast clean power is replacing coal worldwide','2h','Energy', {}],
+  ['chn','Negotiators trade drafts as the climate summit nears its close','3h','Policy', {}],
+  ['mon','Community patrols cut logging in a protected forest','4h','Wildlife', {}],
+  ['monin','Monsoon shifts leave river basins short of water','5h','Water', {}],
+  ['dtd','Provinces set new targets for coal plant retirement','6h','Energy', {}],
+  ['dte','Heat action plans reach more cities, audit finds','7h','Climate', {}],
+  ['monaf','Mangrove restoration expands along the coast','9h','Wildlife', {}],
+  ['monla','Fire season opens early across the basin','1h','Wildlife', {}],
+  ['icn','Utilities file plans for grid storage targets','6h','Energy', {}],
   ['ep','How much training compute was used for frontier models in 2026','1d','AI and ML', {id:'Data insight', au:'Epoch AI'}],
   ['hf','Open evaluation harness for long-context models','2d','AI and ML',{}],
   ['cf','Rolling out post-quantum signatures at the edge','2d','Infrastructure',{}],
@@ -233,6 +251,10 @@ const STORIES = [
   { r:'Europe',     t:'EU leaders open summit on defence spending', o:['eun','rfe','bbc','gdn'] },
   { r:'South Asia', t:'Floods displace thousands across the delta', o:['dawn','dstar','hindu'] },
   { r:'Africa',     t:'Regional bloc agrees on a shared payments system', o:['afn','f24a','dmv'] },
+  /* environment: only outlets count, journals and NASA never do */
+  { p:'env', r:'Global',   t:'Negotiators trade drafts as the climate summit nears its close', o:['chn','cb','icn'] },
+  { p:'env', r:'Asia',     t:'Coal plant retirement targets tighten across provinces', o:['dtd','dte','monin'] },
+  { p:'env', r:'Americas', t:'Fire season opens early across the Amazon basin', o:['monla','mon','icn'] },
 ];
 
 /* Parent chips. Each owns its own topic row; a source belongs to exactly one parent. */
@@ -241,8 +263,8 @@ const PARENTS = [
     topics:['AI and ML','Infrastructure','Data','Languages','Security','Software engineering','Community'], fresh:['Security','Software engineering','Community'] },
   { id:'news', label:'News', isNew:false, all:'All regions', title:'News regions',
     topics:['World','Business','Politics','Asia','South Asia','Africa','Europe'], fresh:['South Asia','Africa','Europe'] },
-  { id:'env',  label:'Environment', isNew:true, all:'All environment', title:'Environment topics',
-    topics:['Climate','Wildlife and land','Earth observation'], fresh:['Climate','Wildlife and land','Earth observation'] },
+  { id:'env',  label:'Environment', isNew:true, all:'All regions', title:'Environment regions',
+    topics:['Global','Asia','Africa','Americas','Europe'], fresh:['Global','Asia','Africa','Americas','Europe'] },
 ];
 const parentOf = s => s.news ? 'news' : s.env ? 'env' : 'tech';
 const topicOf = s => s.news || s.env ? s.section : s.cat;
@@ -270,7 +292,13 @@ function renderChips() {
   $('sec-label').textContent = p.title;
   const secs = $('sections'); secs.replaceChildren();
   secs.append(chip(p.all, !st.topic, false, () => set({topic:'', src:''})));
-  p.topics.forEach(x => secs.append(chip(x, st.topic===x, p.fresh.includes(x), () => set({topic:x, src:''}))));
+  p.topics.forEach(x => {
+    const count = S.filter(s => parentOf(s) === st.parent && topicOf(s) === x).length;
+    const c = chip(x, st.topic===x, p.fresh.includes(x) && count > 0, () => set({topic:x, src:''}));
+    if (st.parent === 'env') { const n = el('span','count', String(count)); c.append(n); }
+    if (!count) { c.disabled = true; c.title = 'No source for this region yet'; }
+    secs.append(c);
+  });
 }
 
 function renderRail() {
@@ -286,9 +314,9 @@ function renderRail() {
 }
 
 function renderStories() {
-  const wrap = $('strip-wrap'); wrap.hidden = st.parent !== 'news';
+  const wrap = $('strip-wrap'); wrap.hidden = st.parent === 'tech';
   const ul = $('stories'); ul.replaceChildren();
-  STORIES.filter(s => !st.topic || s.r===st.topic).forEach(s => {
+  STORIES.filter(s => (s.p || 'news') === st.parent && (!st.topic || s.r===st.topic)).forEach(s => {
     const li = el('li','story');
     li.append(el('span','region', s.r), el('h3', null, s.t));
     const by = el('div','by'); s.o.forEach(id => by.append(disc(byId[id])));
@@ -315,7 +343,10 @@ function postRow(p) {
     if (id==='se') meta.append(el('span',null,'New this week'));
   } else if (s.news) {
     meta.append(el('span',null,s.section));
+  } else if (s.env) {
+    meta.append(el('span',null,s.section), el('span',null,'Reporting'));
   }
+  if (s.env && s.role==='research' && x && x.id) meta.append(el('span',null,s.section));
   li.append(meta);
   const wide = li.querySelector('.age'); wide.style.gridColumn='3'; wide.style.gridRow='1';
   return li;
@@ -335,7 +366,7 @@ function renderPosts() {
   if (st.parent==='tech' && st.topic==='Community') msgs.push('Community posts link to the article. The score and comment count come from the feed, and the comments link opens the thread.');
   if (st.parent==='tech' && st.topic==='Software engineering') msgs.push('Only papers new this week are listed. arXiv re-announces revised papers, which would flood the list.');
   if (st.parent==='news' && ['South Asia','Africa','Europe'].includes(st.topic)) msgs.push('Each outlet counts once toward a story. Regional wire copy still counts as several outlets.');
-  if (st.parent==='env') msgs.push('Environment is its own area: its posts stay out of Tech and News. Nature journals and NASA are research, Mongabay and Inside Climate News are reporting.');
+  if (st.parent==='env') msgs.push('Environment works like News: stories covered by two or more outlets are grouped, and each outlet counts once. Journals and NASA are listed but never counted, since a paper is not a second outlet. Europe has no source yet.');
   hint.hidden = !msgs.length; hint.textContent = msgs.join(' ');
   if (!rows.length) { const li = el('li','post'); li.style.gridTemplateColumns='1fr'; li.append(el('h2',null,'No posts match.')); ul.append(li); }
 }
