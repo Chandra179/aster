@@ -1,1 +1,136 @@
-[]
+[
+  {
+    "name": "Binance hack blamed on N. Korea",
+    "same": true,
+    "posts": [
+      { "source": "Al Jazeera", "title": "FBI blames North Korea for record $6.3bn crypto heist", "link": "https://www.aljazeera.com/news/2026/11/1/fbi-blames-north-korea-for-record-6-3bn-crypto-heist?traffic_source=rss" },
+      { "source": "BBC News", "title": "Crypto firm Binance covers 90% of losses after $6.3bn hack", "link": "https://www.bbc.co.uk/news/articles/ckpdg3ql4169o?at_medium=RSS&at_campaign=rss" },
+      { "source": "CNBC", "title": "Binance says 90% of $6.3 billion hack losses are now covered, plans to resume withdrawals Sunday", "link": "https://www.cnbc.com/2026/10/31/binance-hack-asset-coverage-withdrawals.html" },
+      { "source": "The Japan Times", "title": "FBI blames North Korea for $6 billion Binance crypto hack", "link": "https://www.japantimes.co.jp/business/2026/11/01/tech/binance-hack-fbi-north-korea/" },
+      { "source": "South China Morning Post", "title": "FBI blames North Korea for stolen billions from Binance in biggest hack in history", "link": "https://www.scmp.com/news/world/united-states-canada/article/3372858/fbi-blames-north-korea-stolen-billions-binance-biggest-hack-history" }
+    ]
+  },
+  {
+    "name": "Trump WSJ lawsuit dismissed",
+    "same": true,
+    "posts": [
+      { "source": "CNBC", "title": "Trump defamation suit against Murdoch, WSJ over Epstein letter dismissed with prejudice", "link": "https://www.cnbc.com/2026/10/31/trump-murdoch-wsj-epstein-defamation-lawsuit-dismissed.html" },
+      { "source": "The New York Times", "title": "Judge Tosses Trump’s $10 Billion Suit Against The Wall Street Journal", "link": "https://www.nytimes.com/2026/10/31/business/media/trump-wsj-defamation-suit-10-billion.html" },
+      { "source": "Sky News", "title": "Judge dismisses Trump's Wall Street Journal lawsuit", "link": "https://news.sky.com/story/judge-dismisses-trumps-wall-street-journal-lawsuit-13606496" },
+      { "source": "South China Morning Post", "title": "Judge throws out Trump lawsuit against Wall Street Journal over Epstein birthday letter", "link": "https://www.scmp.com/news/world/united-states-canada/article/3372857/judge-throws-out-trump-lawsuit-against-wall-street-journal-over-epstein-birthday-letter" },
+      { "source": "BBC News", "title": "Judge dismisses Trump's lawsuit against Wall Street Journal over Epstein birthday book", "link": "https://www.bbc.co.uk/news/articles/cwr5yj2lj9myo?at_medium=RSS&at_campaign=rss" }
+    ]
+  },
+  {
+    "name": "India opposition rally, poll chief",
+    "same": true,
+    "posts": [
+      { "source": "Al Jazeera", "title": "Thousands rally in New Delhi to demand India’s election chief resign", "link": "https://www.aljazeera.com/news/2026/11/1/thousands-rally-in-delhi-demanding-indias-election-chief-resign?traffic_source=rss" },
+      { "source": "BBC News", "title": "India's opposition set to hold mega rally seeking election chief's resignation", "link": "https://www.bbc.co.uk/news/articles/c60qk92dvlwgo?at_medium=RSS&at_campaign=rss" },
+      { "source": "CNA", "title": "Thousands join Indian opposition protest demanding poll chief’s resignation", "link": "https://www.channelnewsasia.com/asia/thousands-join-indian-opposition-protest-demanding-poll-chiefs-resignation-6510591" },
+      { "source": "South China Morning Post", "title": "Indian opposition unites to demand Modi electoral chief’s resignation", "link": "https://www.scmp.com/news/asia/south-asia/article/3372886/indian-opposition-unites-demand-modi-electoral-chiefs-resignation" },
+      { "source": "France 24", "title": "India tightens security as opposition holds mega rally demanding election chief’s resignation", "link": "https://www.france24.com/en/asia-pacific/20261101-india-tightens-security-as-opposition-holds-mega-rally-demanding-election-chief-s-resignation" }
+    ]
+  },
+  {
+    "name": "Oleshky evacuation",
+    "same": true,
+    "posts": [
+      { "source": "BBC News", "title": "Evacuees from Russia-occupied city where residents ate weeds arrive in Ukraine", "link": "https://www.bbc.co.uk/news/articles/cqx2818elrnzo?at_medium=RSS&at_campaign=rss" },
+      { "source": "CBS News", "title": "Residents evacuated from Russia-occupied city back in Ukraine", "link": "https://www.cbsnews.com/news/residents-evacuated-oleshky-arrive-ukraine-temporary-us-brokered-ceasefire/" },
+      { "source": "France 24", "title": "Residents from Russian-occupied Oleshky reunite with families after evacuation operation", "link": "https://www.france24.com/en/europe/20261031-evacuees-from-russian-occupied-oleshky-arrive-in-ukraine" },
+      { "source": "The New York Times", "title": "Ukrainian Evacuees From Oleshky Tell Survival Stories", "link": "https://www.nytimes.com/2026/10/31/world/europe/ukraine-evacuees-oleshky.html" },
+      { "source": "South China Morning Post", "title": "Evacuees from Russian-occupied Oleshky begin arriving in Ukraine", "link": "https://www.scmp.com/news/world/russia-central-asia/article/3372828/russia-occupied-oleshky-evacuees-arrive-belarus-ukraine-next" }
+    ]
+  },
+  {
+    "name": "Patriot missile sale to Ukraine",
+    "same": true,
+    "posts": [
+      { "source": "BBC News", "title": "US approves sale of 500 Patriot missiles to Ukraine", "link": "https://www.bbc.co.uk/news/articles/c3vgxznlx7jzo?at_medium=RSS&at_campaign=rss" },
+      { "source": "CBS News", "title": "U.S. approves sale of 500 Patriot missiles to Ukraine", "link": "https://www.cbsnews.com/news/ukraine-patriot-missiles-us-lockheed-martin-sale-zelenskyy/" },
+      { "source": "The Hindu", "title": "Trump admin approves potential Patriot missiles sale to Ukraine", "link": "https://www.thehindu.com/news/international/trump-admin-approves-potential-patriot-missiles-sale-to-ukraine/article71650369.ece" },
+      { "source": "The Japan Times", "title": "Trump administration approves potential Patriot missiles sale to Ukraine", "link": "https://www.japantimes.co.jp/news/2026/10/31/world/ukraine-patriot-missile-sale-approve/" }
+    ]
+  },
+  {
+    "name": "Germany Gen Z protests turn violent",
+    "same": true,
+    "posts": [
+      { "source": "Al Jazeera", "title": "Gen Z-led protests in Germany turn violent", "link": "https://www.aljazeera.com/video/newsfeed/2026/11/1/germany-gen-z-protests-education-military-service?traffic_source=rss" },
+      { "source": "France 24", "title": "'Gen Z' demonstrations across Germany demand more education funding", "link": "https://www.france24.com/en/europe/20261031-german-police-protesters-clash-after-gen-z-demos" },
+      { "source": "South China Morning Post", "title": "German police fire water cannon during tense ‘Gen Z’ protests", "link": "https://www.scmp.com/news/world/europe/article/3372853/german-police-fire-water-cannon-during-tense-gen-z-protests" },
+      { "source": "BBC News", "title": "Shops looted as German cost of living protests turn violent", "link": "https://www.bbc.co.uk/news/articles/cqj34gnd3n30o?at_medium=RSS&at_campaign=rss" },
+      { "source": "CBS News", "title": "Rioters loot stores in Germany amid cost of living protests", "link": "https://www.cbsnews.com/news/germany-protest-frankfurt-looting-violence/" }
+    ]
+  },
+  {
+    "name": "France 'Act III' protests clash",
+    "same": true,
+    "posts": [
+      { "source": "Al Jazeera", "title": "Tension and clashes as hundreds of thousands protest again in France", "link": "https://www.aljazeera.com/news/2026/10/31/tension-and-clashes-as-hundreds-of-thousands-protest-again-in-france?traffic_source=rss" },
+      { "source": "CBS News", "title": "French police clash with some protesters again as demonstrations continue", "link": "https://www.cbsnews.com/news/france-protests-paris-police-clash-demonstrators-halloween/" },
+      { "source": "The New York Times", "title": "Clashes Erupt Again in France, After Festive Start to Day of Protest", "link": "https://www.nytimes.com/2026/10/31/world/europe/france-protests-clashes.html" },
+      { "source": "The Japan Times", "title": "Clashes break out as hundreds of thousands protest in France", "link": "https://www.japantimes.co.jp/news/2026/11/01/world/clashes-protest-france/" },
+      { "source": "South China Morning Post", "title": "Clashes break out at France’s Halloween protests, as hundreds of thousands take to streets", "link": "https://www.scmp.com/news/world/europe/article/3372854/clashes-break-out-frances-halloween-protests-hundreds-thousands-take-streets" }
+    ]
+  },
+  {
+    "name": "COP17 outcome (run with --lane environment)",
+    "same": true,
+    "posts": [
+      { "source": "Carbon Brief", "title": "COP17: Key outcomes agreed at the UN biodiversity conference in Yerevan", "link": "https://www.carbonbrief.org/cop17-key-outcomes-agreed-at-the-un-biodiversity-conference-in-yerevan" },
+      { "source": "Climate Home News", "title": "COP17 delivers fragile deal to boost conservation and funding for nature", "link": "https://www.climatechangenews.com/2026/10/31/cop17-delivers-fragile-deal-scaling-up-biodiversity-conservation-armenia-cbd/" },
+      { "source": "Guardian Environment", "title": "‘Bunch of baloney’: calls grow for Cop summit reforms as countries on track to fail nature targets", "link": "https://www.theguardian.com/environment/2026/oct/31/cop17-reforms-fails-to-deliver-targets" },
+      { "source": "Mongabay", "title": "Leaders grapple with finance and harmful subsidies at UN’s COP17 biodiversity conference", "link": "https://news.mongabay.com/2026/10/leaders-grapple-with-finance-and-harmful-subsidies-at-uns-cop17-biodiversity-conference/" }
+    ]
+  },
+  {
+    "name": "Binance hack vs tech stock sell-off",
+    "same": false,
+    "posts": [
+      { "source": "CNBC", "title": "Binance says 90% of $6.3 billion hack losses are now covered, plans to resume withdrawals Sunday", "link": "https://www.cnbc.com/2026/10/31/binance-hack-asset-coverage-withdrawals.html" },
+      { "source": "The New York Times", "title": "Tech Stocks See Worst Day Since June, Pressuring Broader Market", "link": "https://www.nytimes.com/2026/10/30/business/stock-market-october-ai.html" }
+    ]
+  },
+  {
+    "name": "Oleshky vs Patriot sale (same war)",
+    "same": false,
+    "posts": [
+      { "source": "BBC News", "title": "Evacuees from Russia-occupied city where residents ate weeds arrive in Ukraine", "link": "https://www.bbc.co.uk/news/articles/cqx2818elrnzo?at_medium=RSS&at_campaign=rss" },
+      { "source": "CBS News", "title": "U.S. approves sale of 500 Patriot missiles to Ukraine", "link": "https://www.cbsnews.com/news/ukraine-patriot-missiles-us-lockheed-martin-sale-zelenskyy/" }
+    ]
+  },
+  {
+    "name": "Trump WSJ suit vs Andrew Epstein probe",
+    "same": false,
+    "posts": [
+      { "source": "The New York Times", "title": "Judge Tosses Trump’s $10 Billion Suit Against The Wall Street Journal", "link": "https://www.nytimes.com/2026/10/31/business/media/trump-wsj-defamation-suit-10-billion.html" },
+      { "source": "The New York Times", "title": "Police Investigate Former Prince Andrew and Epstein’s Time at Balmoral, Royal Estate in Scotland", "link": "https://www.nytimes.com/2026/10/30/world/europe/andrew-epstein-scotland-police-investigation-uk-balmoral.html" }
+    ]
+  },
+  {
+    "name": "France vs Germany protests (adjacent, judgement call)",
+    "same": false,
+    "posts": [
+      { "source": "The New York Times", "title": "Clashes Erupt Again in France, After Festive Start to Day of Protest", "link": "https://www.nytimes.com/2026/10/31/world/europe/france-protests-clashes.html" },
+      { "source": "BBC News", "title": "Shops looted as German cost of living protests turn violent", "link": "https://www.bbc.co.uk/news/articles/cqj34gnd3n30o?at_medium=RSS&at_campaign=rss" }
+    ]
+  },
+  {
+    "name": "Netanyahu coalition vs US-Iran talks",
+    "same": false,
+    "posts": [
+      { "source": "The New York Times", "title": "Netanyahu’s Bid to Stay in Power Will Test His Political Savvy", "link": "https://www.nytimes.com/2026/11/01/world/middleeast/netanyahu-coalition-building-tests-political-skills.html" },
+      { "source": "Al Jazeera", "title": "Mediators continue US-Iran negotiations amid war rhetoric: What we know", "link": "https://www.aljazeera.com/news/2026/11/1/mediators-continue-us-iran-negotiations-amid-war-rhetoric-what-we-know?traffic_source=rss" }
+    ]
+  },
+  {
+    "name": "El Nino: Hong Kong October vs Bolivia emergency (judgement call)",
+    "same": false,
+    "posts": [
+      { "source": "South China Morning Post", "title": "El Nino, weak monsoon behind Hong Kong’s warmest October in 142 years", "link": "https://www.scmp.com/news/hong-kong/health-environment/article/3372881/el-nino-weak-monsoon-behind-hong-kongs-warmest-october-142-years" },
+      { "source": "Al Jazeera", "title": "Bolivia declares state of emergency over El Nino weather pattern", "link": "https://www.aljazeera.com/news/2026/11/1/bolivia-declares-state-of-emergency-over-el-nino-weather-pattern?traffic_source=rss" }
+    ]
+  }
+]
