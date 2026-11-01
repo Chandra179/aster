@@ -162,6 +162,7 @@ export async function aiStatus(env: AiEnv) {
     examples: topics?.examples ?? {},
     agreement: topics ? Number(topics.agreement.toFixed(3)) : null,
     minSim: topics ? Number(topics.minSim.toFixed(3)) : null,
-    error: topics?.error ?? null,
+    // The cause is in Workers Logs ("ai topics failed"); the raw text is not published.
+    error: topics?.error ? 'The last build failed. See Workers Logs.' : null,
   };
 }

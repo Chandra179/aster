@@ -44,7 +44,7 @@ export interface SummaryEnv extends AuthEnv {
 // Page fetching and the model are injected so the tests need neither a network nor a Workers runtime.
 export interface SummaryDeps {
   pageText: (link: string, hosts: string[]) => Promise<string>;
-  // The title and description (the feed's own) of a post the aggregator has stored, or null for a link it does not know.
+  // The title and description (the feed's own) of a post the aggregator has stored, or null for a link it does not hold.
   knownPost: (env: SummaryEnv, link: string) => Promise<{ title: string; summary: string } | null>;
   ask: (env: SummaryEnv, model: string, messages: { role: 'system' | 'user'; content: string }[]) => Promise<string>;
 }
@@ -355,19 +355,31 @@ export async function handleSummary(
   if (count('*') >= limits.site) return old ? json(old) : failure('site-limit', 429);
   if (count(user.id) >= limits.user) return old ? json(old) : failure('limit', 429);
 
+  // Only a post the aggregator holds is summarised. That keeps the endpoint from being a way to have the Worker fetch any page
+  // on a listed host (a Medium subdomain, a path that is not a post), and it is where the title and description the model is
+  // shown come from. An old saved post that has dropped out of the list can still be read if it was summarised before: that
+  // is served above, before this check.
+  let known: { title: string; summary: string } | null;
+  try {
+    known = await deps.knownPost(env, link);
+  } catch (err) {
+    console.error('summary lookup failed', err);
+    return old ? json(old) : failure('failed', 502);
+  }
+  if (!known) return old ? json(old) : json({ error: 'unreadable', reason: 'This post is no longer in the list, so it cannot be summarised.' }, 422);
+
   const model = env.SUMMARY_MODEL || DEFAULT_MODEL;
   let bullets: string[];
   try {
-    // The stored post is looked up while the page loads. A failed lookup only means less context for the model.
-    const [text, known] = await Promise.all([deps.pageText(link, hosts), deps.knownPost(env, link).catch(() => null)]);
+    const text = await deps.pageText(link, hosts);
     // Charged before the model runs, not after a good summary: a request that makes the model spend neurons but ends with no
-    // summary (the reply is NO_SUMMARY or not bullets, which a caller can ask for through the title and description) must
-    // not be free, or one reader could use up the site's AI allowance. An unreadable page above costs the model nothing.
+    // summary (the reply is NO_SUMMARY or not bullets, which a page can make the model say) must not be free, or one reader
+    // could use up the site's AI allowance by asking again and again. An unreadable page costs the model nothing.
     const refused = await takeBoth(db, 'summary_usage', day, user.id, limits);
     if (refused) return old ? json(old) : failure(refused, 429);
     let reply: string;
     try {
-      reply = await deps.ask(env, model, buildMessages(known?.title ?? '', text, known?.summary ?? ''));
+      reply = await deps.ask(env, model, buildMessages(known.title, text, known.summary));
     } catch (err) {
       // The model did not answer, so nothing was spent: the reader keeps the unit.
       await giveBackBoth(db, 'summary_usage', day, user.id).catch(() => undefined);

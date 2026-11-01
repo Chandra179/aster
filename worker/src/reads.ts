@@ -1,7 +1,7 @@
 import type { Source } from '../../src/lib/feeds.ts';
 import { viaEdge, type Edge } from './edge.ts';
-import { HEAD_KEY, KEY, READS_KEY } from './ingest.ts';
-import { parseAggregate, publishedTexts } from './store.ts';
+import { HEAD_KEY, KEY, READS_KEY, RSS_ITEMS, renderRss, runIngest, type Env, type Reads } from './ingest.ts';
+import { newestFirst, parseAggregate, publishedTexts } from './store.ts';
 
 // Visitors share the same list, so it is kept at the edge for as long as the browser may keep it.
 export const READS_MAX_AGE = 300;
@@ -43,4 +43,34 @@ export async function serveReadsJson(
     }
     return new Response(body, { headers });
   });
+}
+
+const NOT_READY = () => new Response('Feed not ready yet. Try again in a few minutes.', { status: 503, headers: { 'retry-after': '300' } });
+
+// /reads.xml: the newest posts of the head copy as RSS, kept at the edge like the JSON (the feed readers that poll it, and
+// anyone who wants to, would otherwise cost a KV read each). Right after a deploy, one source is ingested on the spot; until
+// there is anything to show it is a 503, which is not stored.
+export async function serveRss(
+  request: Request,
+  env: Env,
+  ctx: { waitUntil(promise: Promise<unknown>): void },
+  list: Source[],
+  cache?: Edge,
+  ingest: (env: Env, list: Source[]) => Promise<unknown> = runIngest,
+  now = new Date(),
+): Promise<Response> {
+  const res = await viaEdge(request, ctx, cache, async () => {
+    // The feed is the newest posts of the head copy, so nothing but that small list is read.
+    let text = await env.FEEDS.get(HEAD_KEY);
+    if (!text) {
+      text = await readsFromAggregate(env, list, 'head');
+      if (!text && (await ingest(env, list).catch(() => null))) text = await env.FEEDS.get(HEAD_KEY);
+    }
+    if (!text) return null;
+    const newest = (JSON.parse(text) as Reads).items.sort(newestFirst).slice(0, RSS_ITEMS);
+    return new Response(renderRss(newest, env.SITE_URL, now), {
+      headers: { 'content-type': 'application/rss+xml; charset=utf-8', 'cache-control': `public, max-age=${READS_MAX_AGE}` },
+    });
+  });
+  return res ?? NOT_READY();
 }

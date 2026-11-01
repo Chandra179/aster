@@ -1,5 +1,6 @@
 import type { CategoryBy } from '../../src/lib/categories.ts';
 import type { Source } from '../../src/lib/feeds.ts';
+import { publicError } from './public-error.ts';
 
 // The cron runs inside the free plan's 10 ms CPU limit, and turning ~1,000 posts into objects and back costs more than
 // that. So `aggregate` is kept as text, one line per source, and a run only parses the source it is reading now: the
@@ -122,7 +123,7 @@ export function publicSources(sources: Source[], lines: Map<string, StoredLine>)
     const m = lines.get(s.name)?.meta;
     if (!s.feedUrl) return { source: s.name, logo: s.logo, ok: false, error: 'No feed URL configured', checkedAt: null, count: 0 };
     if (!m) return { source: s.name, logo: s.logo, ok: false, error: 'Not fetched yet', checkedAt: null, count: 0 };
-    return { source: s.name, logo: s.logo, ok: m.ok, error: m.error, checkedAt: m.checkedAt, count: m.count, fetched: m.fetched };
+    return { source: s.name, logo: s.logo, ok: m.ok, error: publicError(m.error) ?? undefined, checkedAt: m.checkedAt, count: m.count, fetched: m.fetched };
   });
 }
 

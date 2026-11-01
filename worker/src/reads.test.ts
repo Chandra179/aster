@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { serveReadsJson, readsFromAggregate, READS_MAX_AGE, READS_STALE } from './reads.ts';
+import { serveReadsJson, serveRss, readsFromAggregate, READS_MAX_AGE, READS_STALE } from './reads.ts';
 import { HEAD_KEY, KEY, READS_KEY } from './ingest.ts';
 import { serializeAggregate, writePosts, type StoredItem } from './store.ts';
 import type { Source } from '../../src/lib/feeds.ts';
@@ -131,4 +131,37 @@ test('the edge copy is kept under the path alone: a query string neither misses 
   await serveReadsJson(new Request('https://site.example/reads-head.json?x=1'), { FEEDS: kv }, ctx, edge, 'head');
   await Promise.all(waits);
   assert.deepEqual([...edge.map.keys()].sort(), ['https://site.example/reads-head.json', 'https://site.example/reads.json']);
+});
+
+const rssReq = (query = '', method = 'GET') => new Request(`https://site.example/reads.xml${query}`, { method });
+const rssEnv = (kv: KVNamespace) => ({ FEEDS: kv, SITE_URL: 'https://site.example' }) as never;
+const NOW_DATE = new Date('2026-10-31T12:00:00Z');
+
+test('/reads.xml is rendered from the head copy and kept at the edge under its path alone', async () => {
+  const { kv, calls } = fakeKv({ [HEAD_KEY]: JSON.stringify(reads) });
+  const edge = fakeEdge();
+  const first = await serveRss(rssReq(), rssEnv(kv), ctx, list, edge, async () => null, NOW_DATE);
+  await Promise.all(waits);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('content-type'), 'application/rss+xml; charset=utf-8');
+  assert.match(await first.text(), /<title>A: t<\/title>/);
+  assert.deepEqual([...edge.map.keys()], ['https://site.example/reads.xml']);
+  const before = calls.get;
+  for (const query of ['', '?x=1', '?x=2&y=3']) assert.equal((await serveRss(rssReq(query), rssEnv(kv), ctx, list, edge, async () => null, NOW_DATE)).status, 200);
+  assert.equal(calls.get, before, 'none of them read KV');
+});
+
+test('/reads.xml before anything is stored ingests once and is a 503 that is not stored when that gives nothing', async () => {
+  const { kv, store } = fakeKv();
+  const edge = fakeEdge();
+  let ingested = 0;
+  const none = await serveRss(rssReq(), rssEnv(kv), ctx, list, edge, async () => (ingested++, null), NOW_DATE);
+  await Promise.all(waits);
+  assert.equal(none.status, 503);
+  assert.equal(none.headers.get('retry-after'), '300');
+  assert.equal(ingested, 1);
+  assert.equal(edge.map.size, 0, 'a 503 is never kept');
+  // The ingest wrote the head copy: the next request serves it.
+  const ok = await serveRss(rssReq(), rssEnv(kv), ctx, list, edge, async () => (store.set(HEAD_KEY, JSON.stringify(reads)), true), NOW_DATE);
+  assert.equal(ok.status, 200);
 });

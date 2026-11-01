@@ -6,6 +6,7 @@ import { aiOn, embed, estimateTokens, modelOf, postText } from './ai-classify.ts
 import { NEWS_DAILY_TOKEN_CAP, planEmbedding } from './embed-plan.ts';
 import { refreshAfterMs, type Env, type TtlBounds } from './ingest.ts';
 import { viaEdge, type Edge } from './edge.ts';
+import { publicError } from './public-error.ts';
 import { utcDay } from './usage.ts';
 
 // News Trending's data: general news feeds, read by their own cron into D1, with one embedding per post. The page loads it
@@ -208,7 +209,7 @@ export async function serveNews(
       const rows = (await db.prepare('SELECT link, outlet AS source, section, title, summary, date FROM news_posts WHERE date >= ?1 ORDER BY date DESC').bind(since).all()).results;
       any = rows.length > 0;
       // Each feed's last read, so the page can tell a feed that failed from one that is quiet (24 small rows).
-      const feeds = (await db.prepare('SELECT name, ok, error, checked_at FROM news_feeds').all()).results;
+      const feeds = (await db.prepare('SELECT name, ok, error, checked_at FROM news_feeds').all<{ name: string; ok: number | null; error: string | null; checked_at: string | null }>()).results.map((f) => ({ ...f, error: publicError(f.error) }));
       body = JSON.stringify({ items: rows, feeds });
     } else {
       const model = modelOf(env);

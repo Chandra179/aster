@@ -14,7 +14,7 @@ export function cacheKey(request: Request): Request {
 }
 
 // GET and HEAD answer from the edge copy when there is one; only a GET stores one. `build` makes the response on a miss and
-// may return null (nothing to serve yet), which is passed on and not stored. Any other method is not cached at all.
+// may return null (nothing to serve yet), which is passed on and not stored; an error response is not stored either. Any other method is not cached at all.
 export async function viaEdge(
   request: Request,
   ctx: { waitUntil(promise: Promise<unknown>): void },
@@ -26,6 +26,6 @@ export async function viaEdge(
   const hit = request.method === 'GET' || request.method === 'HEAD' ? await edge?.match(key) : undefined;
   if (hit) return hit;
   const response = await build();
-  if (response && edge && request.method === 'GET') ctx.waitUntil(edge.put(key, response.clone()));
+  if (response?.ok && edge && request.method === 'GET') ctx.waitUntil(edge.put(key, response.clone()));
   return response;
 }

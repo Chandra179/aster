@@ -327,6 +327,18 @@ test('/api/news serves the last 48 hours newest first, /api/news-vectors their v
   assert.equal(((await again.json()) as { items: unknown[] }).items.length, 3);
 });
 
+test('/api/news lists a failed feed with a general reason, not the exception text', { skip }, async () => {
+  const { env, db } = setup();
+  const fetcher: NewsFetcher = async () => {
+    throw new FeedError('connect ECONNREFUSED 10.0.0.5:443', true);
+  };
+  await runNews(env, [FEEDS[2]!], fetcher, NOW);
+  assert.equal(db.prepare('SELECT error FROM news_feeds').get()!.error, 'connect ECONNREFUSED 10.0.0.5:443', 'the stored state keeps it');
+  const res = await serveNews(new Request('https://site.example/api/news'), env, ctx(), 'posts', edge(), NOW);
+  const body = (await res.json()) as { feeds: { name: string; error: string | null }[] };
+  assert.deepEqual(body.feeds.map((f) => [f.name, f.error]), [['CNBC', 'Could not be fetched']]);
+});
+
 test('/api/news and /api/news-vectors are kept under their path alone: a query string never reaches the database', { skip }, async () => {
   const { env } = setup();
   const cache = edge();

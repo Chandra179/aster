@@ -27,7 +27,7 @@ async function setup(extra: Partial<SummaryEnv> = {}) {
       calls.page++;
       return 'Some article text. '.repeat(30);
     },
-    knownPost: async () => null,
+    knownPost: async () => ({ title: 'Stored title', summary: 'Stored description' }),
     ask: async () => {
       calls.ask++;
       return REPLY;
@@ -188,31 +188,39 @@ test('the model is shown the stored post\'s title and description, never the one
   assert.ok(!prompt.includes('EVIL') && !prompt.includes('evil.example'));
 });
 
-test('a link the aggregator has not stored is summarised from the page alone, and the request\'s title is ignored', { skip }, async () => {
-  const { env, user, deps } = await setup();
-  const seen: string[] = [];
-  deps.ask = async (_env, _model, messages) => {
-    seen.push(messages[1]!.content);
-    return REPLY;
-  };
-  assert.equal((await handleSummary(post({ link: LINK, title: 'EVIL title', description: 'EVIL' }, await user('u')), env, HOSTS, deps, NOW)).status, 200);
-  assert.ok(seen[0]!.startsWith('Title: \n'));
-  assert.ok(!seen[0]!.includes('EVIL') && !seen[0]!.includes('Author description'));
+test('a link the aggregator does not hold is refused before the page is fetched or anything is charged', { skip }, async () => {
+  const { env, db, user, deps, calls } = await setup();
+  deps.knownPost = async () => null;
+  const res = await handleSummary(post({ link: LINK, title: 'EVIL title', description: 'EVIL' }, await user('u')), env, HOSTS, deps, NOW);
+  assert.equal(res.status, 422);
+  assert.deepEqual(await res.json(), { error: 'unreadable', reason: 'This post is no longer in the list, so it cannot be summarised.' });
+  assert.deepEqual([calls.page, calls.ask], [0, 0]);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM summary_usage').get()!.n, 0);
+  // A summary made earlier for it is still served, whatever the prompt version.
+  db.prepare('INSERT INTO summaries (link, bullets, model, created_at) VALUES (?, ?, ?, 0)').run(LINK, JSON.stringify(['old one', 'old two']), 'some-model');
+  assert.deepEqual(await (await handleSummary(post({ link: LINK }, await user('v')), env, HOSTS, deps, NOW)).json(), { bullets: ['old one', 'old two'], cached: true });
 });
 
-test('a lookup that fails does not fail the summary', { skip }, async () => {
-  const { env, user, deps, calls } = await setup();
+test('a lookup that fails is a 502 with nothing fetched or charged', { skip }, async () => {
+  const { env, db, user, deps, calls } = await setup();
   deps.knownPost = async () => {
     throw new Error('KV down');
   };
-  assert.equal((await handleSummary(post({ link: LINK }, await user('u')), env, HOSTS, deps, NOW)).status, 200);
-  assert.equal(calls.ask, 1);
+  const silent = console.error;
+  console.error = () => undefined;
+  try {
+    assert.equal((await handleSummary(post({ link: LINK }, await user('u')), env, HOSTS, deps, NOW)).status, 502);
+  } finally {
+    console.error = silent;
+  }
+  assert.deepEqual([calls.page, calls.ask], [0, 0]);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM summary_usage').get()!.n, 0);
 });
 
 test('the stored post is looked up only when a summary is made, not for a cached one', { skip }, async () => {
   const { env, user, deps } = await setup();
   let lookups = 0;
-  deps.knownPost = async () => (lookups++, null);
+  deps.knownPost = async () => (lookups++, { title: 'T', summary: 'S' });
   const cookie = await user('u');
   await handleSummary(post({ link: LINK }, cookie), env, HOSTS, deps, NOW);
   await handleSummary(post({ link: LINK }, cookie), env, HOSTS, deps, NOW);

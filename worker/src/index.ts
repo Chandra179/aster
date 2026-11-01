@@ -3,12 +3,12 @@ import newsSources from '../../src/data/news-sources.json';
 import { fetchFeedConditional, fetchWithRetry } from '../../src/lib/feeds.ts';
 import { handleCallback, handleLogin, handleLogout } from './auth.ts';
 import { handleGetState, handleMeWithState, handlePostState } from './state.ts';
-import { readsFromAggregate, serveReadsJson } from './reads.ts';
+import { serveReadsJson, serveRss } from './reads.ts';
 import { handleFeeds, refreshUserFeed, USER_FEEDS_CRON } from './userfeeds.ts';
+import { viaEdge } from './edge.ts';
 import { json, readOnlyMethod } from './http.ts';
 import { aiOn, aiStatus, ensureTopics, makeClassifier } from './ai-classify.ts';
-import { HEAD_KEY, RSS_ITEMS, renderRss, runIngest, type Env, type Reads } from './ingest.ts';
-import { newestFirst } from './store.ts';
+import { runIngest, type Env } from './ingest.ts';
 import { allowedHosts, handleSummary } from './summary.ts';
 import { evaluate, type Label } from './ai-eval.ts';
 import { NEWS_CRON, runNews, serveNews } from './news.ts';
@@ -40,24 +40,7 @@ export default {
       return (await serveReadsJson(request, env, ctx, undefined, kind, sources))!;
     }
 
-    if (pathname === '/reads.xml') {
-      // The feed is the newest posts of the head copy, so nothing but that small list is read.
-      let text = await env.FEEDS.get(HEAD_KEY);
-      if (!text) {
-        text = await readsFromAggregate(env, sources, 'head');
-        if (!text && (await runIngest(env, sources).catch(() => null))) text = await env.FEEDS.get(HEAD_KEY);
-      }
-      if (!text) {
-        return new Response('Feed not ready yet. Try again in a few minutes.', {
-          status: 503,
-          headers: { 'retry-after': '300' },
-        });
-      }
-      const newest = (JSON.parse(text) as Reads).items.sort(newestFirst).slice(0, RSS_ITEMS);
-      return new Response(renderRss(newest, env.SITE_URL, new Date()), {
-        headers: { 'content-type': 'application/rss+xml; charset=utf-8', 'cache-control': CACHE },
-      });
-    }
+    if (pathname === '/reads.xml') return serveRss(request, env, ctx, sources);
 
     if (pathname === '/api/me') return handleMeWithState(request, env);
     if (pathname === '/auth/login') return handleLogin(request, env);
@@ -74,14 +57,19 @@ export default {
       return handleSummary(request, env, summaryHosts);
     }
 
-    if (pathname === '/api/ai-status') return Response.json(await aiStatus(env), { headers: { 'cache-control': 'no-store' } });
+    // A minute at the edge: it reads KV, and anyone may ask.
+    if (pathname === '/api/ai-status') {
+      return (await viaEdge(request, ctx, undefined, async () => Response.json(await aiStatus(env), { headers: { 'cache-control': 'public, max-age=60' } })))!;
+    }
 
-    // Temporary: scores the topic method on the hand-labelled posts. Spends a few thousand AI tokens, so it is cached for
-    // ten minutes and only exists while AI_EVAL is "on".
+    // Temporary: scores the topic method on the hand-labelled posts. Spends a few thousand AI tokens, so the answer is kept at
+    // the edge for ten minutes (a repeat request, with or without a query string, costs nothing) and it only exists while
+    // AI_EVAL is "on".
     if (pathname === '/api/ai-eval' && env.AI_EVAL === 'on' && aiOn(env)) {
-      const topics = new Map(sources.flatMap((s) => (s.category ? [[s.name, s.category] as [string, string]] : [])));
-      const body = await evaluate(env, labels as Label[], topics);
-      return Response.json(body, { headers: { 'cache-control': 'private, max-age=600' } });
+      return (await viaEdge(request, ctx, undefined, async () => {
+        const topics = new Map(sources.flatMap((s) => (s.category ? [[s.name, s.category] as [string, string]] : [])));
+        return Response.json(await evaluate(env, labels as Label[], topics), { headers: { 'cache-control': 'public, max-age=600' } });
+      }))!;
     }
 
     // The embeddings the page groups posts by (src/lib/stories.ts).
