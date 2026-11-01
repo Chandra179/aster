@@ -9,13 +9,14 @@
 import { DAY, type Trend, type TrendItem } from './trending.ts';
 
 // Two posts are linked when their pair is at least this many standard deviations above the window's average...
-// (Found on a week of real blog vectors, not yet on news: 3 finds the stories two outlets covered, and at 3.5 and above
-// most are missed.)
-export const Z_LINK = 3;
-// ...and each is among the other's closest posts.
-export const NEIGHBOURS = 5;
+// (Set on 744 news posts and 14 labelled cases, 1 Nov 2026, with scripts/stories-now.ts --sweep: 7 of 8 same-story cases whole
+// and all 4 clear different-story cases apart, against 5 of 8 with the blog values 3 / 5 / 3. Details in docs/news-trending-design.md.)
+export const Z_LINK = 3.5;
+// ...and each is among the other's closest posts. 5 was too few: a story of 7 posts leaves one post out of every other's 5
+// closest, so the seventh outlet was dropped. A bigger number alone joins stories, which the higher Z_LINK holds back.
+export const NEIGHBOURS = 8;
 // A story whose posts are on average less than this far above the average is cut down to its tightest posts.
-export const Z_AVG = 3;
+export const Z_AVG = 3.5;
 
 export interface StoryOptions {
   // How many different outlets a story needs.

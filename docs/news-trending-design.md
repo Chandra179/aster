@@ -27,9 +27,9 @@ Outlet breadth matters more than topic: six AI-only news feeds gave no story sha
 
 `src/lib/stories.ts` with `NEWS_STORIES` (it first served blog Trending too, which has since been removed). The loop was rewritten for news volume: one block of unit vectors, no posts x posts table (each post keeps its 5 closest in a small sorted list; mean and spread from running sums), and the pairs of a story are worked out once. The output matched the old code on the live blog data, at about 1.6–2x the speed (n=700: ~145 ms against ~230 ms on a desktop). Grouping runs in idle time and once per set of posts and vectors.
 
-## Settings are not tuned
+## Settings
 
-`NEWS_STORIES` uses the `Z_LINK` (3), `NEIGHBOURS` (5) and `Z_AVG` (3) as placeholders: news vectors could not be made while designing. To tune, after the cron has run for a few days:
+`Z_LINK` 3.5, `NEIGHBOURS` 8 and `Z_AVG` 3.5, set on one snapshot (below); the blog values were 3, 5 and 3. To re-check them on a newer snapshot:
 
 ```sh
 curl -s https://aster.chan179.com/api/news         > news.json
@@ -44,8 +44,14 @@ node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/st
 
 - z of the 66 pairs inside the 7 News SAME cases: median 5.3, 63 of 66 at 3 or more. The three below 3 are all in the Germany case (2.5, 2.8, 1.8): two angles on one event ("Gen Z" protest, looting), joined through the Al Jazeera post that covers both.
 - z of the DIFF pairs: 0.1 to 2.2 for the four clear ones (Oleshky vs Patriot sale, both the Ukraine war, is the highest at 2.2). Two judgement calls: France vs Germany protests (2.0) and El Nino Hong Kong vs Bolivia (3.3, marked `ambiguous`; a theme across countries, and splitting it would need `Z_LINK` above 3.3, which cuts the Oleshky case at 3.2).
-- So `Z_LINK` 3 sits between the clear DIFF pairs and the SAME pairs, but the margin on the SAME side is only 0.2 (Oleshky 3.2) and it was measured on 6 negatives; `NEIGHBOURS` and `Z_AVG` need the `--sweep` table.
-- The same article under several URLs from one outlet is common (the New York Times lists some stories 3 times: `/world/`, `/todayspaper/`, a video page), and each copy takes a place in the 5 closest posts of its siblings. Whether that matters is what the `NEIGHBOURS` rows of the sweep will say.
+- (Before the sweep.) `Z_LINK` 3 sat between the clear DIFF pairs and the SAME pairs, but the margin on the SAME side is only 0.2 (Oleshky 3.2) and it was measured on 6 negatives; `NEIGHBOURS` and `Z_AVG` need the `--sweep` table.
+- The same article under several URLs from one outlet is common (the New York Times lists some stories 3 times: `/world/`, `/todayspaper/`, a video page), and each copy takes a place in the 5 closest posts of its siblings. Not measured separately: collapsing same-outlet same-title posts is still an option.
+
+### Sweep and the choice (same snapshot)
+
+- Blog values 3 / 5 / 3: SAME 5/8 whole (80% of posts together), DIFF 4/4 apart, 47 stories, biggest 26 posts. The failures were not low pair z (the WSJ case has every pair at 5.3 to 7.5): CNBC was left out because a story of 7 posts cannot fit in each member's 5 closest. At `Z_LINK` 3, a larger `NEIGHBOURS` merged stories instead (biggest 27 to 36 posts, SAME down to 3/8 to 5/8).
+- 3.5 / 8 / 3.5: SAME 7/8 (93%), DIFF 4/4, 49 stories, biggest 30 posts. `Z_LINK` 4 and 4.5, and `Z_AVG` 4, each lose a case (6/8); `NEIGHBOURS` 10 adds size (biggest 33) for 95%.
+- What is left: the Germany case (Gen Z protests) fails, because its posts sit in a 30-post "Europe protests" story with the France ones (a wider story, which is why France vs Germany is marked `ambiguous`). Oleshky grew from 17 to 22 posts and the Oleshky pairs of 3.2 and 3.4 are below `Z_LINK`, so that case holds through other links. Only 8 SAME and 4 clear DIFF cases, all from one day: write cases on a second snapshot before trusting the third decimal.
 
 ## Known limits
 
