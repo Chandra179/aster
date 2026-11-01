@@ -53,6 +53,11 @@ const tabBtn =
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
             Add feed
           </button>
+          <button id="open-sources" type="button" aria-haspopup="dialog" class={menuItem}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>
+            Sources
+            <span id="open-sources-note" class="ml-auto text-xs font-normal text-amber-800 empty:hidden dark:text-amber-400"></span>
+          </button>
           <button id="mark-all" type="button" class={menuItem}></button>
           <a href="/reads.xml" class={`${menuItem} no-underline`}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
@@ -62,6 +67,12 @@ const tabBtn =
       </div>
     </div>
   </div>
+
+  <button id="sources-alert" type="button" hidden aria-haspopup="dialog" class="mt-1 flex min-h-11 w-full items-center gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 text-left text-sm font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+    <span aria-hidden="true" class="h-2 w-2 shrink-0 rounded-full bg-amber-600"></span>
+    <span id="sources-alert-text" class="flex-1"></span>
+    <span class="font-medium underline underline-offset-2">View</span>
+  </button>
 
   <div role="search" class="relative mt-1">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" class="pointer-events-none absolute left-3.5 top-3.5 text-zinc-500 dark:text-zinc-400"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -112,10 +123,16 @@ const tabBtn =
     <p id="shown-info" class="mt-3 text-center text-sm text-zinc-600 dark:text-zinc-400"></p>
   </div>
 
-  <details class="mt-10 border-t border-zinc-200 pt-2 dark:border-zinc-800">
-    <summary id="sources-summary" class="flex min-h-11 cursor-pointer items-center text-sm text-zinc-600 dark:text-zinc-400">Sources</summary>
-    <ul id="sources-list" class="mt-2 space-y-2 text-sm"></ul>
-  </details>
+  <dialog id="sources-sheet" aria-labelledby="sources-title" class="m-0 mt-auto w-full max-w-full rounded-t-2xl bg-white p-0 text-zinc-900 backdrop:bg-black/50 sm:m-auto sm:max-w-md sm:rounded-2xl dark:bg-zinc-900 dark:text-zinc-100">
+    <div class="flex items-center justify-between pl-5 pr-2 pt-3">
+      <h2 id="sources-title" class="text-xl font-semibold tracking-tight">Sources</h2>
+      <button id="sources-close" type="button" aria-label="Close" class={iconBtn}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div id="sources-seg" role="group" aria-label="Show sources of" class="mx-5 mt-2 flex gap-1.5 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800"></div>
+    <ul id="sources-list" class="max-h-[60vh] overflow-y-auto px-5 pb-6 text-[15px]"></ul>
+  </dialog>
 
   <dialog id="filter-sheet" aria-labelledby="sheet-title" class="m-0 mt-auto w-full max-w-full rounded-t-2xl bg-white p-0 text-zinc-900 backdrop:bg-black/50 sm:m-auto sm:max-w-md sm:rounded-2xl dark:bg-zinc-900 dark:text-zinc-100">
     <div class="flex items-center justify-between pl-5 pr-2 pt-3">
@@ -179,7 +196,9 @@ const tabBtn =
   const status = $('reads-status');
   const list = $('reads-list');
   const sourceList = $('sources-list');
-  const sourcesSummary = $('sources-summary');
+  const sourcesSheet = $<HTMLDialogElement>('sources-sheet');
+  const sourcesSeg = $('sources-seg');
+  const sourcesAlert = $('sources-alert');
   const categoryBar = $('category-bar');
   const categoryChips = $('category-chips');
   const newsBar = $('news-bar');
@@ -849,34 +868,25 @@ const tabBtn =
   const DAY_MS = 24 * 60 * 60 * 1000;
   const sinceText = (at: number) => (Date.now() - at >= 60 * DAY_MS ? `${Math.round((Date.now() - at) / (30 * DAY_MS))} mo ago` : ago(Date.now(), at));
   function sourceRow(r: SourceLine) {
-    const li = el('li', 'flex items-center justify-between gap-x-4 py-1.5');
-    const left = el('span', 'flex min-w-0 items-center gap-2 text-zinc-900 dark:text-zinc-100');
-    left.append(logoEl(r.name), el('span', 'min-w-0 [overflow-wrap:anywhere]', r.name));
-    if (r.country) left.append(el('span', 'shrink-0 text-xs text-zinc-600 dark:text-zinc-400', r.country));
+    const li = el('li', 'flex min-h-[52px] items-center gap-3 border-b border-zinc-200 dark:border-zinc-800');
+    const name = el('span', 'min-w-0 flex-1');
+    name.append(el('span', 'block font-medium text-zinc-900 [overflow-wrap:anywhere] dark:text-zinc-100', r.name));
+    // Under the name: why a feed cannot be read, or the country of a news outlet.
+    if (r.bad) name.append(el('span', 'block text-xs text-amber-800 [overflow-wrap:anywhere] dark:text-amber-400', r.bad));
+    else if (r.country) name.append(el('span', 'block text-xs text-zinc-600 dark:text-zinc-400', r.country));
     const quiet = !!r.at && Date.now() - r.at >= 30 * DAY_MS;
     const warn = !!r.bad || quiet;
-    const right = el('span', `flex shrink-0 items-center gap-2 tabular-nums ${warn ? 'text-amber-800 dark:text-amber-400' : 'text-zinc-600 dark:text-zinc-400'}`);
+    const right = el('span', `flex shrink-0 items-center gap-2 text-sm tabular-nums ${warn ? 'text-amber-800 dark:text-amber-400' : 'text-zinc-600 dark:text-zinc-400'}`);
     if (r.bad || r.at) {
       const dot = el('span', `h-2 w-2 rounded-full ${warn ? 'bg-amber-600' : 'bg-emerald-600'}`);
       dot.setAttribute('aria-hidden', 'true');
       right.append(dot, r.bad ? 'Unavailable' : sinceText(r.at!));
-    } else right.append(r.note ?? '');
-    li.append(left, right);
-    return li;
-  }
-
-  // A group of the Sources list (Tech, News, Environment), closed until opened; its summary says how many are unavailable.
-  function sourceGroup(title: string, rows: SourceLine[]) {
-    const bad = rows.filter((r) => r.bad).length;
-    const li = el('li');
-    const details = el('details', 'border-t border-zinc-200 dark:border-zinc-800');
-    const summary = el('summary', 'flex min-h-11 cursor-pointer items-center gap-3 text-[15px] font-semibold text-zinc-900 dark:text-zinc-100');
-    summary.append(title, el('span', 'font-normal text-zinc-600 dark:text-zinc-400', String(rows.length)));
-    if (bad) summary.append(el('span', 'rounded-full bg-amber-100 px-2 text-xs font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-300', `${bad} unavailable`));
-    const ul = el('ul', 'pb-2');
-    ul.append(...[...rows].sort((a, b) => Number(!!b.bad) - Number(!!a.bad)).map(sourceRow));
-    details.append(summary, ul);
-    li.append(details);
+    } else {
+      right.classList.remove('shrink-0');
+      right.classList.add('max-w-[45%]', 'text-right');
+      right.append(r.note ?? '');
+    }
+    li.append(logoEl(r.name, 'h-5 w-5'), name, right);
     return li;
   }
 
@@ -911,24 +921,44 @@ const tabBtn =
     });
   }
 
-  // The Sources list and its one-line summary: what is unavailable first, then a closed group each for Tech, News and Environment.
+  // The Sources sheet: a segment each for Tech, News and Environment, the unavailable ones first. A red-free page shows nothing about
+  // sources; when one fails, a pill under the tabs and a note in the menu say so.
+  let sourceGroups: [string, SourceLine[]][] = [];
+  let sourcesSegment = 'Tech';
+
+  function renderSourcesSheet() {
+    sourcesSeg.replaceChildren(...sourceGroups.map(([title, rows]) => {
+      const btn = el('button', 'min-h-10 flex-1 rounded-lg text-sm font-medium text-zinc-700 aria-pressed:bg-white aria-pressed:font-semibold aria-pressed:text-zinc-900 aria-pressed:shadow-sm dark:text-zinc-300 dark:aria-pressed:bg-zinc-700 dark:aria-pressed:text-zinc-100');
+      btn.setAttribute('type', 'button');
+      btn.setAttribute('aria-pressed', String(sourcesSegment === title));
+      btn.append(title, el('span', 'ml-1 font-normal text-zinc-600 dark:text-zinc-400', String(rows.length)));
+      btn.addEventListener('click', () => { sourcesSegment = title; renderSourcesSheet(); });
+      return btn;
+    }));
+    const rows = sourceGroups.find(([title]) => title === sourcesSegment)?.[1] ?? [];
+    sourceList.replaceChildren(...[...rows].sort((a, b) => Number(!!b.bad) - Number(!!a.bad)).map(sourceRow));
+  }
+
+  // Opens on the segment that has an unavailable source, if any.
+  function openSources() {
+    sourcesSegment = sourceGroups.find(([, rows]) => rows.some((r) => r.bad))?.[0] ?? sourceGroups[0]?.[0] ?? 'Tech';
+    renderSourcesSheet();
+    sourcesSheet.showModal();
+  }
+
   function refreshSources() {
     // Until the blogs have loaded there is nothing to count; the reads call this again when they arrive.
     if (!sourceInfos.length) return;
     const latest = new Map<string, number>();
     for (const i of allItems) latest.set(i.source, Math.max(latest.get(i.source) ?? 0, Date.parse(i.date) || 0));
     const tech: SourceLine[] = sourceInfos.map((s) => ({ name: s.source, bad: s.ok ? undefined : (s.error ?? 'unknown error'), at: latest.get(s.source) || undefined, note: s.ok ? 'No posts yet' : undefined }));
-    const groups: [string, SourceLine[]][] = [['Tech', tech]];
-    if (newsAvailable) groups.push(['News', newsLines('news')], ...(hasEnvironment ? ([['Environment', newsLines('environment')]] as [string, SourceLine[]][]) : []));
-    const all = groups.flatMap(([, rows]) => rows);
-    const problems = all.filter((r) => r.bad);
-    sourcesSummary.textContent = `${all.length} sources${problems.length ? ` · ${problems.length} unavailable` : ''}`;
-    const banner = problems.length ? el('li', 'mb-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-900 dark:bg-amber-950 dark:text-amber-200') : null;
-    if (banner) {
-      banner.append(el('p', 'font-semibold', `${problems.length} unavailable`));
-      for (const r of problems) banner.append(el('p', 'mt-1 [overflow-wrap:anywhere]', `${r.name}: ${r.bad}`));
-    }
-    sourceList.replaceChildren(...(banner ? [banner] : []), ...groups.map(([title, rows]) => sourceGroup(title, rows)));
+    sourceGroups = [['Tech', tech]];
+    if (newsAvailable) sourceGroups.push(['News', newsLines('news')], ...(hasEnvironment ? ([['Environment', newsLines('environment')]] as [string, SourceLine[]][]) : []));
+    const problems = sourceGroups.flatMap(([, rows]) => rows).filter((r) => r.bad).length;
+    sourcesAlert.hidden = !problems;
+    $('sources-alert-text').textContent = `${problems} source${problems === 1 ? '' : 's'} unavailable`;
+    $('open-sources-note').textContent = problems ? `${problems} unavailable` : '';
+    if (sourcesSheet.open) renderSourcesSheet();
   }
 
   // Set by the handlers of a tab, category, source or sort change: the next render then adds a history entry, so Back
@@ -1345,6 +1375,12 @@ const tabBtn =
   // The sheet only adds feeds; the sources are picked in the rail under the topics.
   $('open-feed').addEventListener('click', () => { setMenu(false); sheet.showModal(); });
   $('sheet-close').addEventListener('click', () => sheet.close());
+  $('open-sources').addEventListener('click', () => { setMenu(false); openSources(); });
+  sourcesAlert.addEventListener('click', openSources);
+  $('sources-close').addEventListener('click', () => sourcesSheet.close());
+  sourcesSheet.addEventListener('click', (e) => {
+    if (e.target === sourcesSheet) sourcesSheet.close();
+  });
   sheet.addEventListener('click', (e) => {
     if (e.target === sheet) sheet.close();
   });

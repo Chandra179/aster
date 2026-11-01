@@ -281,19 +281,28 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
-  it('the Sources list names what is unavailable first, then a closed group each for Tech, News and Environment with how long ago the last post came', async () => {
+  it('an unavailable source shows a pill under the tabs, and the Sources sheet opens on its group with the reason and the age of the other posts', async () => {
     const { page, context, problems } = await open('/');
     await waitForRows(page, 20);
-    await page.click('#sources-summary');
-    assert.match(await page.locator('#sources-summary').innerText(), /sources · 1 unavailable/);
-    assert.match(await page.locator('#sources-list > li').first().innerText(), /1 unavailable\s+Netflix: HTTP 500/);
-    // The News group appears once the news is known to be set up.
-    const groups = await page.locator('#sources-list > li > details > summary').allInnerTexts();
-    assert.deepEqual(groups.map((g: string) => g.split('\n')[0]!.trim()), ['Tech', 'News', 'Environment']);
-    await page.locator('#sources-list > li > details > summary').first().click();
-    const tech = await page.locator('#sources-list > li > details').first().innerText();
-    assert.match(tech, /Netflix[\s\S]*Unavailable/);
-    assert.match(tech, /OpenAI[\s\S]*ago/);
+    assert.equal(await page.locator('#sources-alert').isVisible(), true);
+    assert.match(await page.locator('#sources-alert').innerText(), /1 source unavailable/);
+    await page.click('#more');
+    assert.match(await page.locator('#open-sources').innerText(), /Sources\s+1 unavailable/);
+    await page.click('#open-sources');
+    assert.equal(await page.locator('#sources-sheet').evaluate((d: HTMLDialogElement) => d.open), true);
+    const segs = await page.locator('#sources-seg button').allInnerTexts();
+    assert.deepEqual(segs.map((g: string) => g.replace(/\d+$/, '').trim()), ['Tech', 'News', 'Environment']);
+    assert.equal(await pressed(page, '#sources-seg button:first-child'), 'true', 'opens on the group with the problem');
+    const first = await page.locator('#sources-list li').first().innerText();
+    assert.match(first, /Netflix[\s\S]*HTTP 500[\s\S]*Unavailable/, 'the unavailable one is first, with its reason');
+    assert.match(await page.locator('#sources-list').innerText(), /OpenAI[\s\S]*ago/);
+    await page.click('#sources-seg button:nth-child(2)');
+    assert.match(await page.locator('#sources-list').innerText(), /BBC News/);
+    await page.click('#sources-close');
+    assert.equal(await page.locator('#sources-sheet').evaluate((d: HTMLDialogElement) => d.open), false);
+    // The pill opens it too.
+    await page.click('#sources-alert');
+    assert.equal(await page.locator('#sources-sheet').evaluate((d: HTMLDialogElement) => d.open), true);
     assert.deepEqual(problems, []);
     await context.close();
   });
