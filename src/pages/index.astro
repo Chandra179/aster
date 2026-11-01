@@ -4,6 +4,7 @@ import { SITE_DESCRIPTION } from '../consts';
 import sources from '../data/sources.json';
 import newsSources from '../data/news-sources.json';
 import envSources from '../data/environment-sources.json';
+import { allowedHosts } from '../lib/summary-hosts.ts';
 
 // Logos and categories come from the build, so they show even before the Worker's stored feed includes them.
 const sourceMeta = Object.fromEntries(
@@ -17,6 +18,9 @@ const outletMeta = [...[...newsSources.map((n) => ({ ...n, lane: 'news', role: '
   o.feeds.push(n.name);
   return byOutlet.set(n.outlet, o);
 }, new Map<string, { outlet: string; lane: string; research: boolean; country: string; icon: string; iconColor: string; iconOriginal: boolean; feeds: string[] }>()).values()];
+
+// The sites Summarise may fetch (the same list the Worker checks): a post that links anywhere else gets no button.
+const summaryHosts = allowedHosts(sources);
 
 const iconBtn =
   'inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800';
@@ -144,6 +148,7 @@ const tabBtn =
     </div>
     <div class="pb-6"></div>
   </dialog>
+  <script type="application/json" id="summary-hosts" set:html={JSON.stringify(summaryHosts)} />
   <script type="application/json" id="news-outlets" set:html={JSON.stringify(outletMeta).replace(/</g, "\\u003c")} />
   <script type="application/json" id="source-meta" set:html={JSON.stringify(sourceMeta).replace(/</g, "\\u003c")} />
 </BaseLayout>
@@ -162,7 +167,8 @@ const tabBtn =
   import { decodeVector } from '../lib/stories.ts';
   import { matchesTopics, toggleSource, topicChipPressed, visibleTopics } from '../lib/filters.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
-  import { ago, ENV_SECTIONS, inSection, LANES, laneOf, NEW_WITHIN_MS, NEWS_SECTIONS, newsTrends, sectionsOf, storyCards, type Lane, type NewsItem, type StoryCard } from '../lib/news.ts';
+  import { hostAllowed } from '../lib/summary-hosts.ts';
+  import { ago, inSection, LANES, laneOf, NEW_WITHIN_MS, NEWS_SECTIONS, newsTrends, sectionsOf, storyCards, type Lane, type NewsItem, type StoryCard } from '../lib/news.ts';
 
   interface Item { source: string; title: string; link: string; date: string; summary: string; categories?: string[] }
   type NewsPost = Item & { section: string; lane?: string };
@@ -365,6 +371,7 @@ const tabBtn =
   const meta = new Map<string, { logo?: string; icon?: string; color?: string; category?: string; kind?: string }>(
     Object.entries(JSON.parse($('source-meta').textContent ?? '{}')),
   );
+  const summaryHosts: string[] = JSON.parse($('summary-hosts').textContent ?? '[]');
   const newsMeta: { outlet: string; lane: Lane; research: boolean; country: string; icon: string; iconColor: string; iconOriginal: boolean; feeds: string[] }[] = JSON.parse($('news-outlets').textContent ?? '[]');
   // Outlets draw their square icon where a tech source draws its glyph (see logoEl): as a one-colour shape, or as it is.
   for (const o of newsMeta) if (o.icon) meta.set(o.outlet, o.iconOriginal ? { icon: o.icon } : { logo: o.icon, color: o.iconColor || undefined });
@@ -806,7 +813,7 @@ const tabBtn =
     meta1.append(logoEl(item.source), name, el('span', '', when));
     const buttons = el('div', '-my-1 -mr-2 flex shrink-0');
     // News pages are not on the summary allow-list (worker/src/summary.ts), so a news post has no Summarise button.
-    for (const attr of isNews ? ['save', 'toggle'] : ['summarise', 'save', 'toggle']) {
+    for (const attr of isNews || !hostAllowed(item.link, summaryHosts) ? ['save', 'toggle'] : ['summarise', 'save', 'toggle']) {
       const b = el('button', `inline-flex h-10 items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 ${attr === 'summarise' ? 'min-w-10 gap-1.5 px-2.5 text-sm font-semibold' : 'w-10'}`);
       b.setAttribute('type', 'button');
       b.setAttribute(`data-${attr}`, '');
@@ -871,7 +878,7 @@ const tabBtn =
       ...newsMeta.filter((o) => o.lane === lane).map((o) => {
         const li = el('li', 'flex flex-wrap items-center justify-between gap-x-4 gap-y-1');
         const name = el('span', 'flex items-center gap-2 text-zinc-900 dark:text-zinc-100');
-        name.append(logoEl(o.outlet), o.country ? `${o.outlet} · ${o.country}` : o.outlet);
+        name.append(logoEl(o.outlet), o.country && lane === 'news' ? `${o.outlet} · ${o.country}` : o.outlet);
         const state = newsOutletState(o, counts.get(o.outlet) ?? 0);
         li.append(name, el('span', state.bad ? 'text-amber-800 dark:text-amber-400' : 'text-zinc-600 dark:text-zinc-400', state.text));
         return li;
@@ -1123,7 +1130,6 @@ const tabBtn =
       ...(newsAvailable ? [divider()] : []),
       ...categories.map((c) => categoryChip(c, c)),
       ...(newsAvailable ? NEWS_SECTIONS.map((x) => sectionChip(x, 'news')) : []),
-      ...(newsAvailable && hasEnvironment ? ENV_SECTIONS.map((x) => sectionChip(x, 'environment')) : []),
     );
     fadeChips();
   }

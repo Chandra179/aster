@@ -36,7 +36,8 @@ export interface NewsItem extends TrendItem {
 // The views built on the news pipeline (feeds in D1, an embedding per post, stories grouped in the browser).
 export type Lane = 'news' | 'environment';
 export const LANES: Lane[] = ['news', 'environment'];
-export const ENV_SECTIONS = ['Global', 'Asia', 'Africa', 'Americas', 'Europe'];
+// Environment is global only: no region or country filters, so it has one section and no chips for it.
+export const ENV_SECTIONS = ['Global'];
 export const sectionsOf = (lane: Lane): string[] => (lane === 'environment' ? ENV_SECTIONS : NEWS_SECTIONS);
 export const laneOf = (item: { lane?: string }): Lane => (item.lane === 'environment' ? 'environment' : 'news');
 

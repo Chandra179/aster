@@ -67,7 +67,10 @@ function text(value: unknown): string {
   return String(first).trim();
 }
 
-const plainText = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+// hnrss.org (Hacker News) fills every description with "Article URL: ... Comments URL: ... Points: 99 # Comments: 12". That is
+// no summary (and the link words would count as topic words), so it is dropped; an Ask or Show post keeps its own text.
+const HN_BOILERPLATE = /\b(?:Article URL|Comments URL):\s*\S+|\bPoints:\s*\d+|#\s*Comments:\s*\d+/g;
+const plainText = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(HN_BOILERPLATE, ' ').replace(/\s+/g, ' ').trim();
 
 // arXiv's feeds list revised papers again ("replace", "replace-cross") next to new ones ("new", "cross"). A revision is
 // an old post, not news, so it is left out. The description starts "arXiv:ID Announce Type: new Abstract: ", which says

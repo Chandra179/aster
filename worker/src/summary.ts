@@ -3,6 +3,7 @@ import { json, readTextUpTo, sameOrigin } from './http.ts';
 import { KEY } from './ingest.ts';
 import { parseAggregate, readPosts } from './store.ts';
 import { isHttpUrl } from '../../src/lib/url.ts';
+import { allowedHosts, hostAllowed } from '../../src/lib/summary-hosts.ts';
 import { giveBackBoth, limitOf, takeBoth, utcDay } from './usage.ts';
 
 const MAX_LINK_LENGTH = 2048;
@@ -53,32 +54,7 @@ export interface SummaryDeps {
 
 export class Unreadable extends Error {}
 
-// Only the sites this aggregator reads (and their subdomains) may be fetched, so the endpoint cannot be used to
-// load an arbitrary address.
-export function allowedHosts(sources: { siteUrl: string; feedUrl: string }[]): string[] {
-  const hosts = new Set<string>();
-  for (const s of sources) {
-    for (const url of [s.siteUrl, s.feedUrl]) {
-      try {
-        hosts.add(new URL(url).hostname.toLowerCase());
-      } catch {
-        // A bad address in the list simply allows nothing.
-      }
-    }
-  }
-  return [...hosts];
-}
-
-export function hostAllowed(link: string, hosts: string[]): boolean {
-  try {
-    const url = new URL(link);
-    if (url.protocol !== 'https:' || url.username || url.password) return false;
-    const host = url.hostname.toLowerCase();
-    return hosts.some((h) => host === h || host.endsWith(`.${h}`));
-  } catch {
-    return false;
-  }
-}
+export { allowedHosts, hostAllowed };
 
 // What the model is told. Kept as one constant because parseBullets compares the model's lines with it.
 const SYSTEM_PROMPT =

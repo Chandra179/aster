@@ -390,3 +390,11 @@ test('a feed whose first post is longer than the limit because of its full text 
   assert.deepEqual(items.map((i) => i.title).sort(), ['Post 1', 'Post 2']);
   assert.equal(items[0]!.summary.startsWith('Short'), true);
 });
+
+test('the hnrss boilerplate is dropped from a summary, and an Ask or Show post keeps its own text', () => {
+  const rss = (desc: string) => `<?xml version="1.0"?><rss version="2.0"><channel><title>HN</title><item><title>A post</title><link>https://example.com/a</link><pubDate>Sat, 31 Oct 2026 10:00:00 GMT</pubDate><description><![CDATA[${desc}]]></description></item></channel></rss>`;
+  const plain = parseFeed(rss('<p>Article URL: <a href="https://example.com/a">https://example.com/a</a></p><p>Comments URL: <a href="https://news.ycombinator.com/item?id=1">https://news.ycombinator.com/item?id=1</a></p><p>Points: 150</p><p># Comments: 42</p>'), 'Hacker News');
+  assert.equal(plain[0]!.summary, '');
+  const show = parseFeed(rss('<p>YouTube-style UI over 6,454 videos.</p><p>Article URL: <a href="https://hackertube.org/">https://hackertube.org/</a></p><p>Comments URL: https://news.ycombinator.com/item?id=2</p><p>Points: 90</p><p># Comments: 7</p>'), 'Hacker News');
+  assert.equal(show[0]!.summary, 'YouTube-style UI over 6,454 videos.');
+});

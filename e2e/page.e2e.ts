@@ -27,6 +27,9 @@ interface Post { source: string; title: string; link: string; date: string; summ
 // Topics need 10 posts to get a chip (MIN_TOPIC_POSTS), and a page is 20 posts, so: 12 + 12 posts, 20 of them on the first page.
 const BLOG_SOURCES: [string, string][] = [['OpenAI', 'AI and ML'], ['Hugging Face', 'AI and ML'], ['Netflix', 'Infrastructure'], ['Cloudflare', 'Infrastructure']];
 
+// Links go to the sites the Worker may fetch (src/lib/summary-hosts.ts), or the page shows no Summarise button for them.
+const BLOG_HOSTS: Record<string, string> = { OpenAI: 'https://openai.com/news', 'Hugging Face': 'https://huggingface.co/blog', Netflix: 'https://netflixtechblog.com', Cloudflare: 'https://blog.cloudflare.com' };
+
 function blogPosts(now: number): Post[] {
   const posts: Post[] = [];
   BLOG_SOURCES.forEach(([source, category], s) => {
@@ -34,7 +37,7 @@ function blogPosts(now: number): Post[] {
       posts.push({
         source,
         title: `${source} post ${n + 1}`,
-        link: `https://example.com/${source.replace(/\W/g, '').toLowerCase()}/${n + 1}`,
+        link: `${BLOG_HOSTS[source]}/${source.replace(/\W/g, '').toLowerCase()}/${n + 1}`,
         date: new Date(now - (n * 4 + s) * HOUR).toISOString(),
         summary: `About ${category.toLowerCase()} number ${n + 1}.`,
         categories: [category],
@@ -55,7 +58,7 @@ function newsPosts(now: number): Post[] {
     date: new Date(now - i * HOUR).toISOString(),
     summary: '',
   })).concat(
-    [['Mongabay', 'Global'], ['Carbon Brief', 'Global'], ['Inside Climate News', 'Americas']].map(([source, section], i) => ({
+    [['Mongabay', 'Global'], ['Carbon Brief', 'Global'], ['Climate Home News', 'Global']].map(([source, section], i) => ({
       source,
       section,
       lane: 'environment',
@@ -259,7 +262,7 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
-  it('the Environment chip lists only environment posts, its regions narrow them, and the News view does not show them', async () => {
+  it('the Environment chip lists only environment posts, has no region chips, and the News view does not show them', async () => {
     const { page, context, problems } = await open('/');
     await waitForRows(page, 20);
     await page.click('button[data-lane="environment"]');
@@ -267,12 +270,9 @@ describe('page script', { skip }, () => {
     assert.equal(await pressed(page, 'button[data-lane="environment"]'), 'true');
     assert.equal(await pressed(page, 'button[data-news]'), 'false');
     assert.equal((await page.locator('#reads-list').innerText()).includes('World headline'), false, 'no news in Environment');
-    // News sections are hidden here, the regions of the lane with posts are shown.
+    // Environment is global only: the news sections are hidden and it has no region chips of its own.
     assert.equal(await page.locator('button[data-section="World"]').isHidden(), true);
-    assert.equal(await page.locator('button[data-section-lane="environment"][data-section="Americas"]').isVisible(), true);
-    assert.equal(await page.locator('button[data-section-lane="environment"][data-section="Europe"]').isHidden(), true, 'a region with no posts has no chip');
-    await page.click('button[data-section-lane="environment"][data-section="Americas"]');
-    await waitForRows(page, 1);
+    assert.equal(await page.locator('button[data-section-lane="environment"]').count(), 0);
     // Switching to News with one press, no environment post in it.
     await page.click('button[data-news]');
     await waitForRows(page, 4);
@@ -281,9 +281,9 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
-  it('a link with lane=environment opens the Environment view in its region', async () => {
-    const { page, context, problems } = await open('/?news=1&lane=environment&section=Global');
-    await waitForRows(page, 2);
+  it('a link with lane=environment opens the Environment view', async () => {
+    const { page, context, problems } = await open('/?news=1&lane=environment');
+    await waitForRows(page, 3);
     assert.equal(await pressed(page, 'button[data-lane="environment"]'), 'true');
     assert.deepEqual(problems, []);
     await context.close();
