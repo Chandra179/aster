@@ -129,8 +129,8 @@
   </div>
   <input id="q" class="search" type="search" placeholder="Search posts" aria-label="Search posts" autocomplete="off">
 
-  <div class="chips" id="cats" role="group" aria-label="Filter by category"></div>
-  <div id="sections-wrap"><div class="label" id="sec-label">News regions</div><div class="chips" id="sections" role="group" aria-label="News region"></div></div>
+  <div class="chips" id="parents" role="group" aria-label="Area"></div>
+  <div id="sections-wrap"><div class="label" id="sec-label">Topics</div><div class="chips" id="sections" role="group" aria-label="Topic"></div></div>
   <div class="label" id="src-label">Sources</div>
   <div class="rail" id="rail" role="group" aria-label="Filter by source"></div>
 
@@ -165,8 +165,14 @@ const S = [
   { id:'tb',  name:'Trail of Bits', cat:'Security', n:1, h:5, feed:'blog.trailofbits.com/feed/', fmt:'RSS 2.0', conf:'warn', note:'Site is Hugo-built; /index.xml may be the real path' },
   { id:'hn',  name:'Hacker News', cat:'Community', n:1, h:35, feed:'hnrss.org/best?points=200', fmt:'RSS 2.0', conf:'ok', note:'Documented. Add count=30. Links point to the story, comments in a field' },
   { id:'se',  name:'arXiv cs.SE', cat:'Software engineering', kind:'Research', n:1, h:300, feed:'rss.arxiv.org/rss/cs.SE', fmt:'RSS 2.0', conf:'ok', note:'Documented. Announces Sun to Thu 8pm ET. Hundreds a day: show new only' },
-  { id:'na',  name:'Nature', cat:'AI and ML', kind:'Research', n:1, h:150, feed:'nature.com/nature.rss', fmt:'RSS 1.0 (RDF)', conf:'warn', note:'RDF: the parser rejects it today, as with DW. Needs a small parser change' },
   { id:'ep',  name:'Epoch AI', cat:'AI and ML', kind:'Research', n:1, h:200, feed:'epoch.ai/rss.xml', fmt:'RSS 2.0', conf:'new', note:'Not confirmed. Fallback: epochai.substack.com/feed' },
+
+  /* environment: its own parent area, not filed under Tech */
+  { id:'nasa', name:'NASA Earth Observatory', env:1, n:1, section:'Earth observation', h:240, feed:'earthobservatory.nasa.gov/feeds/earth-observatory.rss', fmt:'RSS 2.0', conf:'warn', note:'Listed as working by a feed directory, about 7 posts a week' },
+  { id:'ncc',  name:'Nature Climate Change', env:1, n:1, section:'Climate', h:150, feed:'nature.com/nclimate.rss', fmt:'RSS 1.0 (RDF)', conf:'warn', note:'RDF: the parser rejects it today, as with DW. Needs a small parser change' },
+  { id:'nsu',  name:'Nature Sustainability', env:1, n:1, section:'Climate', h:160, feed:'nature.com/natsustain.rss', fmt:'RSS 1.0 (RDF)', conf:'warn', note:'Same RDF parser change as Nature Climate Change' },
+  { id:'mon',  name:'Mongabay', env:1, n:1, section:'Wildlife and land', h:130, feed:'news.mongabay.com/feed/', fmt:'RSS 2.0', conf:'new', note:'Site says every topic has a feed; the general path is a guess' },
+  { id:'icn',  name:'Inside Climate News', env:1, n:1, section:'Climate', h:200, feed:'insideclimatenews.org/feed/', fmt:'RSS 2.0', conf:'new', note:'Only a third-party listing; check the site' },
 
   /* news */
   { id:'bbc', name:'BBC News', news:1, section:'World', h:20 },
@@ -197,7 +203,11 @@ const P = [
   ['hn','Postmortem of a 40 minute global outage','7h','Community', {pts:488, com:203}],
   ['se','Do coding agents repair flaky tests?','6h','Software engineering', {id:'2610.04213', au:'Chen, Okafor, et al.'}],
   ['se','An empirical study of dependency pinning in CI','6h','Software engineering', {id:'2610.04187', au:'Larsen, Iyer'}],
-  ['na','A model of how protein folding intermediates form','12h','AI and ML', {id:'Nature', au:'Research article'}],
+  ['ncc','Warming thresholds and regional drought risk','12h','Climate', {id:'Nature Climate Change', au:'Research article'}],
+  ['nsu','Cutting food system emissions: what scales','1d','Climate', {id:'Nature Sustainability', au:'Research article'}],
+  ['nasa','Smoke plume tracked across the Pacific','8h','Earth observation', {id:'Image of the day', au:'NASA'}],
+  ['mon','Community patrols cut logging in a protected forest','4h','Wildlife and land', {}],
+  ['icn','Utilities file plans for grid storage targets','6h','Climate', {}],
   ['ep','How much training compute was used for frontier models in 2026','1d','AI and ML', {id:'Data insight', au:'Epoch AI'}],
   ['hf','Open evaluation harness for long-context models','2d','AI and ML',{}],
   ['cf','Rolling out post-quantum signatures at the edge','2d','Infrastructure',{}],
@@ -225,12 +235,20 @@ const STORIES = [
   { r:'Africa',     t:'Regional bloc agrees on a shared payments system', o:['afn','f24a','dmv'] },
 ];
 
-const CATS = ['All','AI and ML','Infrastructure','Data','Languages','Security','Software engineering','Community'];
-const NEW_CATS = new Set(['Security','Software engineering','Community']);
-const SECTIONS = ['All regions','World','Business','Politics','Asia','South Asia','Africa','Europe'];
-const NEW_SECTIONS = new Set(['South Asia','Africa','Europe']);
+/* Parent chips. Each owns its own topic row; a source belongs to exactly one parent. */
+const PARENTS = [
+  { id:'tech', label:'Tech', isNew:false, all:'All topics', title:'Topics',
+    topics:['AI and ML','Infrastructure','Data','Languages','Security','Software engineering','Community'], fresh:['Security','Software engineering','Community'] },
+  { id:'news', label:'News', isNew:false, all:'All regions', title:'News regions',
+    topics:['World','Business','Politics','Asia','South Asia','Africa','Europe'], fresh:['South Asia','Africa','Europe'] },
+  { id:'env',  label:'Environment', isNew:true, all:'All environment', title:'Environment topics',
+    topics:['Climate','Wildlife and land','Earth observation'], fresh:['Climate','Wildlife and land','Earth observation'] },
+];
+const parentOf = s => s.news ? 'news' : s.env ? 'env' : 'tech';
+const topicOf = s => s.news || s.env ? s.section : s.cat;
+const cur = () => PARENTS.find(p => p.id === st.parent);
 
-let st = { news:false, cat:'All', sec:'All regions', src:'', q:'', shown:12 };
+let st = { parent:'tech', topic:'', src:'', q:'', shown:12 };
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -241,24 +259,18 @@ function chip(label, pressed, isNew, fn) {
 }
 
 function visibleSources() {
-  return S.filter(s => {
-    if (!!s.news !== st.news) return false;
-    if (!st.news && st.cat !== 'All' && s.cat !== st.cat) return false;
-    if (st.news && st.sec !== 'All regions' && s.section !== st.sec) return false;
-    return true;
-  });
+  return S.filter(s => parentOf(s) === st.parent && (!st.topic || topicOf(s) === st.topic));
 }
 
 function renderChips() {
-  const cats = $('cats'); cats.replaceChildren();
-  cats.append(chip('All', !st.news && st.cat==='All', false, () => set({news:false, cat:'All', src:''})));
-  CATS.slice(1).forEach(c => cats.append(chip(c, !st.news && st.cat===c, NEW_CATS.has(c), () => set({news:false, cat:c, src:''}))));
-  cats.append(el('span','rule'));
-  cats.append(chip('News', st.news, false, () => set({news:!st.news, sec:'All regions', src:''})));
+  const par = $('parents'); par.replaceChildren();
+  PARENTS.forEach(p => par.append(chip(p.label, st.parent===p.id, p.isNew, () => set({parent:p.id, topic:'', src:''}))));
 
-  $('sections-wrap').hidden = !st.news;
+  const p = cur();
+  $('sec-label').textContent = p.title;
   const secs = $('sections'); secs.replaceChildren();
-  SECTIONS.forEach(x => secs.append(chip(x, st.sec===x, NEW_SECTIONS.has(x), () => set({sec:x, src:''}))));
+  secs.append(chip(p.all, !st.topic, false, () => set({topic:'', src:''})));
+  p.topics.forEach(x => secs.append(chip(x, st.topic===x, p.fresh.includes(x), () => set({topic:x, src:''}))));
 }
 
 function renderRail() {
@@ -270,13 +282,13 @@ function renderRail() {
     b.append(disc(s), s.name); if (s.n) b.append(el('span','dot'));
     b.addEventListener('click', () => set({src: st.src===s.id ? '' : s.id})); rail.append(b);
   });
-  $('src-label').textContent = (st.news ? 'Outlets' : 'Sources') + ' · ' + visibleSources().length;
+  $('src-label').textContent = (st.parent==='news' ? 'Outlets' : 'Sources') + ' · ' + visibleSources().length;
 }
 
 function renderStories() {
-  const wrap = $('strip-wrap'); wrap.hidden = !st.news;
+  const wrap = $('strip-wrap'); wrap.hidden = st.parent !== 'news';
   const ul = $('stories'); ul.replaceChildren();
-  STORIES.filter(s => st.sec==='All regions' || s.r===st.sec).forEach(s => {
+  STORIES.filter(s => !st.topic || s.r===st.topic).forEach(s => {
     const li = el('li','story');
     li.append(el('span','region', s.r), el('h3', null, s.t));
     const by = el('div','by'); s.o.forEach(id => by.append(disc(byId[id])));
@@ -298,7 +310,7 @@ function postRow(p) {
     const sc = el('span','score'); sc.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 4 3 20h18z"/></svg>'; sc.append(String(x.pts)); meta.append(sc);
     const a = el('a',null,x.com+' comments'); a.href='#'; a.addEventListener('click',e=>e.preventDefault()); meta.append(a);
     meta.append(el('span',null,'Link opens the article, not the thread'));
-  } else if (id==='se' || id==='na' || id==='ep') {
+  } else if (x && (x.id || x.au)) {
     if (x.id) meta.append(el('span','tag id', x.id)); if (x.au) meta.append(el('span',null,x.au));
     if (id==='se') meta.append(el('span',null,'New this week'));
   } else if (s.news) {
@@ -319,10 +331,11 @@ function renderPosts() {
   $('more').hidden = rows.length <= st.shown;
   const hint = $('hint');
   const msgs = [];
-  if (st.cat==='Security' && !st.news) msgs.push('Security groups hand-written technical posts. Cloudflare Radar is mostly reports, so its rows say Report.');
-  if (st.cat==='Community' && !st.news) msgs.push('Community posts link to the article. The score and comment count come from the feed, and the comments link opens the thread.');
-  if (st.cat==='Software engineering' && !st.news) msgs.push('Only papers new this week are listed. arXiv re-announces revised papers, which would flood the list.');
-  if (st.news && ['South Asia','Africa','Europe'].includes(st.sec)) msgs.push('Each outlet counts once toward a story. Regional wire copy still counts as several outlets.');
+  if (st.parent==='tech' && st.topic==='Security') msgs.push('Security groups hand-written technical posts. Cloudflare Radar is mostly reports, so its rows say Report.');
+  if (st.parent==='tech' && st.topic==='Community') msgs.push('Community posts link to the article. The score and comment count come from the feed, and the comments link opens the thread.');
+  if (st.parent==='tech' && st.topic==='Software engineering') msgs.push('Only papers new this week are listed. arXiv re-announces revised papers, which would flood the list.');
+  if (st.parent==='news' && ['South Asia','Africa','Europe'].includes(st.topic)) msgs.push('Each outlet counts once toward a story. Regional wire copy still counts as several outlets.');
+  if (st.parent==='env') msgs.push('Environment is its own area: its posts stay out of Tech and News. Nature journals and NASA are research, Mongabay and Inside Climate News are reporting.');
   hint.hidden = !msgs.length; hint.textContent = msgs.join(' ');
   if (!rows.length) { const li = el('li','post'); li.style.gridTemplateColumns='1fr'; li.append(el('h2',null,'No posts match.')); ul.append(li); }
 }
