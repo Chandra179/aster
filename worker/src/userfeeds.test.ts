@@ -6,6 +6,7 @@ import { FeedError } from '../../src/lib/feeds.ts';
 import { sha256Hex } from './http.ts';
 import { BadRequest } from './state.ts';
 import { fakeD1, skip } from './test-db.ts';
+import { endlessUpload } from './test-upload.ts';
 import {
   FEED_ADDS_PER_USER_DAY,
   FEED_ADDS_SITE_DAY,
@@ -369,4 +370,17 @@ test('refreshUserFeed backs off a failing feed and skips feeds nobody follows', 
   await call(env, 'DELETE', a, { url });
   db.prepare('INSERT INTO feeds (url, last_fetched_at, fail_count, item_count) VALUES (?, NULL, 0, 0)').run('https://orphan.example/feed');
   assert.equal(await refreshUserFeed(env, async () => feedOf(), later + HOUR * 30), null, 'a feed nobody follows is not fetched');
+});
+
+test('adding a feed: an upload that never ends is refused after a bounded read and no feed is fetched', { skip }, async () => {
+  const { env, user } = await setup();
+  const cookie = await user('u1');
+  const { seen, request } = endlessUpload(`${ORIGIN}/api/feeds`, { 'content-type': 'application/json', cookie });
+  let fetched = 0;
+  const res = await handleFeeds(request, env, async () => (fetched++, feedOf()), NOW);
+  assert.equal(res.status, 400);
+  assert.deepEqual(await body(res), { error: 'body too large' });
+  assert.equal(seen.cancelled, true);
+  assert.ok(seen.pulled <= 16, `read ${seen.pulled} KB of an endless body`);
+  assert.equal(fetched, 0);
 });

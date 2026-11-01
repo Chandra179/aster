@@ -4,6 +4,7 @@ import { sha256Hex } from './http.ts';
 import { KEY } from './ingest.ts';
 import { serializeAggregate, writePosts, type StoredItem } from './store.ts';
 import { fakeD1, skip } from './test-db.ts';
+import { endlessUpload } from './test-upload.ts';
 import { allowedHosts, buildMessages, echoesPrompt, extractText, fetchPageText, handleSummary, hostAllowed, parseBullets, readLimited, sample, storedPost, Unreadable, type SummaryDeps, type SummaryEnv } from './summary.ts';
 
 const ORIGIN = 'https://site.example';
@@ -430,4 +431,24 @@ test('extractText keeps the article and drops banners, sidebars and footers', { 
 test('extractText refuses a page whose only text is furniture', { skip: noRewriter }, async () => {
   await assert.rejects(extractText(page(`<footer><p>${LONG}</p></footer>`)), Unreadable);
   await assert.rejects(extractText(page('<div id="app"></div>')), Unreadable);
+});
+
+test('an upload that never ends is refused after a few KB and nothing is fetched or asked', { skip }, async () => {
+  const { env, user, deps, calls } = await setup();
+  const cookie = await user('u1');
+  const { seen, request } = endlessUpload(`${ORIGIN}/api/summary`, { 'content-type': 'application/json', cookie });
+  const res = await handleSummary(request, env, HOSTS, deps, NOW);
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), { error: 'bad-link' });
+  assert.equal(seen.cancelled, true);
+  assert.ok(seen.pulled <= 16, `read ${seen.pulled} KB of an endless body`);
+  assert.deepEqual(calls, { page: 0, ask: 0 });
+});
+
+test('a request that declares a body over the limit is refused without reading it', { skip }, async () => {
+  const { env, user, deps, calls } = await setup();
+  const cookie = await user('u1');
+  const res = await handleSummary(post({ link: LINK }, cookie, { 'content-length': '1000000' }), env, HOSTS, deps, NOW);
+  assert.equal(res.status, 400);
+  assert.deepEqual(calls, { page: 0, ask: 0 });
 });

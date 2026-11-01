@@ -39,6 +39,28 @@ export async function sha256Hex(text: string): Promise<string> {
   return [...(await sha256(text))].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+// The body of a request as text, or null when it is longer than `max` bytes. The declared Content-Length is checked before
+// anything is read, and a body that gives none (or gives a false one) is read in pieces and dropped at the first byte past the
+// limit, so a client cannot make the Worker hold, or decode, a body of any size it likes.
+export async function readTextUpTo(request: Request, max: number): Promise<string | null> {
+  if (Number(request.headers.get('content-length')) > max) return null;
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(await new Blob(chunks as BlobPart[]).arrayBuffer());
+}
+
 export function json(data: unknown, status = 200, headers: HeadersInit = {}): Response {
   return Response.json(data, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers } });
 }

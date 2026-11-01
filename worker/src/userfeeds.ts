@@ -1,7 +1,7 @@
 import { getSessionUser, type AuthEnv } from './auth.ts';
 import { checkFeedUrl } from '../../src/lib/feed-url.ts';
 import { FeedError, USER_AGENT, parseFeedWithTitle } from '../../src/lib/feeds.ts';
-import { json, sameOrigin, sha256Hex } from './http.ts';
+import { json, readTextUpTo, sameOrigin, sha256Hex } from './http.ts';
 import { BadRequest } from './state.ts';
 import { limitOf, takeBoth, utcDay } from './usage.ts';
 import type { StoredItem } from './ingest.ts';
@@ -203,8 +203,8 @@ function displayNames(rows: FeedRow[]): string[] {
 }
 
 async function readBody(request: Request): Promise<Record<string, unknown>> {
-  const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) throw new BadRequest('body too large');
+  const text = await readTextUpTo(request, MAX_BODY_BYTES);
+  if (text === null) throw new BadRequest('body too large');
   try {
     const body = JSON.parse(text);
     if (body && typeof body === 'object') return body as Record<string, unknown>;

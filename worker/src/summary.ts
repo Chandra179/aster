@@ -1,5 +1,5 @@
 import { getSessionUser, type AuthEnv } from './auth.ts';
-import { json, sameOrigin } from './http.ts';
+import { json, readTextUpTo, sameOrigin } from './http.ts';
 import { KEY } from './ingest.ts';
 import { parseAggregate, readPosts } from './store.ts';
 import { isHttpUrl } from '../../src/lib/url.ts';
@@ -327,8 +327,8 @@ export async function handleSummary(
 
   let link: unknown;
   try {
-    const text = await request.text();
-    if (text.length > MAX_BODY_BYTES) return failure('bad-link', 400);
+    const text = await readTextUpTo(request, MAX_BODY_BYTES);
+    if (text === null) return failure('bad-link', 400);
     ({ link } = JSON.parse(text) as { link?: unknown });
   } catch {
     return failure('bad-link', 400);

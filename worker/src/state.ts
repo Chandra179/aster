@@ -1,10 +1,12 @@
 import { authEnabled, getSessionUser, type AuthEnv } from './auth.ts';
 import { isHttpUrl } from '../../src/lib/url.ts';
-import { json, sameOrigin } from './http.ts';
+import { json, readTextUpTo, sameOrigin } from './http.ts';
 
 export const MAX_CHANGES = 500;
 const MAX_LINK_LENGTH = 2048;
-const MAX_BODY_BYTES = 256 * 1024;
+// 256K characters, which is what the check used to count, at up to 3 bytes each: a full batch of 500 saves is about 100 KB with
+// English titles and more with titles in other scripts, and a batch the page cannot get through would never sync.
+const MAX_BODY_BYTES = 3 * 256 * 1024;
 export const MAX_SAVED = 1000;
 const KEEP_MS = 365 * 24 * 60 * 60 * 1000;
 
@@ -122,8 +124,8 @@ export async function handlePostState(request: Request, env: AuthEnv, now: numbe
   const user = await getSessionUser(request, env, now);
   if (!user) return json({ error: 'Sign in first' }, 401);
   try {
-    const text = await request.text();
-    if (text.length > MAX_BODY_BYTES) throw new BadRequest('body too large');
+    const text = await readTextUpTo(request, MAX_BODY_BYTES);
+    if (text === null) throw new BadRequest('body too large');
     let body: unknown;
     try {
       body = JSON.parse(text);

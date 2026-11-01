@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleCallback, handleLogin, handleLogout, pkceChallenge, sessionCookieName, verifyIdTokenClaims, type AuthEnv } from './auth.ts';
+import { endlessUpload } from './test-upload.ts';
 import { MAX_SAVED, handleGetState, handleMeWithState, handlePostState, parseChanges, parseSaves } from './state.ts';
 import { parseCookies, serializeCookie } from './http.ts';
 import { fakeD1, skip } from './test-db.ts';
@@ -329,4 +330,24 @@ test('only https profile pictures are kept', () => {
   assert.equal(verifyIdTokenClaims(claimsFor('n1', { picture: 'javascript:alert(1)' }), ctx).picture, null);
   assert.equal(verifyIdTokenClaims(claimsFor('n1', { picture: 'http://x/a.png' }), ctx).picture, null);
   assert.equal(verifyIdTokenClaims(claimsFor('n1'), ctx).picture, 'https://lh3.example/a.png');
+});
+
+test('state: an upload that never ends is refused after a bounded read, and a normal batch of saves still fits', { skip }, async () => {
+  const { d1, db } = fakeD1();
+  const env = envWith(d1);
+  const { cookie } = await signIn(env);
+  const { seen, request } = endlessUpload(`${ORIGIN}/api/state`, { 'content-type': 'application/json', cookie });
+  const res = await handlePostState(request, env, NOW);
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), { error: 'body too large' });
+  assert.equal(seen.cancelled, true);
+  assert.ok(seen.pulled <= 800, `read ${seen.pulled} KB of an endless body`);
+
+  // The largest batch the page sends is 500 saves; with titles in a script that takes 3 bytes a character it must still go through.
+  const item = { source: 'Asahi', title: '見出し'.repeat(60), date: '2026-10-28T00:00:00Z' };
+  const saves = Array.from({ length: 500 }, (_, i) => ({ link: `https://news.example/${'x'.repeat(80)}/${i}`, saved: true, at: NOW - i, item }));
+  const batch = post('/api/state', { changes: [], saves }, cookie);
+  assert.ok(new TextEncoder().encode(JSON.stringify({ changes: [], saves })).length > 256 * 1024, 'bigger than a plain 256 KiB cap, so the test means something');
+  assert.equal((await handlePostState(batch, env, NOW)).status, 200);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM article_state WHERE archived_at IS NOT NULL').get() as { n: number }).n, 500);
 });
