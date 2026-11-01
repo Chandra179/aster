@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aster New Sources</title>
+<style>
+  /* Layout idea: Aster's own single column (zinc neutrals, indigo accent, pill chips, round source discs), extended with a Security topic, three news regions, Community and paper row variants, and a feed-health Sources panel. */
+  :root {
+    --bg: #ffffff;
+    --surface: #f4f4f5;
+    --line: #e4e4e7;
+    --ink: #18181b;
+    --muted: #52525b;
+    --accent: oklch(0.51 0.22 277);
+    --accent-soft: oklch(0.96 0.03 277);
+    --ok: #15803d;
+    --warn: #a16207;
+    --new: #be123c;
+    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #09090b; --surface: #27272a; --line: #3f3f46; --ink: #f4f4f5; --muted: #a1a1aa;
+      --accent: oklch(0.79 0.15 277); --accent-soft: oklch(0.25 0.06 277);
+      --ok: #4ade80; --warn: #facc15; --new: #fb7185; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #09090b; --surface: #27272a; --line: #3f3f46; --ink: #f4f4f5; --muted: #a1a1aa;
+    --accent: oklch(0.79 0.15 277); --accent-soft: oklch(0.25 0.06 277);
+    --ok: #4ade80; --warn: #facc15; --new: #fb7185; color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.45; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  main { max-width: 720px; margin: 0 auto; padding: 20px 16px 64px; display: flex; flex-direction: column; gap: 12px; }
+
+  .proto { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--ink); font-size: 14px; }
+  .proto b { color: var(--accent); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); }
+
+  h1 { margin: 8px 0 0; font-size: 28px; letter-spacing: -0.02em; text-wrap: balance; }
+  .tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); }
+  .tab { height: 44px; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab[aria-selected="true"] { color: var(--ink); border-color: var(--ink); font-weight: 600; }
+
+  .search { height: 48px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); padding: 0 14px; font: inherit; width: 100%; }
+  .search::placeholder { color: var(--muted); }
+
+  .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; height: 44px; padding: 0 18px; border-radius: 999px; background: var(--surface); font-size: 15px; font-weight: 500; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; }
+  .chip:hover { filter: brightness(0.96); }
+  .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .rule { flex: none; width: 1px; background: var(--line); margin: 6px 4px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--new); }
+  .chip[aria-pressed="true"] .dot { background: var(--bg); }
+  .label { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 4px 0 -4px; }
+
+  .rail { display: flex; gap: 8px; overflow-x: auto; padding: 5px; margin: -5px; scrollbar-width: thin; mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+  .src { flex: none; display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px 0 5px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); font-size: 14px; font-weight: 500; white-space: nowrap; }
+  .src:hover { background: var(--surface); }
+  .src[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .src.all { padding: 0 20px; }
+  .disc { width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none; background: var(--surface); font-size: 13px; font-weight: 700; color: oklch(0.45 0.14 var(--h, 277)); }
+  :root[data-theme="dark"] .disc { color: oklch(0.8 0.12 var(--h, 277)); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .disc { color: oklch(0.8 0.12 var(--h, 277)); } }
+
+  .stories { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px; list-style: none; margin: 0; padding-left: 0; scroll-snap-type: x proximity; }
+  .story { flex: none; width: 250px; scroll-snap-align: start; border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--bg); }
+  .story h3 { margin: 0; font-size: 15px; line-height: 1.3; }
+  .story .by { display: flex; align-items: center; }
+  .story .by .disc { width: 24px; height: 24px; font-size: 10px; margin-left: -6px; border: 2px solid var(--bg); }
+  .story .by .disc:first-child { margin-left: 0; }
+  .story .by span.t { margin-left: 8px; font-size: 13px; color: var(--muted); }
+  .region { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); }
+
+  ul.posts { list-style: none; margin: 4px 0 0; padding: 0; border-top: 1px solid var(--line); }
+  .post { display: grid; grid-template-columns: 34px 1fr auto; gap: 4px 12px; padding: 14px 0; border-bottom: 1px solid var(--line); align-items: start; }
+  .post .disc { grid-row: 1 / span 3; margin-top: 2px; }
+  .post .top { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 13px; color: var(--muted); }
+  .post .top b { color: var(--ink); font-weight: 600; }
+  .post h2 { margin: 0; font-size: 17px; line-height: 1.3; font-weight: 600; text-wrap: balance; grid-column: 2; }
+  .post .meta { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--muted); align-items: center; font-variant-numeric: tabular-nums; }
+  .post .age { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tag { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--surface); color: var(--muted); }
+  .tag.sec { background: color-mix(in oklch, var(--new) 14%, var(--bg)); color: var(--new); }
+  .tag.id { font-family: var(--mono); font-weight: 500; }
+  .score { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink); }
+  .score svg { color: #ea580c; }
+  .meta a, .meta button.lnk { color: var(--accent); text-decoration: none; font-weight: 500; }
+  .meta a:hover { text-decoration: underline; }
+  .newpill { font-size: 11px; font-weight: 700; color: var(--new); letter-spacing: 0.04em; }
+
+  .note { padding: 10px 14px; border-radius: 10px; background: var(--surface); font-size: 14px; color: var(--muted); }
+  .more { height: 48px; border: 1px solid var(--line); border-radius: 12px; font-weight: 600; font-size: 15px; width: 100%; }
+
+  details.sources { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 4px; }
+  summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); font-size: 14px; cursor: pointer; }
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 560px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 10px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.url { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; max-width: 240px; }
+  .st { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+  .st i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .st.ok { color: var(--ok); } .st.warn { color: var(--warn); } .st.new { color: var(--new); }
+  @media (prefers-reduced-motion: no-preference) { .chip, .src { transition: background 0.15s, box-shadow 0.15s; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="proto">
+    <span><b>Prototype.</b> Posts below are sample text. New sources are marked with a red dot.</span>
+    <span class="legend"><span><span class="dot" style="display:inline-block;margin-right:6px"></span>New source</span><span id="count"></span></span>
+  </div>
+
+  <h1>Aster</h1>
+  <div class="tabs" role="tablist" aria-label="View">
+    <button class="tab" role="tab" aria-selected="true">All</button>
+    <button class="tab" role="tab" aria-selected="false">Read</button>
+    <button class="tab" role="tab" aria-selected="false">Unread</button>
+    <button class="tab" role="tab" aria-selected="false">Saved</button>
+  </div>
+  <input id="q" class="search" type="search" placeholder="Search posts" aria-label="Search posts" autocomplete="off">
+
+  <div class="chips" id="cats" role="group" aria-label="Filter by category"></div>
+  <div id="sections-wrap"><div class="label" id="sec-label">News regions</div><div class="chips" id="sections" role="group" aria-label="News region"></div></div>
+  <div class="label" id="src-label">Sources</div>
+  <div class="rail" id="rail" role="group" aria-label="Filter by source"></div>
+
+  <div id="strip-wrap" hidden>
+    <div class="label">Stories covered by two or more outlets, last 48 hours</div>
+    <ul class="stories" id="stories"></ul>
+  </div>
+  <p class="note" id="hint" hidden></p>
+
+  <ul class="posts" id="posts"></ul>
+  <button class="more" id="more" type="button">Show 20 more</button>
+
+  <details class="sources" id="srcpanel">
+    <summary id="srcsum">Sources</summary>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Source</th><th>Feed</th><th>Format</th><th>Status</th></tr></thead>
+        <tbody id="srctable"></tbody>
+      </table>
+    </div>
+  </details>
+</main>
+
+<script>
+/* Sources. n = new in this proposal. conf: 'ok' feed path confirmed, 'warn' likely but unconfirmed, 'new' needs a check or has no native feed. */
+const S = [
+  { id:'cf',  name:'Cloudflare', cat:'Infrastructure', h:45 },
+  { id:'ms',  name:'Microsoft', cat:'Infrastructure', h:240 },
+  { id:'hf',  name:'Hugging Face', cat:'AI and ML', h:85 },
+  { id:'pz',  name:'Project Zero', cat:'Security', n:1, h:25, feed:'googleprojectzero.blogspot.com/feeds/posts/default', fmt:'Atom (Blogger)', conf:'warn', note:'Blog moved to projectzero.google; confirm the Blogspot feed still updates' },
+  { id:'cr',  name:'Cloudflare Radar', cat:'Security', n:1, h:45, feed:'blog.cloudflare.com/tag/cloudflare-radar/rss', fmt:'RSS 2.0', conf:'warn', note:'Tag slug is probably cloudflare-radar, not radar' },
+  { id:'tb',  name:'Trail of Bits', cat:'Security', n:1, h:5, feed:'blog.trailofbits.com/feed/', fmt:'RSS 2.0', conf:'warn', note:'Site is Hugo-built; /index.xml may be the real path' },
+  { id:'hn',  name:'Hacker News', cat:'Community', n:1, h:35, feed:'hnrss.org/best?points=200', fmt:'RSS 2.0', conf:'ok', note:'Documented. Add count=30. Links point to the story, comments in a field' },
+  { id:'se',  name:'arXiv cs.SE', cat:'Software engineering', kind:'Research', n:1, h:300, feed:'rss.arxiv.org/rss/cs.SE', fmt:'RSS 2.0', conf:'ok', note:'Documented. Announces Sun to Thu 8pm ET. Hundreds a day: show new only' },
+  { id:'na',  name:'Nature', cat:'AI and ML', kind:'Research', n:1, h:150, feed:'nature.com/nature.rss', fmt:'RSS 1.0 (RDF)', conf:'warn', note:'RDF: the parser rejects it today, as with DW. Needs a small parser change' },
+  { id:'ep',  name:'Epoch AI', cat:'AI and ML', kind:'Research', n:1, h:200, feed:'epoch.ai/rss.xml', fmt:'RSS 2.0', conf:'new', note:'Not confirmed. Fallback: epochai.substack.com/feed' },
+
+  /* news */
+  { id:'bbc', name:'BBC News', news:1, section:'World', h:20 },
+  { id:'gdn', name:'The Guardian', news:1, section:'World', h:250 },
+  { id:'sky', name:'Sky News', news:1, section:'World', h:240 },
+  { id:'cnn', name:'CNBC', news:1, section:'Business', h:140 },
+  { id:'sc',  name:'SCMP', news:1, section:'Asia', h:25 },
+  { id:'hindu', name:'The Hindu', news:1, n:1, section:'South Asia', h:15, feed:'thehindu.com/news/international/feeder/default.rss', fmt:'RSS 2.0', conf:'ok', note:'Documented. Sections also at /business/feeder/default.rss' },
+  { id:'dawn',  name:'Dawn', news:1, n:1, section:'South Asia', h:160, feed:'dawn.com/feeds/home', fmt:'RSS 2.0', conf:'new', note:'Not confirmed' },
+  { id:'dstar', name:'The Daily Star', news:1, n:1, section:'South Asia', h:95, feed:'thedailystar.net/rss.xml', fmt:'RSS 2.0', conf:'new', note:'Not confirmed' },
+  { id:'ktm',   name:'Kathmandu Post', news:1, n:1, section:'South Asia', h:30, feed:'kathmandupost.com/rss', fmt:'RSS 2.0', conf:'new', note:'Not confirmed' },
+  { id:'afn',   name:'Africanews', news:1, n:1, section:'Africa', h:55, feed:'africanews.com/feed/rss', fmt:'RSS 2.0', conf:'new', note:'Not confirmed' },
+  { id:'f24a',  name:'France 24 Africa', news:1, n:1, section:'Africa', h:215, feed:'france24.com/en/africa/rss', fmt:'RSS 2.0', conf:'ok', note:'Listed as working in a feed directory' },
+  { id:'vao',   name:'VOA Africa', news:1, n:1, section:'Africa', h:300, feed:'voaafrica.com/api/', fmt:'RSS 2.0', conf:'warn', note:'API endpoint returns RSS; pick a section feed' },
+  { id:'dmv',   name:'Daily Maverick', news:1, n:1, section:'Africa', h:120, feed:'dailymaverick.co.za/dmrss/', fmt:'RSS 2.0', conf:'new', note:'Not confirmed' },
+  { id:'rfe',   name:'RFE/RL', news:1, n:1, section:'Europe', h:80, feed:'rferl.org/api/…', fmt:'RSS 2.0', conf:'ok', note:'Feed paths are opaque ids; copy one from the site' },
+  { id:'eun',   name:'Euronews', news:1, n:1, section:'Europe', h:230, feed:'euronews.com/rss', fmt:'RSS 2.0', conf:'new', note:'Not confirmed' },
+  { id:'kyi',   name:'Kyiv Independent', news:1, n:1, section:'Europe', h:60, feed:'kyivindependent.com/news-archive/rss', fmt:'RSS 2.0', conf:'new', note:'Not confirmed' },
+];
+const byId = Object.fromEntries(S.map(s => [s.id, s]));
+
+const P = [
+  ['pz','A deep dive into a browser sandbox escape chain','3h','Security','Write-up'],
+  ['tb','Fuzzing a Rust parser: what the harness missed','5h','Security','Write-up'],
+  ['cr','Internet traffic and outages this quarter','9h','Security','Report'],
+  ['hn','Why a small team moved off microservices','1h','Community', {pts:612, com:287}],
+  ['hn','Show: a SQLite extension for vector search','4h','Community', {pts:341, com:96}],
+  ['hn','Postmortem of a 40 minute global outage','7h','Community', {pts:488, com:203}],
+  ['se','Do coding agents repair flaky tests?','6h','Software engineering', {id:'2610.04213', au:'Chen, Okafor, et al.'}],
+  ['se','An empirical study of dependency pinning in CI','6h','Software engineering', {id:'2610.04187', au:'Larsen, Iyer'}],
+  ['na','A model of how protein folding intermediates form','12h','AI and ML', {id:'Nature', au:'Research article'}],
+  ['ep','How much training compute was used for frontier models in 2026','1d','AI and ML', {id:'Data insight', au:'Epoch AI'}],
+  ['hf','Open evaluation harness for long-context models','2d','AI and ML',{}],
+  ['cf','Rolling out post-quantum signatures at the edge','2d','Infrastructure',{}],
+  /* news */
+  ['hindu','Parliament committee takes up data protection rules','2h','South Asia',{}],
+  ['dawn','Floods displace thousands in southern districts','3h','South Asia',{}],
+  ['dstar','Garment exporters weigh new tariff schedule','5h','South Asia',{}],
+  ['ktm','Hydropower exports to the grid resume after repairs','8h','South Asia',{}],
+  ['afn','Regional bloc agrees on a shared payments system','1h','Africa',{}],
+  ['f24a','Peace talks resume after a three week pause','4h','Africa',{}],
+  ['dmv','Power utility publishes a new outage schedule','6h','Africa',{}],
+  ['vao','Election commission certifies preliminary results','10h','Africa',{}],
+  ['rfe','Energy ministers meet over winter gas supply','1h','Europe',{}],
+  ['eun','EU leaders open summit on defence spending','3h','Europe',{}],
+  ['kyi','Air raid alerts across several regions overnight','5h','Europe',{}],
+  ['bbc','Markets steady ahead of central bank decision','2h','World',{}],
+  ['gdn','Climate talks near a deadline with finance unresolved','4h','World',{}],
+  ['sc','Regional trade ministers sign a supply chain pact','6h','Asia',{}],
+  ['cnn','Oil edges higher as inventories fall','3h','Business',{}],
+];
+
+const STORIES = [
+  { r:'Europe',     t:'EU leaders open summit on defence spending', o:['eun','rfe','bbc','gdn'] },
+  { r:'South Asia', t:'Floods displace thousands across the delta', o:['dawn','dstar','hindu'] },
+  { r:'Africa',     t:'Regional bloc agrees on a shared payments system', o:['afn','f24a','dmv'] },
+];
+
+const CATS = ['All','AI and ML','Infrastructure','Data','Languages','Security','Software engineering','Community'];
+const NEW_CATS = new Set(['Security','Software engineering','Community']);
+const SECTIONS = ['All regions','World','Business','Politics','Asia','South Asia','Africa','Europe'];
+const NEW_SECTIONS = new Set(['South Asia','Africa','Europe']);
+
+let st = { news:false, cat:'All', sec:'All regions', src:'', q:'', shown:12 };
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+function disc(s, size) { const d = el('span','disc', s.name.replace(/[^A-Za-z]/g,'').slice(0,2)); d.style.setProperty('--h', s.h); return d; }
+function chip(label, pressed, isNew, fn) {
+  const b = el('button','chip'); b.type='button'; b.setAttribute('aria-pressed', String(pressed));
+  b.append(label); if (isNew) b.append(el('span','dot')); b.addEventListener('click', fn); return b;
+}
+
+function visibleSources() {
+  return S.filter(s => {
+    if (!!s.news !== st.news) return false;
+    if (!st.news && st.cat !== 'All' && s.cat !== st.cat) return false;
+    if (st.news && st.sec !== 'All regions' && s.section !== st.sec) return false;
+    return true;
+  });
+}
+
+function renderChips() {
+  const cats = $('cats'); cats.replaceChildren();
+  cats.append(chip('All', !st.news && st.cat==='All', false, () => set({news:false, cat:'All', src:''})));
+  CATS.slice(1).forEach(c => cats.append(chip(c, !st.news && st.cat===c, NEW_CATS.has(c), () => set({news:false, cat:c, src:''}))));
+  cats.append(el('span','rule'));
+  cats.append(chip('News', st.news, false, () => set({news:!st.news, sec:'All regions', src:''})));
+
+  $('sections-wrap').hidden = !st.news;
+  const secs = $('sections'); secs.replaceChildren();
+  SECTIONS.forEach(x => secs.append(chip(x, st.sec===x, NEW_SECTIONS.has(x), () => set({sec:x, src:''}))));
+}
+
+function renderRail() {
+  const rail = $('rail'); rail.replaceChildren();
+  const all = el('button','src all','All'); all.type='button'; all.setAttribute('aria-pressed', String(!st.src));
+  all.addEventListener('click', () => set({src:''})); rail.append(all);
+  visibleSources().forEach(s => {
+    const b = el('button','src'); b.type='button'; b.setAttribute('aria-pressed', String(st.src===s.id));
+    b.append(disc(s), s.name); if (s.n) b.append(el('span','dot'));
+    b.addEventListener('click', () => set({src: st.src===s.id ? '' : s.id})); rail.append(b);
+  });
+  $('src-label').textContent = (st.news ? 'Outlets' : 'Sources') + ' · ' + visibleSources().length;
+}
+
+function renderStories() {
+  const wrap = $('strip-wrap'); wrap.hidden = !st.news;
+  const ul = $('stories'); ul.replaceChildren();
+  STORIES.filter(s => st.sec==='All regions' || s.r===st.sec).forEach(s => {
+    const li = el('li','story');
+    li.append(el('span','region', s.r), el('h3', null, s.t));
+    const by = el('div','by'); s.o.forEach(id => by.append(disc(byId[id])));
+    by.append(el('span','t', s.o.length + ' outlets')); li.append(by); ul.append(li);
+  });
+  if (!ul.children.length) wrap.hidden = true;
+}
+
+function postRow(p) {
+  const [id, title, age, tag, x] = p; const s = byId[id];
+  const li = el('li','post');
+  li.append(disc(s));
+  const top = el('div','top'); top.append(el('b',null,s.name));
+  const t = el('span','tag'+(tag==='Security'?' sec':''), tag); top.append(t);
+  if (s.n) top.append(el('span','newpill','NEW SOURCE'));
+  li.append(top, el('span','age',age), el('h2',null,title));
+  const meta = el('div','meta');
+  if (id==='hn') {
+    const sc = el('span','score'); sc.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 4 3 20h18z"/></svg>'; sc.append(String(x.pts)); meta.append(sc);
+    const a = el('a',null,x.com+' comments'); a.href='#'; a.addEventListener('click',e=>e.preventDefault()); meta.append(a);
+    meta.append(el('span',null,'Link opens the article, not the thread'));
+  } else if (id==='se' || id==='na' || id==='ep') {
+    if (x.id) meta.append(el('span','tag id', x.id)); if (x.au) meta.append(el('span',null,x.au));
+    if (id==='se') meta.append(el('span',null,'New this week'));
+  } else if (s.news) {
+    meta.append(el('span',null,s.section));
+  }
+  li.append(meta);
+  const wide = li.querySelector('.age'); wide.style.gridColumn='3'; wide.style.gridRow='1';
+  return li;
+}
+
+function renderPosts() {
+  const allowed = new Set(visibleSources().map(s => s.id));
+  let rows = P.filter(p => allowed.has(p[0]) && (!st.src || p[0]===st.src));
+  const q = st.q.trim().toLowerCase();
+  if (q) rows = rows.filter(p => p[1].toLowerCase().includes(q) || byId[p[0]].name.toLowerCase().includes(q));
+  const ul = $('posts'); ul.replaceChildren(...rows.slice(0, st.shown).map(postRow));
+  $('count').textContent = rows.length + ' posts';
+  $('more').hidden = rows.length <= st.shown;
+  const hint = $('hint');
+  const msgs = [];
+  if (st.cat==='Security' && !st.news) msgs.push('Security groups hand-written technical posts. Cloudflare Radar is mostly reports, so its rows say Report.');
+  if (st.cat==='Community' && !st.news) msgs.push('Community posts link to the article. The score and comment count come from the feed, and the comments link opens the thread.');
+  if (st.cat==='Software engineering' && !st.news) msgs.push('Only papers new this week are listed. arXiv re-announces revised papers, which would flood the list.');
+  if (st.news && ['South Asia','Africa','Europe'].includes(st.sec)) msgs.push('Each outlet counts once toward a story. Regional wire copy still counts as several outlets.');
+  hint.hidden = !msgs.length; hint.textContent = msgs.join(' ');
+  if (!rows.length) { const li = el('li','post'); li.style.gridTemplateColumns='1fr'; li.append(el('h2',null,'No posts match.')); ul.append(li); }
+}
+
+function renderTable() {
+  const tb = $('srctable'); tb.replaceChildren();
+  const list = S.filter(s => s.n);
+  $('srcsum').textContent = 'Sources · ' + S.length + ' · ' + list.length + ' new, feeds to check';
+  list.forEach(s => {
+    const tr = el('tr'); const n = el('td'); const b = el('b',null,s.name); n.append(b);
+    const sub = el('div'); sub.style.cssText='color:var(--muted);font-size:12px;margin-top:2px'; sub.textContent = s.note; n.append(sub);
+    const u = el('td','url', s.feed); const f = el('td',null,s.fmt);
+    const labels = { ok:['ok','Path confirmed'], warn:['warn','Likely, check'], new:['new','Unconfirmed'] };
+    const [cls,label] = labels[s.conf]; const stc = el('td'); const sp = el('span','st '+cls); sp.append(el('i'), label); stc.append(sp);
+    tr.append(n,u,f,stc); tb.append(tr);
+  });
+}
+
+function set(patch) { Object.assign(st, patch, { shown:12 }); render(); }
+function render() { renderChips(); renderRail(); renderStories(); renderPosts(); }
+
+$('q').addEventListener('input', e => set({ q:e.target.value }));
+$('more').addEventListener('click', () => { st.shown += 20; renderPosts(); });
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', String(x===t)));
+}));
+renderTable(); render();
+</script>
+</body>
+</html>
