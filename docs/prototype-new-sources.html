@@ -132,8 +132,7 @@
   </div>
   <input id="q" class="search" type="search" placeholder="Search posts" aria-label="Search posts" autocomplete="off">
 
-  <div class="chips" id="parents" role="group" aria-label="Area"></div>
-  <div id="sections-wrap"><div class="label" id="sec-label">Topics</div><div class="chips" id="sections" role="group" aria-label="Topic"></div></div>
+  <div class="chips" id="parents" role="group" aria-label="Area and topic"></div>
   <div class="label" id="src-label">Sources</div>
   <div class="rail" id="rail" role="group" aria-label="Filter by source"></div>
 
@@ -288,10 +287,11 @@ function renderChips() {
   const par = $('parents'); par.replaceChildren();
   PARENTS.forEach(p => par.append(chip(p.label, st.parent===p.id, p.isNew, () => set({parent:p.id, topic:'', src:''}))));
 
+  /* One row, like the live page: parents, a thin line, then the topics of the chosen parent. */
   const p = cur();
-  $('sec-label').textContent = p.title;
-  const secs = $('sections'); secs.replaceChildren();
-  secs.append(chip(p.all, !st.topic, false, () => set({topic:'', src:''})));
+  const secs = par;
+  secs.append(el('span','rule'));
+  secs.append(chip('All', !st.topic, false, () => set({topic:'', src:''})));
   p.topics.forEach(x => {
     const count = S.filter(s => parentOf(s) === st.parent && topicOf(s) === x).length;
     const c = chip(x, st.topic===x, p.fresh.includes(x) && count > 0, () => set({topic:x, src:''}));
@@ -366,7 +366,6 @@ function renderPosts() {
   if (st.parent==='tech' && st.topic==='Community') msgs.push('Community posts link to the article. The score and comment count come from the feed, and the comments link opens the thread.');
   if (st.parent==='tech' && st.topic==='Software engineering') msgs.push('Only papers new this week are listed. arXiv re-announces revised papers, which would flood the list.');
   if (st.parent==='news' && ['South Asia','Africa','Europe'].includes(st.topic)) msgs.push('Each outlet counts once toward a story. Regional wire copy still counts as several outlets.');
-  if (st.parent==='env') msgs.push('Environment works like News: stories covered by two or more outlets are grouped, and each outlet counts once. Journals and NASA are listed but never counted, since a paper is not a second outlet. Europe has no source yet.');
   hint.hidden = !msgs.length; hint.textContent = msgs.join(' ');
   if (!rows.length) { const li = el('li','post'); li.style.gridTemplateColumns='1fr'; li.append(el('h2',null,'No posts match.')); ul.append(li); }
 }
