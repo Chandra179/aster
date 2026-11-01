@@ -79,6 +79,18 @@ function redirect(location: string, cookies: string[] = []): Response {
   return new Response(null, { status: 302, headers });
 }
 
+// Where to send the reader after signing in: the page they came from (`?next=/?news=1&story=...`). Only the home page with a
+// query string is allowed, so the sign-in cannot be used to send someone to another site or to another route of this one.
+export function safeNext(raw: string | null | undefined): string {
+  if (!raw || raw.length > 1200 || !raw.startsWith('/') || /[\u0000-\u001f\u007f\\]/.test(raw)) return '/';
+  try {
+    const url = new URL(raw, 'https://site.invalid');
+    return url.origin === 'https://site.invalid' && url.pathname === '/' ? `/${url.search}` : '/';
+  } catch {
+    return '/';
+  }
+}
+
 export async function handleLogin(request: Request, env: AuthEnv): Promise<Response> {
   if (!authEnabled(env)) return json({ error: 'Sign-in is not configured' }, 503);
   const state = randomToken();
@@ -96,8 +108,11 @@ export async function handleLogin(request: Request, env: AuthEnv): Promise<Respo
     code_challenge_method: 'S256',
     prompt: 'select_account',
   }).toString();
-  // The state, verifier and nonce ride in a short-lived cookie that only the callback path receives.
-  const cookie = serializeCookie(OAUTH_COOKIE, `${state}.${verifier}.${nonce}`, {
+  // The state, verifier and nonce ride in a short-lived cookie that only the callback path receives, and so does the page to
+  // return to (base64url, which has no dots, as a fourth part; absent when the reader came from the home page).
+  const next = safeNext(new URL(request.url).searchParams.get('next'));
+  const back = next === '/' ? '' : `.${base64url(new TextEncoder().encode(next))}`;
+  const cookie = serializeCookie(OAUTH_COOKIE, `${state}.${verifier}.${nonce}${back}`, {
     path: '/auth',
     maxAge: 600,
     secure: isSecure(request),
@@ -122,7 +137,7 @@ export async function handleCallback(
   };
 
   if (url.searchParams.get('error')) return fail('access was denied');
-  const [state, verifier, nonce] = (parseCookies(request.headers.get('cookie'))[OAUTH_COOKIE] ?? '').split('.');
+  const [state, verifier, nonce, back] = (parseCookies(request.headers.get('cookie'))[OAUTH_COOKIE] ?? '').split('.');
   const code = url.searchParams.get('code');
   if (!state || !verifier || !nonce || !code || url.searchParams.get('state') !== state) {
     return fail('the sign-in request expired or did not match. Try again.');
@@ -179,7 +194,13 @@ export async function handleCallback(
     console.error('sign-in database error', err);
     return fail('could not save the account');
   }
-  return redirect('/', [session, clearCookie(OAUTH_COOKIE, request, '/auth')]);
+  let next = '/';
+  try {
+    if (back) next = safeNext(new TextDecoder().decode(Uint8Array.from(atob(back.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
+  } catch {
+    // A cookie that does not decode goes to the home page.
+  }
+  return redirect(next, [session, clearCookie(OAUTH_COOKIE, request, '/auth')]);
 }
 
 export async function getSessionUser(request: Request, env: AuthEnv, now: number = Date.now()): Promise<SessionUser | null> {

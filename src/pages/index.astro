@@ -310,7 +310,10 @@ const tabBtn =
     const { authEnabled, user } = me;
     syncKnown = true;
     myFeedsHint.hidden = !authEnabled || !!user;
-    if (!user) return;
+    if (!user) {
+      resumeSummary = false;
+      return;
+    }
     signedIn = true;
     myFeeds.hidden = false;
     // A story that is already picked looks for its summary now that the reader is known.
@@ -375,6 +378,8 @@ const tabBtn =
   let newsSection = '';
   // The id (see StoryCard) of the story picked in the strip.
   let newsStory = '';
+  // Set by a link back from signing in (?summarise=1): the picked story's summary is then written or shown without a press.
+  let resumeSummary = false;
   let selected = new Set<string>();
   // Every source is unticked: no post matches. (An empty `selected` means all sources.)
   let noSources = false;
@@ -724,8 +729,12 @@ const tabBtn =
     // Signed out: one button and nothing else; the reader has just pressed Summarise, so the reason is clear.
     if (panel.kind === 'signin') {
       const box = el('div', panelClass('plain'));
-      const b = el('button', 'inline-flex h-11 w-full items-center justify-center gap-3 rounded-full border border-zinc-300 bg-white px-5 text-sm font-semibold text-zinc-900 hover:bg-zinc-50');
-      b.setAttribute('type', 'button');
+      // Straight to Google, and back to this same story with its summary opening (see `resumeSummary`).
+      const b = document.createElement('a');
+      b.className = 'inline-flex h-11 w-full items-center justify-center gap-3 rounded-full border border-zinc-300 bg-white px-5 text-sm font-semibold text-zinc-900 no-underline hover:bg-zinc-50';
+      const back = new URLSearchParams(location.search);
+      back.set('summarise', '1');
+      b.href = `/auth/login?next=${encodeURIComponent(`/?${back}`)}`;
       b.setAttribute('data-story-signin', '');
       b.innerHTML = `${GOOGLE_G}<span>Sign in with Google</span>`;
       box.append(b);
@@ -746,6 +755,11 @@ const tabBtn =
       return;
     }
     const key = storyKey(picked);
+    if (resumeSummary && signedIn) {
+      resumeSummary = false;
+      void summariseStory(picked);
+      return;
+    }
     if (signedIn && !storyLooked.has(key)) {
       storyLooked.add(key);
       void lookupStory(picked, key);
@@ -792,8 +806,6 @@ const tabBtn =
       storySum.focus();
     } else if (button.hasAttribute('data-story-retry')) {
       void summariseStory(picked);
-    } else if (button.hasAttribute('data-story-signin')) {
-      (document.getElementById('signin-dialog') as HTMLDialogElement | null)?.showModal();
     }
   });
 
@@ -1702,6 +1714,7 @@ const tabBtn =
     useLane(newsOn && hasEnvironment && params.get('lane') === 'environment' ? 'environment' : 'news');
     newsSection = newsOn && sectionsOf(newsLane).includes(params.get('section') ?? '') ? params.get('section')! : '';
     newsStory = newsOn ? (params.get('story') ?? '').slice(0, 200) : '';
+    resumeSummary = newsOn && !!newsStory && params.get('summarise') === '1';
     if (newsStory && !newsCards.some((c) => c.id === newsStory)) newsStory = '';
     if (newsOn) chosen = new Set();
     noSources = !newsOn && params.get('source') === 'none';

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handleCallback, handleLogin, handleLogout, pkceChallenge, sessionCookieName, verifyIdTokenClaims, type AuthEnv } from './auth.ts';
+import { handleCallback, handleLogin, handleLogout, pkceChallenge, safeNext, sessionCookieName, verifyIdTokenClaims, type AuthEnv } from './auth.ts';
 import { endlessUpload } from './test-upload.ts';
 import { MAX_SAVED, handleGetState, handleMeWithState, handlePostState, parseChanges, parseSaves } from './state.ts';
 import { parseCookies, serializeCookie } from './http.ts';
@@ -350,4 +350,34 @@ test('state: an upload that never ends is refused after a bounded read, and a no
   assert.ok(new TextEncoder().encode(JSON.stringify({ changes: [], saves })).length > 256 * 1024, 'bigger than a plain 256 KiB cap, so the test means something');
   assert.equal((await handlePostState(batch, env, NOW)).status, 200);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM article_state WHERE archived_at IS NOT NULL').get() as { n: number }).n, 500);
+});
+
+test('safeNext only lets the home page with a query string through', () => {
+  assert.equal(safeNext('/?news=1&story=Port%20strike&summarise=1'), '/?news=1&story=Port%20strike&summarise=1');
+  assert.equal(safeNext('/'), '/');
+  for (const bad of ['', null, undefined, 'https://evil.example/', '//evil.example/', '/\\evil.example', '/api/state', '/auth/logout', '/?x=1\n', 'javascript:alert(1)', '/' + 'a'.repeat(1300)]) {
+    assert.equal(safeNext(bad as string), '/', String(bad));
+  }
+});
+
+test('signing in from a story page comes back to that page, and a tampered return path goes to the home page', async () => {
+  const env = envWith(fakeD1().d1);
+  const back = async (next: string | null, tamper = false) => {
+    const login = await handleLogin(new Request(`${ORIGIN}/auth/login${next === null ? '' : `?next=${encodeURIComponent(next)}`}`), env);
+    const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
+    let oauth = cookieOf(login, 'oauth')!;
+    const nonce = oauth.split('.')[2];
+    if (tamper) oauth = `${oauth.split('.').slice(0, 3).join('.')}.${Buffer.from('//evil.example/').toString('base64url')}`;
+    const res = await handleCallback(
+      new Request(`${ORIGIN}/auth/callback?code=abc&state=${state}`, { headers: { cookie: `oauth=${oauth}` } }),
+      env,
+      async () => Response.json({ id_token: idToken(claimsFor(nonce)) }),
+      NOW,
+    );
+    return res.headers.get('location');
+  };
+  assert.equal(await back('/?news=1&story=Port%20strike&summarise=1'), '/?news=1&story=Port%20strike&summarise=1');
+  assert.equal(await back(null), '/');
+  assert.equal(await back('https://evil.example/'), '/');
+  assert.equal(await back('/?news=1', true), '/', 'a cookie that was changed is not followed');
 });

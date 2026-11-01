@@ -377,7 +377,7 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
-  it('signed out, Summarise shows one sign-in button and sends nothing', async () => {
+  it('signed out, Summarise asks the reader to sign in and sends nothing', async () => {
     const { page, context, problems } = await open('/');
     await waitForRows(page, 20);
     await rows(page).first().locator('[data-summarise]').click();
@@ -455,13 +455,34 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
-  it('signed out, Summarise shows one sign-in button and sends nothing', async () => {
+  it('signed out, a story\'s Summarise shows one sign-in link that goes straight to Google and back to this story, and sends nothing', async () => {
     const { page, context, problems } = await openStory({});
     await page.click('#story-sum');
-    await page.getByRole('button', { name: 'Sign in with Google' }).waitFor();
-    // One button and nothing else.
+    const link = page.getByRole('link', { name: 'Sign in with Google' });
+    await link.waitFor();
+    // One link and nothing else.
     assert.equal((await page.locator('#story-panel').innerText()).trim(), 'Sign in with Google');
+    const href = (await link.getAttribute('href'))!;
+    assert.ok(href.startsWith('/auth/login?next='), href);
+    const next = new URL(decodeURIComponent(href.slice('/auth/login?next='.length)), 'http://x');
+    assert.equal(next.pathname, '/');
+    assert.equal(next.searchParams.get('news'), '1');
+    assert.equal(next.searchParams.get('summarise'), '1');
+    assert.ok(next.searchParams.get('story'), 'the story is in the address it returns to');
     assert.deepEqual(behaviour.storyRequests, []);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('coming back from signing in with ?summarise=1 writes the picked story\'s summary without a press', async () => {
+    const first = await openStory({ signedIn: true });
+    const story = new URL(first.page.url()).searchParams.get('story')!;
+    await first.context.close();
+    const { page, context, problems } = await open(`/?news=1&story=${encodeURIComponent(story)}&summarise=1`, { stories: true, signedIn: true });
+    await page.getByText('Story point one').waitFor();
+    // A free look may come first; what matters is that exactly one summary is written, with no click.
+    assert.deepEqual(behaviour.storyRequests.map((b) => JSON.parse(b).make).filter(Boolean), [true]);
+    await page.waitForFunction(() => !location.search.includes('summarise'));
     assert.deepEqual(problems, []);
     await context.close();
   });
