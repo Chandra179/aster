@@ -23,7 +23,7 @@ const HOUR = 3_600_000;
 
 // ---- fixtures ----------------------------------------------------------------------------------------------------------
 
-interface Post { source: string; title: string; link: string; date: string; summary: string; categories?: string[]; section?: string }
+interface Post { source: string; title: string; link: string; date: string; summary: string; categories?: string[]; section?: string; lane?: string }
 
 // Topics need 10 posts to get a chip (MIN_TOPIC_POSTS), and a page is 20 posts, so: 12 + 12 posts, 20 of them on the first page.
 const BLOG_SOURCES: [string, string][] = [['OpenAI', 'AI and ML'], ['Hugging Face', 'AI and ML'], ['Netflix', 'Infrastructure'], ['Cloudflare', 'Infrastructure']];
@@ -51,7 +51,7 @@ function blogPosts(now: number): Post[] {
 
 function newsPosts(now: number): Post[] {
   const rows: [string, string][] = [['BBC News', 'World'], ['The Guardian', 'World'], ['BBC News', 'Business'], ['The Guardian', 'Business']];
-  return rows.map(([source, section], i) => ({
+  return rows.map<Post>(([source, section], i) => ({
     source,
     section,
     title: `${section} headline ${i + 1}`,
@@ -68,7 +68,10 @@ function newsPosts(now: number): Post[] {
       date: new Date(now - i * HOUR).toISOString(),
       summary: '',
     })),
-  );
+  ).concat([
+    // A broad feed (topicalOnly): a post no Environment word list matches is left out of the view.
+    { source: 'BBC Science & Environment', section: 'Global', lane: 'environment', title: 'Slovenian space scientist honoured', link: 'https://climate.example.com/offtopic', date: new Date(now).toISOString(), summary: 'Two men have had asteroids named in their honour.' } as Post,
+  ]);
 }
 
 // News posts for the story tests: 14 other outlets, so the pair of outlets that share a vector stands out from the rest (a
@@ -327,6 +330,7 @@ describe('page script', { skip }, () => {
     // about both, so it sits under both chips.
     assert.equal(await page.locator('button[data-section-lane="environment"]:visible').count(), 2);
     assert.equal(await page.locator('button[data-section="Wildfires"]').isVisible(), true);
+    assert.equal((await page.locator('#reads-list').innerText()).includes('Slovenian space scientist'), false, 'a broad feed\'s off-topic post is left out');
     await page.click('button[data-section="Wildfires"]');
     await waitForRows(page, 3);
     await page.click('button[data-section="Extreme weather"]');

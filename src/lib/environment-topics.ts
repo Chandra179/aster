@@ -12,28 +12,39 @@ const RULES: [topic: string, words: string[]][] = [
     'hurricane', 'typhoon', 'cyclone', 'storm', 'flood', 'drought', 'heatwave', 'heat wave', 'extreme heat', 'monsoon',
     'tornado', 'landslide', 'cold snap', 'extreme weather', 'el nino', 'la nina', 'wildfire weather',
   ]],
+  ['Climate science', [
+    'climate change', 'climate crisis', 'global warming', 'warming', 'warmed', 'warmer', 'hotter', 'temperature', 'heat',
+    'climate science', 'climate model', 'tipping point', 'ice age', 'record heat', 'hottest',
+  ]],
   ['Oceans and ice', [
     'ocean', 'sea level', 'coral', 'marine', 'fisheries', 'fishing', 'reef', 'glacier', 'ice sheet', 'sea ice', 'arctic',
     'antarctic', 'polar', 'permafrost', 'coastal', 'whale', 'shark', 'seabed', 'deep sea', 'plastic pollution',
   ]],
   ['Forests and land', [
     'forest', 'deforestation', 'rainforest', 'amazon', 'logging', 'peatland', 'mangrove', 'soil', 'agriculture', 'farming',
-    'farmland', 'land use', 'palm oil', 'reforestation', 'savanna', 'wetland', 'desertification', 'indigenous land',
+    'farmland', 'mining', 'land use', 'palm oil', 'reforestation', 'savanna', 'wetland', 'desertification', 'indigenous land',
   ]],
   ['Biodiversity', [
     'biodiversity', 'species', 'extinction', 'endangered', 'wildlife', 'poaching', 'conservation', 'habitat', 'ecosystem',
     'pollinator', 'bird', 'elephant', 'tiger', 'orangutan', 'jaguar', 'primate', 'amphibian', 'protected area',
+    'nature loss', 'nature recovery', 'nature restoration', 'nature reserve', 'rewilding', 'beetle', 'insect', 'butterfly', 'damselfly',
+    'dragonfly', 'rhino', 'cheetah', 'lemur', 'leopard', 'giraffe', 'turtle', 'frog', 'wolf', 'birding', 'primates', 'wild animals',
+  ]],
+  ['Pollution and waste', [
+    'pollution', 'pollutant', 'microplastic', 'plastic', 'e-waste', 'electronic waste', 'waste', 'wastewater', 'spill', 'oil spill',
+    'toxic', 'contamination', 'contaminated', 'landfill', 'recycling', 'pesticide', 'sewage', 'pfas', 'forever chemical',
   ]],
   ['Water', ['water', 'river', 'lake', 'groundwater', 'aquifer', 'dam', 'drinking water', 'sanitation', 'irrigation', 'freshwater']],
   ['Emissions and energy', [
     'emissions', 'emission', 'greenhouse gas', 'carbon', 'co2', 'methane', 'net zero', 'net-zero', 'decarbonis', 'decarboniz',
     'fossil fuel', 'coal', 'oil and gas', 'solar', 'wind power', 'wind farm', 'renewable', 'electric vehicle', 'battery',
-    'nuclear', 'hydrogen', 'power plant', 'energy transition', 'lng', 'carbon capture', 'carbon market', 'offset',
+    'nuclear', 'hydrogen', 'power plant', 'energy transition', 'lng', 'carbon capture', 'carbon market', 'offset', 'energy', 'electricity', 'power grid', 'data center', 'data centre', 'energy crisis',
+    'heating oil',
   ]],
   ['Climate policy', [
     'cop2', 'cop3', 'cop1', 'unfccc', 'paris agreement', 'climate talks', 'climate summit', 'climate finance', 'loss and damage',
     'treaty', 'negotiat', 'ndc', 'climate policy', 'climate law', 'climate target', 'ipcc', 'subsidy', 'subsidies', 'climate fund',
-    'climate action', 'lawsuit', 'ruling', 'court', 'minister', 'government',
+    'climate action', 'lawsuit', 'ruling', 'court', 'minister', 'government', 'epa', 'congress', 'midterm', 'election',
   ]],
 ];
 

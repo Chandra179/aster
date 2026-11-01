@@ -48,3 +48,14 @@ test('a cap of 1 gives every post a single topic, as the first version did', () 
   assert.deepEqual(envTopics({ title: 'Wildfire smoke sends air quality to its worst level' }, 1), ['Wildfires']);
   assert.equal(envTopic({ title: 'Wildfire smoke sends air quality to its worst level' }), 'Wildfires');
 });
+
+// Real Environment posts (from the live /api/news on 1 Nov 2026), each with the topics a reader would accept as the main one.
+// The labels are a first pass, not a ground truth: they exist so a change to the word lists shows what it moved.
+import labels from '../../worker/eval/environment-labels.json' with { type: 'json' };
+
+test('real posts land under a topic a reader would accept, and few fall under Other', () => {
+  const wrong = labels.filter((l) => !l.accept.includes(envTopics(l)[0]!)).map((l) => l.title);
+  assert.deepEqual(wrong, []);
+  const other = labels.filter((l) => envTopics(l)[0] === 'Other').length;
+  assert.ok(other / labels.length < 0.25, `${other} of ${labels.length} fall under Other`);
+});

@@ -15,6 +15,8 @@ export interface NewsSource {
   lane?: Lane;
   // 'research' for a journal or an agency: listed in its view, but never counted as an outlet covering a story.
   role?: 'outlet' | 'research';
+  // A broad feed (a general science or environment section): its posts show only if they match an Environment topic.
+  topicalOnly?: boolean;
   // Where the outlet is based. Stories covered from several countries rank higher.
   country?: string;
   // A square icon (128 px, under /logos/news/icons/) for the chips, story cards and Sources list. Drawn as a one-colour

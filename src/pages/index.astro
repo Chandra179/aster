@@ -14,10 +14,10 @@ const sourceMeta = Object.fromEntries(
 // The news outlets for the Sources list (an outlet's feeds count as one), known at build time so the list needs no request.
 // The Environment view's outlets (environment-sources.json) are listed after the news ones; `research` outlets (journals, agencies) are never counted as covering a story.
 const outletMeta = [...[...newsSources.map((n) => ({ ...n, lane: 'news', role: '' })), ...envSources.map((n) => ({ ...n, lane: 'environment', role: (n as { role?: string }).role ?? '' }))].reduce((byOutlet, n) => {
-  const o = byOutlet.get(n.outlet) ?? { outlet: n.outlet, lane: n.lane, research: n.role === 'research', country: n.country ?? '', icon: (n as { icon?: string }).icon ?? '', iconColor: (n as { iconColor?: string }).iconColor ?? '', iconOriginal: !!(n as { iconOriginal?: boolean }).iconOriginal, feeds: [] as string[] };
+  const o = byOutlet.get(n.outlet) ?? { outlet: n.outlet, lane: n.lane, research: n.role === 'research', topicalOnly: !!(n as { topicalOnly?: boolean }).topicalOnly, country: n.country ?? '', icon: (n as { icon?: string }).icon ?? '', iconColor: (n as { iconColor?: string }).iconColor ?? '', iconOriginal: !!(n as { iconOriginal?: boolean }).iconOriginal, feeds: [] as string[] };
   o.feeds.push(n.name);
   return byOutlet.set(n.outlet, o);
-}, new Map<string, { outlet: string; lane: string; research: boolean; country: string; icon: string; iconColor: string; iconOriginal: boolean; feeds: string[] }>()).values()];
+}, new Map<string, { outlet: string; lane: string; research: boolean; topicalOnly: boolean; country: string; icon: string; iconColor: string; iconOriginal: boolean; feeds: string[] }>()).values()];
 
 // The sites Summarise may fetch (the same list the Worker checks): a post that links anywhere else gets no button.
 const summaryHosts = allowedHosts(sources);
@@ -396,12 +396,14 @@ const tabBtn =
     Object.entries(JSON.parse($('source-meta').textContent ?? '{}')),
   );
   const summaryHosts: string[] = JSON.parse($('summary-hosts').textContent ?? '[]');
-  const newsMeta: { outlet: string; lane: Lane; research: boolean; country: string; icon: string; iconColor: string; iconOriginal: boolean; feeds: string[] }[] = JSON.parse($('news-outlets').textContent ?? '[]');
+  const newsMeta: { outlet: string; lane: Lane; research: boolean; topicalOnly: boolean; country: string; icon: string; iconColor: string; iconOriginal: boolean; feeds: string[] }[] = JSON.parse($('news-outlets').textContent ?? '[]');
   // Outlets draw their square icon where a tech source draws its glyph (see logoEl): as a one-colour shape, or as it is.
   for (const o of newsMeta) if (o.icon) meta.set(o.outlet, o.iconOriginal ? { icon: o.icon } : { logo: o.icon, color: o.iconColor || undefined });
   const countryOf = new Map(newsMeta.map((o) => [o.outlet, o.country]));
   // Journals and agencies are listed but a paper is not a second outlet, so they are left out of the grouping.
   const researchOutlets = new Set(newsMeta.filter((o) => o.research).map((o) => o.outlet));
+  // Broad feeds (a general science section): a post none of the Environment word lists matches is left out.
+  const topicalOnly = new Set(newsMeta.filter((o) => o.topicalOnly).map((o) => o.outlet));
   const hasEnvironment = newsMeta.some((o) => o.lane === 'environment');
   const laneName = (lane: Lane) => (lane === 'environment' ? 'Environment' : 'News');
   function useLane(lane: Lane) {
@@ -918,7 +920,7 @@ const tabBtn =
       if (newsOn) render();
       return;
     }
-    newsItems = posts.items.filter((i) => isHttpUrl(i.link)).map((i) => {
+    newsItems = posts.items.filter((i) => isHttpUrl(i.link) && !(topicalOnly.has(i.source) && envTopics(i)[0] === 'Other')).map((i) => {
       // An environment post's chips are what it is about (up to MAX_ENV_TOPICS, the main one first), worked out here; a news
       // post keeps its outlet's section.
       const topics = laneOf(i) === 'environment' ? envTopics(i) : [i.section];

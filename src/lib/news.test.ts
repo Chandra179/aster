@@ -120,6 +120,14 @@ test('every environment feed has a known region and a country, and no name or ad
   assert.equal(new Set(urls).size, urls.length, 'duplicate feed url');
 });
 
+test('broad Environment feeds only show posts that match a topic, and an aggregator is not counted as an outlet', () => {
+  const by = (name: string) => envSources.find((f) => f.name === name) as { topicalOnly?: boolean; role?: string };
+  assert.equal(by('BBC Science & Environment').topicalOnly, true);
+  assert.equal(by('Guardian Environment').topicalOnly, true);
+  assert.equal(by('Mongabay').topicalOnly, undefined);
+  assert.equal(by('The Daily Climate').role, 'research');
+});
+
 test('a post with no lane is news', () => {
   assert.equal(laneOf({}), 'news');
   assert.equal(laneOf({ lane: 'environment' }), 'environment');
