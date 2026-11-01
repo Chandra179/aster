@@ -1,14 +1,15 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 // The SQL runs against real SQLite (node:sqlite) loaded with the real migrations. Tests skip on a Node without it.
 const sqlite = await import('node:sqlite').catch(() => null);
 export const skip = !sqlite && 'node:sqlite is not available';
 
+// Every migration, in the order wrangler applies them (by name).
+export const migrationFiles = (): string[] => readdirSync(new URL('../../migrations/', import.meta.url)).filter((f) => f.endsWith('.sql')).sort();
+
 export function fakeD1() {
   const db = new sqlite!.DatabaseSync(':memory:');
-  for (const file of ['0001_init.sql', '0002_saved.sql', '0003_user_feeds.sql', '0004_summaries.sql', '0005_news.sql', '0006_feed_usage.sql', '0007_embed_guard.sql']) {
-    db.exec(readFileSync(new URL(`../../migrations/${file}`, import.meta.url), 'utf8'));
-  }
+  for (const file of migrationFiles()) db.exec(readFileSync(new URL(`../../migrations/${file}`, import.meta.url), 'utf8'));
   const stmt = (sql: string, params: unknown[] = []) => ({
     bind: (...p: unknown[]) => stmt(sql, p),
     first: async () => db.prepare(sql).get(...(params as never[])) ?? null,

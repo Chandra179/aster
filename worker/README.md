@@ -127,7 +127,8 @@ day it makes at most `SUMMARY_PER_USER_DAY` (20 in wrangler.jsonc, 10 if unset) 
 To remove a summary you do not trust, delete its row; the next request makes a new one from the stored post:
 `npx wrangler d1 execute engineering-blog --remote -c worker/wrangler.jsonc --command "DELETE FROM summaries WHERE link = '<the post link>'"`.
 To look first: `SELECT link, created_at, bullets FROM summaries ORDER BY created_at DESC LIMIT 50`. Summaries made before the title and
-description came from the stored post (commit `ce33361`) could have been steered by the reader who asked; `DELETE FROM summaries` clears
-all of them (each is made again on demand, within the daily limits).
+description came from the stored post (commit `ce33361`) could have been steered by the reader who asked, so
+`migrations/0008_purge_old_summaries.sql` deletes every stored summary (run the migrations command; each summary is made again on
+demand, within the daily limits). A post that has dropped out of the list cannot be summarised again, so its summary is gone for good.
 A unit of the allowance is taken just before the model runs and given back only if the model errors, so a request that ends
 with no summary (the page text is not the article, or the reply is not bullets) still counts; an unreadable page does not.

@@ -56,7 +56,7 @@ worker/
   eval/stories.json      posts that must (and must not) be one Trending story, for tuning stories.ts
 scripts/                 trending-now.ts and stories-now.ts: print Trending with the site's own code, from live feeds or saved copies
   wrangler.jsonc, README.md
-migrations/              D1 schema 0001..0007
+migrations/              D1 schema 0001..0008
 docs/ai-classification-design.md
 public/                  logos, favicon, _headers (cache + security headers)
 ```

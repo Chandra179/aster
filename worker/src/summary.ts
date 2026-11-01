@@ -13,8 +13,10 @@ const MAX_TEXT_CHARS = 12000;
 const HEAD_CHARS = 10000;
 const MAX_DESCRIPTION_CHARS = 600;
 // Bump when the prompt or the text that goes to the model changes. A stored summary made under an older version is
-// made again the next time someone asks, if the daily limits allow.
-const PROMPT_VERSION = 3;
+// made again the next time someone asks, if the daily limits allow. (4: migration 0008 deleted every summary made before the
+// model was shown the stored post, not the page text the reader's request carried; a row written by the old code while that
+// deploy was rolling out is p3, so it counts as old.)
+const PROMPT_VERSION = 4;
 const MIN_TEXT_CHARS = 200;
 // 70 words is about 420 characters, and 3 of them need about 320 tokens.
 const MAX_BULLET_CHARS = 450;
