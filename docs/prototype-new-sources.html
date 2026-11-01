@@ -119,7 +119,7 @@
 <body>
 <main>
   <div class="proto">
-    <span><b>Prototype.</b> Posts below are sample text. New sources are marked with a red dot.</span>
+    <span><b>Prototype.</b> Posts below are sample text. New sources are marked with a red dot. Environment is global only.</span>
     <span class="legend"><span><span class="dot" style="display:inline-block;margin-right:6px"></span>New source</span><span id="count"></span></span>
   </div>
 
@@ -169,20 +169,11 @@ const S = [
   { id:'se',  name:'arXiv cs.SE', cat:'Software engineering', kind:'Research', n:1, h:300, feed:'rss.arxiv.org/rss/cs.SE', fmt:'RSS 2.0', conf:'ok', note:'Documented. Announces Sun to Thu 8pm ET. Hundreds a day: show new only' },
   { id:'ep',  name:'Epoch AI', cat:'AI and ML', kind:'Research', n:1, h:200, feed:'epoch.ai/rss.xml', fmt:'RSS 2.0', conf:'new', note:'Not confirmed. Fallback: epochai.substack.com/feed' },
 
-  /* environment: its own parent area, not filed under Tech */
-  /* section = region of coverage. role: 'outlet' counts toward a story, 'research' is listed but never counted. */
+  /* environment: its own parent chip, global only (no regions, no country shown). role 'research' is listed but never counted toward a story. */
   { id:'nasa', name:'NASA Earth Observatory', env:1, n:1, role:'research', section:'Global', h:240, feed:'earthobservatory.nasa.gov/feeds/earth-observatory.rss', fmt:'RSS 2.0', conf:'warn', note:'Listed as working by a feed directory, about 7 posts a week' },
-  { id:'ncc',  name:'Nature Climate Change', env:1, n:1, role:'research', section:'Global', h:150, feed:'nature.com/nclimate.rss', fmt:'RSS 1.0 (RDF)', conf:'warn', note:'RDF: the parser rejects it today, as with DW. Needs a small parser change' },
-  { id:'nsu',  name:'Nature Sustainability', env:1, n:1, role:'research', section:'Global', h:160, feed:'nature.com/natsustain.rss', fmt:'RSS 1.0 (RDF)', conf:'warn', note:'Same RDF parser change as Nature Climate Change' },
-  { id:'cb',   name:'Carbon Brief', env:1, n:1, role:'outlet', section:'Global', h:25, feed:'carbonbrief.org/feed/', fmt:'RSS 2.0', conf:'new', note:'No feed URL found; check the site footer' },
+  { id:'cb',   name:'Carbon Brief', env:1, n:1, role:'outlet', section:'Global', h:25, feed:'carbonbrief.org/feed/', fmt:'RSS 2.0', conf:'warn', note:'Full text in the feed: the reader drops it when a post is over the size limit' },
   { id:'chn',  name:'Climate Home News', env:1, n:1, role:'outlet', section:'Global', h:200, feed:'climatechangenews.com/feed/', fmt:'RSS 2.0', conf:'new', note:'Not confirmed' },
   { id:'mon',  name:'Mongabay', env:1, n:1, role:'outlet', section:'Global', h:130, feed:'news.mongabay.com/feed/', fmt:'RSS 2.0', conf:'new', note:'Site says every topic has a feed; the general path is a guess' },
-  { id:'monin',name:'Mongabay India', env:1, n:1, role:'outlet', section:'Asia', h:140, feed:'india.mongabay.com/feed/', fmt:'RSS 2.0', conf:'new', note:'Regional edition; confirm it publishes English' },
-  { id:'dtd',  name:'Dialogue Earth', env:1, n:1, role:'outlet', section:'Asia', h:100, feed:'dialogue.earth/en/feed/', fmt:'RSS 2.0', conf:'new', note:'Formerly China Dialogue; not confirmed' },
-  { id:'dte',  name:'Down To Earth', env:1, n:1, role:'outlet', section:'Asia', h:165, feed:'downtoearth.org.in/rss', fmt:'RSS 2.0', conf:'new', note:'Not confirmed' },
-  { id:'monaf',name:'Mongabay Africa', env:1, n:1, role:'outlet', section:'Africa', h:145, feed:'news.mongabay.com/list/africa/feed/', fmt:'RSS 2.0', conf:'new', note:'Pattern guessed from the site\'s per-location feeds' },
-  { id:'monla',name:'Mongabay Latin America', env:1, n:1, role:'outlet', section:'Americas', h:155, feed:'news.mongabay.com/list/latam/feed/', fmt:'RSS 2.0', conf:'new', note:'Pattern guessed; check the language' },
-  { id:'icn',  name:'Inside Climate News', env:1, n:1, role:'outlet', section:'Americas', h:200, feed:'insideclimatenews.org/feed/', fmt:'RSS 2.0', conf:'new', note:'US focus; only a third-party listing' },
 
   /* news */
   { id:'bbc', name:'BBC News', news:1, section:'World', h:20 },
@@ -213,21 +204,12 @@ const P = [
   ['hn','Postmortem of a 40 minute global outage','7h','Community', {pts:488, com:203}],
   ['se','Do coding agents repair flaky tests?','6h','Software engineering', {id:'2610.04213', au:'Chen, Okafor, et al.'}],
   ['se','An empirical study of dependency pinning in CI','6h','Software engineering', {id:'2610.04187', au:'Larsen, Iyer'}],
-  ['ncc','Warming thresholds and regional drought risk','12h','Climate', {id:'Research article', au:'Nature Climate Change'}],
-  ['nsu','Cutting food system emissions: what scales','1d','Food and land', {id:'Research article', au:'Nature Sustainability'}],
   ['nasa','Smoke plume tracked across the Pacific','8h','Earth observation', {id:'Image of the day', au:'NASA'}],
   ['cb','Analysis: how fast clean power is replacing coal worldwide','2h','Energy', {}],
   ['chn','Negotiators trade drafts as the climate summit nears its close','3h','Policy', {}],
   ['mon','Community patrols cut logging in a protected forest','4h','Wildlife', {}],
-  ['monin','Monsoon shifts leave river basins short of water','5h','Water', {}],
-  ['dtd','Provinces set new targets for coal plant retirement','6h','Energy', {}],
-  ['dte','Heat action plans reach more cities, audit finds','7h','Climate', {}],
-  ['monaf','Mangrove restoration expands along the coast','9h','Wildlife', {}],
-  ['monla','Fire season opens early across the basin','1h','Wildlife', {}],
-  ['icn','Utilities file plans for grid storage targets','6h','Energy', {}],
-  ['ep','How much training compute was used for frontier models in 2026','1d','AI and ML', {id:'Data insight', au:'Epoch AI'}],
-  ['hf','Open evaluation harness for long-context models','2d','AI and ML',{}],
-  ['cf','Rolling out post-quantum signatures at the edge','2d','Infrastructure',{}],
+  ['mon','Fire season opens early across the Amazon basin','1h','Wildlife', {}],
+  ['cb','Heat records fall again in a warming year','7h','Climate', {}],
   /* news */
   ['hindu','Parliament committee takes up data protection rules','2h','South Asia',{}],
   ['dawn','Floods displace thousands in southern districts','3h','South Asia',{}],
@@ -251,9 +233,7 @@ const STORIES = [
   { r:'South Asia', t:'Floods displace thousands across the delta', o:['dawn','dstar','hindu'] },
   { r:'Africa',     t:'Regional bloc agrees on a shared payments system', o:['afn','f24a','dmv'] },
   /* environment: only outlets count, journals and NASA never do */
-  { p:'env', r:'Global',   t:'Negotiators trade drafts as the climate summit nears its close', o:['chn','cb','icn'] },
-  { p:'env', r:'Asia',     t:'Coal plant retirement targets tighten across provinces', o:['dtd','dte','monin'] },
-  { p:'env', r:'Americas', t:'Fire season opens early across the Amazon basin', o:['monla','mon','icn'] },
+  { p:'env', r:'Global', t:'Negotiators trade drafts as the climate summit nears its close', o:['chn','cb','mon'] },
 ];
 
 /* Parent chips. Each owns its own topic row; a source belongs to exactly one parent. */
@@ -262,8 +242,7 @@ const PARENTS = [
     topics:['AI and ML','Infrastructure','Data','Languages','Security','Software engineering','Community'], fresh:['Security','Software engineering','Community'] },
   { id:'news', label:'News', isNew:false, all:'All regions', title:'News regions',
     topics:['World','Business','Politics','Asia','South Asia','Africa','Europe'], fresh:['South Asia','Africa','Europe'] },
-  { id:'env',  label:'Environment', isNew:true, all:'All regions', title:'Environment regions',
-    topics:['Global','Asia','Africa','Americas','Europe'], fresh:['Global','Asia','Africa','Americas','Europe'] },
+  { id:'env',  label:'Environment', isNew:true, all:'', title:'Environment', topics:[], fresh:[] },
 ];
 const parentOf = s => s.news ? 'news' : s.env ? 'env' : 'tech';
 const topicOf = s => s.news || s.env ? s.section : s.cat;
@@ -290,6 +269,7 @@ function renderChips() {
   /* One row, like the live page: parents, a thin line, then the topics of the chosen parent. */
   const p = cur();
   const secs = par;
+  if (!p.topics.length) return; /* Environment is global only: no second part to the row */
   secs.append(el('span','rule'));
   secs.append(chip('All', !st.topic, false, () => set({topic:'', src:''})));
   p.topics.forEach(x => {
@@ -343,10 +323,9 @@ function postRow(p) {
     if (id==='se') meta.append(el('span',null,'New this week'));
   } else if (s.news) {
     meta.append(el('span',null,s.section));
-  } else if (s.env) {
-    meta.append(el('span',null,s.section), el('span',null,'Reporting'));
+  } else if (s.env && s.role!=='research') {
+    meta.append(el('span',null,'Reporting'));
   }
-  if (s.env && s.role==='research' && x && x.id) meta.append(el('span',null,s.section));
   li.append(meta);
   const wide = li.querySelector('.age'); wide.style.gridColumn='3'; wide.style.gridRow='1';
   return li;
