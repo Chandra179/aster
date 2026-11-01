@@ -281,11 +281,10 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
-  it('an unavailable source shows a pill under the tabs, and the Sources sheet opens on its group with the reason and the age of the other posts', async () => {
+  it('an unavailable source is noted in the menu, and the Sources sheet opens on its group with the reason and the age of the other posts', async () => {
     const { page, context, problems } = await open('/');
     await waitForRows(page, 20);
-    assert.equal(await page.locator('#sources-alert').isVisible(), true);
-    assert.match(await page.locator('#sources-alert').innerText(), /1 source unavailable/);
+    assert.equal(await page.locator('#sources-alert').count(), 0, 'no banner under the tabs');
     await page.click('#more');
     assert.match(await page.locator('#open-sources').innerText(), /Sources\s+1 unavailable/);
     await page.click('#open-sources');
@@ -300,9 +299,6 @@ describe('page script', { skip }, () => {
     assert.match(await page.locator('#sources-list').innerText(), /BBC News/);
     await page.click('#sources-close');
     assert.equal(await page.locator('#sources-sheet').evaluate((d: HTMLDialogElement) => d.open), false);
-    // The pill opens it too.
-    await page.click('#sources-alert');
-    assert.equal(await page.locator('#sources-sheet').evaluate((d: HTMLDialogElement) => d.open), true);
     assert.deepEqual(problems, []);
     await context.close();
   });

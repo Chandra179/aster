@@ -68,12 +68,6 @@ const tabBtn =
     </div>
   </div>
 
-  <button id="sources-alert" type="button" hidden aria-haspopup="dialog" class="mt-1 flex min-h-11 w-full items-center gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 text-left text-sm font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
-    <span aria-hidden="true" class="h-2 w-2 shrink-0 rounded-full bg-amber-600"></span>
-    <span id="sources-alert-text" class="flex-1"></span>
-    <span class="font-medium underline underline-offset-2">View</span>
-  </button>
-
   <div role="search" class="relative mt-1">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" class="pointer-events-none absolute left-3.5 top-3.5 text-zinc-500 dark:text-zinc-400"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input id="search" type="search" maxlength="100" aria-label="Search posts" placeholder="Search posts" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" class="h-12 w-full rounded-xl border border-zinc-300 bg-white pl-11 pr-11 text-base text-zinc-900 placeholder:text-zinc-500 [&::-webkit-search-cancel-button]:hidden dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-400" />
@@ -198,7 +192,6 @@ const tabBtn =
   const sourceList = $('sources-list');
   const sourcesSheet = $<HTMLDialogElement>('sources-sheet');
   const sourcesSeg = $('sources-seg');
-  const sourcesAlert = $('sources-alert');
   const categoryBar = $('category-bar');
   const categoryChips = $('category-chips');
   const newsBar = $('news-bar');
@@ -955,8 +948,6 @@ const tabBtn =
     sourceGroups = [['Tech', tech]];
     if (newsAvailable) sourceGroups.push(['News', newsLines('news')], ...(hasEnvironment ? ([['Environment', newsLines('environment')]] as [string, SourceLine[]][]) : []));
     const problems = sourceGroups.flatMap(([, rows]) => rows).filter((r) => r.bad).length;
-    sourcesAlert.hidden = !problems;
-    $('sources-alert-text').textContent = `${problems} source${problems === 1 ? '' : 's'} unavailable`;
     $('open-sources-note').textContent = problems ? `${problems} unavailable` : '';
     if (sourcesSheet.open) renderSourcesSheet();
   }
@@ -1376,7 +1367,6 @@ const tabBtn =
   $('open-feed').addEventListener('click', () => { setMenu(false); sheet.showModal(); });
   $('sheet-close').addEventListener('click', () => sheet.close());
   $('open-sources').addEventListener('click', () => { setMenu(false); openSources(); });
-  sourcesAlert.addEventListener('click', openSources);
   $('sources-close').addEventListener('click', () => sourcesSheet.close());
   sourcesSheet.addEventListener('click', (e) => {
     if (e.target === sourcesSheet) sourcesSheet.close();
