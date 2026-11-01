@@ -125,7 +125,7 @@ export function buildMessages(title: string, text: string, description = ''): { 
 }
 
 // Reads at most MAX_PAGE_BYTES of a response body.
-async function readLimited(res: Response): Promise<Uint8Array> {
+export async function readLimited(res: Response): Promise<Uint8Array> {
   const reader = res.body?.getReader();
   if (!reader) return new Uint8Array();
   const chunks: Uint8Array[] = [];
@@ -137,15 +137,7 @@ async function readLimited(res: Response): Promise<Uint8Array> {
     size += value.length;
   }
   await reader.cancel().catch(() => undefined);
-  const out = new Uint8Array(Math.min(size, MAX_PAGE_BYTES));
-  let at = 0;
-  for (const c of chunks) {
-    const part = c.subarray(0, out.length - at);
-    out.set(part, at);
-    at += part.length;
-    if (at >= out.length) break;
-  }
-  return out;
+  return new Uint8Array(await new Blob(chunks).arrayBuffer()).subarray(0, MAX_PAGE_BYTES);
 }
 
 // Where the article text usually sits, and what never belongs to it. Matching a class or id by a word keeps the rules

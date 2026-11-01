@@ -22,10 +22,9 @@ export function serializeCookie(name: string, value: string, opts: CookieOptions
   return parts.join('; ');
 }
 
+// Used for tokens and hashes (a few dozen bytes), so spreading the bytes into fromCharCode is safe.
 export function base64url(bytes: Uint8Array): string {
-  let s = '';
-  for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 export function randomToken(bytes = 32): string {

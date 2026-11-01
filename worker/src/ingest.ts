@@ -260,18 +260,17 @@ export async function runIngest(
     if (candidates.length) ({ topics: aiTopics, tokens: aiTokens } = await ai(candidates, DAILY_TOKEN_CAP - usedToday));
   }
 
-  picks.forEach((source, i) => {
-    const outcome = results[i];
-    const was = before.get(source.name);
-    let line: StoredLine;
+  // The stored line of a source after this run, from what its read came back with.
+  const lineOf = (source: Source, outcome: PromiseSettledResult<FetchResult>, was: StoredLine | undefined): StoredLine => {
     if (outcome.status === 'fulfilled' && outcome.value.items === null) {
       // Not modified: the stored posts stand; only the check time and the answer are new, which the page does not show.
       const kept = was ?? { meta: { name: source.name, ok: true, checkedAt, count: 0 }, posts: NO_POSTS };
-      line = {
+      return {
         meta: { ...kept.meta, feedUrl: feedKey(source), version: CACHE_VERSION, ok: true, error: undefined, permanent: undefined, retryAt: undefined, checkedAt, etag: outcome.value.etag ?? kept.meta.etag, lastModified: outcome.value.lastModified ?? kept.meta.lastModified },
         posts: archivePosts(source),
       };
-    } else if (outcome.status === 'fulfilled') {
+    }
+    if (outcome.status === 'fulfilled') {
       const fresh = outcome.value.items!;
       const oldLinks = new Set(old.get(source.name)!.map((i) => i.link));
       const items = mergeItems(
@@ -284,26 +283,31 @@ export async function runIngest(
           return picked ? { ...base, categories: withSubtopics(picked, { tags: [], title: item.title, summary: item.summary }), by: 'ai' as const } : base;
         }),
       );
-      line = { meta: { name: source.name, feedUrl: feedKey(source), version: CACHE_VERSION, fetched: fresh.length, ok: true, checkedAt, count: items.length, ttlMs: refreshAfterMs(items, fresh.some((i) => !oldLinks.has(i.link))), etag: outcome.value.etag, lastModified: outcome.value.lastModified }, posts: writePosts(items) };
-    } else {
-      // Keep the last good items so a temporary failure does not empty the list.
-      line = {
-        meta: {
-          name: source.name,
-          feedUrl: feedKey(source),
-          version: CACHE_VERSION,
-          fetched: was?.meta.fetched,
-          ok: false,
-          error: message(outcome.reason),
-          permanent: outcome.reason instanceof FeedError && !outcome.reason.retryable,
-          // A site that says how long to wait (Retry-After) is left alone at least that long, up to a day.
-          retryAt: outcome.reason instanceof FeedError && (outcome.reason.retryAfterMs ?? 0) > CACHE_TTL_MS ? new Date(now.getTime() + Math.min(outcome.reason.retryAfterMs!, MAX_RETRY_AFTER_MS)).toISOString() : undefined,
-          checkedAt,
-          count: was?.meta.count ?? 0,
-        },
-        posts: archivePosts(source),
-      };
+      return { meta: { name: source.name, feedUrl: feedKey(source), version: CACHE_VERSION, fetched: fresh.length, ok: true, checkedAt, count: items.length, ttlMs: refreshAfterMs(items, fresh.some((i) => !oldLinks.has(i.link))), etag: outcome.value.etag, lastModified: outcome.value.lastModified }, posts: writePosts(items) };
     }
+    // Keep the last good items so a temporary failure does not empty the list.
+    const { reason } = outcome;
+    return {
+      meta: {
+        name: source.name,
+        feedUrl: feedKey(source),
+        version: CACHE_VERSION,
+        fetched: was?.meta.fetched,
+        ok: false,
+        error: message(reason),
+        permanent: reason instanceof FeedError && !reason.retryable,
+        // A site that says how long to wait (Retry-After) is left alone at least that long, up to a day.
+        retryAt: reason instanceof FeedError && (reason.retryAfterMs ?? 0) > CACHE_TTL_MS ? new Date(now.getTime() + Math.min(reason.retryAfterMs!, MAX_RETRY_AFTER_MS)).toISOString() : undefined,
+        checkedAt,
+        count: was?.meta.count ?? 0,
+      },
+      posts: archivePosts(source),
+    };
+  };
+
+  picks.forEach((source, i) => {
+    const was = before.get(source.name);
+    const line = lineOf(source, results[i], was);
     lines.set(source.name, line);
     if (shows(was, line)) changed.add(source.name);
   });

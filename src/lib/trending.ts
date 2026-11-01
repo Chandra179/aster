@@ -196,9 +196,9 @@ export function trendingPhrases(items: TrendItem[], now: number, options: TrendO
     if (same) {
       for (const [link, at] of r.c.links) same.links.set(link, at);
       for (const source of r.c.recent) same.sources.add(source);
-    } else if (groups.length < maxPhrases) {
-      groups.push({ phrase: r.c.shown, before: r.c.before.size, links: new Map(r.c.links), sources: new Set(r.c.recent) });
+      continue;
     }
+    if (groups.length < maxPhrases) groups.push({ phrase: r.c.shown, before: r.c.before.size, links: new Map(r.c.links), sources: new Set(r.c.recent) });
   }
   return groups.map((g) => ({
     phrase: g.phrase,

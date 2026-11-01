@@ -511,6 +511,17 @@ const tabBtn =
     if (hadFocus) (fresh.querySelector('[data-summarise], [data-summary-hide], [data-summary-retry]') as HTMLElement | null)?.focus();
   }
 
+  type SummaryReply = { bullets?: string[]; error?: string; reason?: string };
+  // What the card shows for the answer of POST /api/summary. Anything that is not one of the known answers is the plain "try again" card.
+  function panelFor(res: Response, body: SummaryReply): Panel {
+    if (res.ok && Array.isArray(body.bullets) && body.bullets.length) return { kind: 'bullets', bullets: body.bullets };
+    if (res.status === 401) return { kind: 'signin' };
+    if (body.error === 'limit') return { kind: 'limit' };
+    if (body.reason) return { kind: 'error', reason: body.reason };
+    if (body.error === 'site-limit') return { kind: 'site-limit' };
+    return { kind: 'error' };
+  }
+
   async function summarise(link: string) {
     const item = itemFor(link);
     if (!item) return;
@@ -534,17 +545,9 @@ const tabBtn =
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ link }),
       });
-      const body = (await res.json().catch(() => ({}))) as { bullets?: string[]; error?: string; reason?: string };
-      if (res.ok && Array.isArray(body.bullets) && body.bullets.length) {
-        summaries.set(link, body.bullets);
-        panel = { kind: 'bullets', bullets: body.bullets };
-      } else if (res.status === 401) panel = { kind: 'signin' };
-      else if (body.error === 'limit') panel = { kind: 'limit' };
-      else if (body.reason) panel = { kind: 'error', reason: body.reason };
-      else if (body.error === 'site-limit') {
-        panel = { kind: 'site-limit' };
-        summariesPaused = true;
-      }
+      panel = panelFor(res, (await res.json().catch(() => ({}))) as SummaryReply);
+      if (panel.kind === 'bullets') summaries.set(link, panel.bullets);
+      if (panel.kind === 'site-limit') summariesPaused = true;
     } catch {
       // The offline or failed request shows the same "try again" card.
     }
@@ -559,9 +562,10 @@ const tabBtn =
     if (panel?.kind === 'bullets') {
       panels.delete(link);
       refreshRow(link);
-    } else if (!(summariesPaused && !summaries.has(link))) {
-      void summarise(link);
+      return;
     }
+    if (summariesPaused && !summaries.has(link)) return;
+    void summarise(link);
   }
 
   const BLUE = ['text-blue-700', 'dark:text-blue-400'];
@@ -600,7 +604,11 @@ const tabBtn =
     const shown = panel?.kind === 'bullets';
     const busy = panel?.kind === 'loading';
     const blocked = summariesPaused && !summaries.has(link);
-    const label = busy ? 'Summarising, please wait' : shown ? 'Hide summary' : blocked ? 'Summaries are unavailable until tomorrow' : 'Summarise this post';
+    const label = (() => {
+      if (busy) return 'Summarising, please wait';
+      if (shown) return 'Hide summary';
+      return blocked ? 'Summaries are unavailable until tomorrow' : 'Summarise this post';
+    })();
     sum.innerHTML = `${iconSvg('sparkle', 20)}<span class="hidden sm:inline">${shown ? 'Summary' : 'Summarise'}</span>`;
     sum.setAttribute('aria-label', label);
     sum.title = label;
@@ -737,7 +745,11 @@ const tabBtn =
   // The posts that match the search, best match first. Ranking uses the index of every post, so how rare a word is
   // does not depend on the tab or filters; saved posts are few and not all still in the feed, so they get their own.
   function ranked(items: Item[]): Item[] {
-    const index = view === 'saved' ? buildIndex(items, itemCategories) : newsOn ? (newsIndex ??= buildIndex(newsItems, itemCategories)) : (fullIndex ??= buildIndex(allItems, itemCategories));
+    const index = (() => {
+      if (view === 'saved') return buildIndex(items, itemCategories);
+      if (newsOn) return (newsIndex ??= buildIndex(newsItems, itemCategories));
+      return (fullIndex ??= buildIndex(allItems, itemCategories));
+    })();
     const { links, fuzzy } = searchLinks(index, query);
     closeMatches = fuzzy;
     const byId = new Map(items.map((i) => [i.link, i]));
@@ -940,9 +952,8 @@ const tabBtn =
     newsOn = false;
     newsSection = '';
     newsStory = '';
-    if (!value) {
-      chosen.clear();
-    } else if (!chosen.delete(value)) chosen.add(value);
+    if (!value) chosen.clear();
+    else if (!chosen.delete(value)) chosen.add(value);
     selected.clear();
     noSources = false;
     visible = PAGE_SIZE;
@@ -1237,7 +1248,9 @@ const tabBtn =
     if (e.key === 'Escape' && searchInput.value) {
       e.preventDefault();
       clearSearch();
-    } else if (e.key === 'Enter') {
+      return;
+    }
+    if (e.key === 'Enter') {
       applyQuery();
       searchInput.blur();
     }
@@ -1294,37 +1307,40 @@ const tabBtn =
       trackSave(link, false);
     } else {
       const it = byLink.get(link);
-      const item = it ? { source: it.source, title: it.title, date: it.date } : undefined;
-      if (!item) return;
+      if (!it) return;
+      const item = { source: it.source, title: it.title, date: it.date };
       setSaved(saved, link, item);
       trackSave(link, true, item);
     }
     persistSaved();
-    if (view === 'saved') render();
-    else {
-      applyRowState(li);
-      updateCounts();
+    if (view === 'saved') {
+      render();
+      return;
     }
+    applyRowState(li);
+    updateCounts();
   }
   const onOpen = (e: MouseEvent) => {
     const target = e.target as HTMLElement;
     const li = target.closest('li[data-link]') as HTMLElement | null;
     if (!li) return;
-    if (target.closest('[data-toggle]')) {
-      if (e.type === 'click') setRead(li, !isRead(read, li.dataset.link!));
-    } else if (target.closest('[data-save]')) {
-      if (e.type === 'click') toggleSaved(li);
-    } else if (target.closest('[data-summarise]')) {
-      if (e.type === 'click') onSummariseClick(li.dataset.link!);
-    } else if (target.closest('[data-summary-hide]')) {
-      if (e.type === 'click') onSummariseClick(li.dataset.link!);
-    } else if (target.closest('[data-summary-retry]')) {
-      if (e.type === 'click') void summarise(li.dataset.link!);
-    } else if (target.closest('[data-summary-signin]')) {
-      if (e.type === 'click') (document.getElementById('signin-dialog') as HTMLDialogElement | null)?.showModal();
-    } else if (target.closest('a') && (e.type === 'click' || e.button === 1)) {
-      setRead(li, true);
+    const link = li.dataset.link!;
+    // The controls of a row. The first one the click landed in decides; only a plain click uses them.
+    const controls: [string, () => void][] = [
+      ['[data-toggle]', () => setRead(li, !isRead(read, link))],
+      ['[data-save]', () => toggleSaved(li)],
+      ['[data-summarise]', () => onSummariseClick(link)],
+      ['[data-summary-hide]', () => onSummariseClick(link)],
+      ['[data-summary-retry]', () => void summarise(link)],
+      ['[data-summary-signin]', () => (document.getElementById('signin-dialog') as HTMLDialogElement | null)?.showModal()],
+    ];
+    const control = controls.find(([selector]) => target.closest(selector));
+    if (control) {
+      if (e.type === 'click') control[1]();
+      return;
     }
+    // Opening the post (click or middle-click) marks it read.
+    if (target.closest('a') && (e.type === 'click' || e.button === 1)) setRead(li, true);
   };
   list.addEventListener('click', onOpen);
   list.addEventListener('auxclick', onOpen);

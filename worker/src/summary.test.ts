@@ -4,7 +4,7 @@ import { sha256Hex } from './http.ts';
 import { KEY } from './ingest.ts';
 import { serializeAggregate, writePosts, type StoredItem } from './store.ts';
 import { fakeD1, skip } from './test-db.ts';
-import { allowedHosts, buildMessages, extractText, fetchPageText, handleSummary, hostAllowed, parseBullets, sample, storedPost, Unreadable, type SummaryDeps, type SummaryEnv } from './summary.ts';
+import { allowedHosts, buildMessages, extractText, fetchPageText, handleSummary, hostAllowed, parseBullets, readLimited, sample, storedPost, Unreadable, type SummaryDeps, type SummaryEnv } from './summary.ts';
 
 const ORIGIN = 'https://site.example';
 const NOW = Date.UTC(2026, 9, 30, 12);
@@ -308,6 +308,17 @@ test('a page with too little text is 422 and not charged', { skip }, async () =>
   assert.equal(res.status, 422);
   assert.deepEqual(await res.json(), { error: 'unreadable', reason: 'not enough text' });
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM summary_usage').get()!.n, 0);
+});
+
+test('readLimited joins the chunks of a body in order and stops at the size limit', async () => {
+  const body = (chunks: Uint8Array[]) => new Response(new ReadableStream({ start(c) { for (const chunk of chunks) c.enqueue(chunk); c.close(); } }));
+  const enc = new TextEncoder();
+  assert.equal(new TextDecoder().decode(await readLimited(body([enc.encode('one '), enc.encode('two '), enc.encode('three')]))), 'one two three');
+  assert.equal((await readLimited(new Response(null))).length, 0);
+  const MB = 1024 * 1024;
+  const big = await readLimited(body([new Uint8Array(MB - 10).fill(1), new Uint8Array(100).fill(2), new Uint8Array(MB).fill(3)]));
+  assert.equal(big.length, MB, 'cut at the limit, in the middle of a chunk');
+  assert.deepEqual([big[0], big[MB - 11], big[MB - 10], big[MB - 1]], [1, 1, 2, 2]);
 });
 
 test('fetchPageText refuses a redirect to a host that is not allowed', async () => {

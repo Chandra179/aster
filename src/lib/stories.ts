@@ -64,9 +64,7 @@ const norm = (v: ArrayLike<number>): number => {
 // A vector travels as one byte per number (the unit-length vector times 127), in base64.
 export function encodeVector(vector: ArrayLike<number>): string {
   const length = norm(vector);
-  let text = '';
-  for (let i = 0; i < vector.length; i++) text += String.fromCharCode(Math.round((vector[i]! / length) * 127) & 255);
-  return btoa(text);
+  return btoa(String.fromCharCode(...Array.from(vector, (x) => Math.round((x / length) * 127) & 255)));
 }
 
 // Bytes above 127 wrap to negative numbers when stored in the Int8Array, which is what the encoder wrote.
@@ -187,8 +185,7 @@ export function findStories(items: TrendItem[], vectors: ReadonlyMap<string, Int
       if (j > i && isClosest(j, i) && (bestDot[i * K + p]! - mean) / spread >= zLink) parent[root(i)] = root(j);
     }
   }
-  const components = new Map<number, number[]>();
-  for (let i = 0; i < n; i++) components.set(root(i), [...(components.get(root(i)) ?? []), i]);
+  const components = Map.groupBy(Array.from({ length: n }, (_, i) => i), root);
 
   const stories: Story[] = [];
   for (const component of components.values()) {

@@ -185,6 +185,21 @@ async function embedBatch(env: Env, db: D1Database, batch: { link: string; title
 const CACHE_CONTROL = 'public, max-age=300, stale-while-revalidate=3600';
 const headers = (full: boolean) => ({ 'content-type': 'application/json; charset=utf-8', 'cache-control': full ? CACHE_CONTROL : 'public, max-age=60' });
 
+// The body of /api/news: the posts since `since`, newest first, and each feed's last read, so the page can tell a feed that failed
+// from one that is quiet (24 small rows). `any` is false when there are no posts, which is only cached for a minute.
+async function postsBody(db: D1Database, since: string): Promise<{ body: string; any: boolean }> {
+  const rows = (await db.prepare('SELECT link, outlet AS source, section, title, summary, date FROM news_posts WHERE date >= ?1 ORDER BY date DESC').bind(since).all()).results;
+  const feeds = (await db.prepare('SELECT name, ok, error, checked_at FROM news_feeds').all<{ name: string; ok: number | null; error: string | null; checked_at: string | null }>()).results.map((f) => ({ ...f, error: publicError(f.error) }));
+  return { body: JSON.stringify({ items: rows, feeds }), any: rows.length > 0 };
+}
+
+// The body of /api/news-vectors: { model, vectors: { link: base64 } } for the posts since `since` that the current model embedded.
+async function vectorsBody(db: D1Database, since: string, model: string): Promise<{ body: string; any: boolean }> {
+  const rows = (await db.prepare('SELECT link, vector FROM news_posts WHERE date >= ?1 AND model IS ?2 AND vector IS NOT NULL').bind(since, model).all<{ link: string; vector: string }>()).results;
+  const any = rows.length > 0;
+  return { body: `{"model":${JSON.stringify(any ? model : null)},"vectors":{${rows.map((r) => `${JSON.stringify(r.link)}:"${r.vector}"`).join(',')}}}`, any };
+}
+
 // GET /api/news (the last 48 hours of posts, without vectors, and the state of each feed) and GET /api/news-vectors ({ model, vectors: { link: base64 } }),
 // kept at the edge for five minutes like /reads.json so a crowd of readers costs one query. Two requests so the list can be
 // drawn before the vectors have arrived. 404 where news is not set up.
@@ -201,22 +216,8 @@ export async function serveNews(
   if (kind === 'status') return new Response(JSON.stringify({ on: newsOn(env) }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
   if (!newsOn(env)) return new Response('{"items":[]}', { status: 404, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
   return (await viaEdge(request, ctx, cache, async () => {
-    const db = env.DB!;
     const since = iso(now.getTime() - NEWS_WINDOW_HOURS * HOUR);
-    let body: string;
-    let any: boolean;
-    if (kind === 'posts') {
-      const rows = (await db.prepare('SELECT link, outlet AS source, section, title, summary, date FROM news_posts WHERE date >= ?1 ORDER BY date DESC').bind(since).all()).results;
-      any = rows.length > 0;
-      // Each feed's last read, so the page can tell a feed that failed from one that is quiet (24 small rows).
-      const feeds = (await db.prepare('SELECT name, ok, error, checked_at FROM news_feeds').all<{ name: string; ok: number | null; error: string | null; checked_at: string | null }>()).results.map((f) => ({ ...f, error: publicError(f.error) }));
-      body = JSON.stringify({ items: rows, feeds });
-    } else {
-      const model = modelOf(env);
-      const rows = (await db.prepare('SELECT link, vector FROM news_posts WHERE date >= ?1 AND model IS ?2 AND vector IS NOT NULL').bind(since, model).all<{ link: string; vector: string }>()).results;
-      any = rows.length > 0;
-      body = `{"model":${JSON.stringify(any ? model : null)},"vectors":{${rows.map((r) => `${JSON.stringify(r.link)}:"${r.vector}"`).join(',')}}}`;
-    }
+    const { body, any } = kind === 'posts' ? await postsBody(env.DB!, since) : await vectorsBody(env.DB!, since, modelOf(env));
     return new Response(body, { headers: headers(any) });
   }))!;
 }
