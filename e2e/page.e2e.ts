@@ -99,7 +99,7 @@ function startSite(behaviour: Behaviour): Promise<Server> {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const path = url.pathname;
     const blogs = blogPosts(now);
-    const sources = BLOG_SOURCES.map(([source]) => ({ source, ok: true, count: blogs.filter((p) => p.source === source).length }));
+    const sources = BLOG_SOURCES.map(([source]) => ({ source, ok: source !== 'Netflix', ...(source === 'Netflix' ? { error: 'HTTP 500' } : {}), count: blogs.filter((p) => p.source === source).length }));
     if (path === '/reads.json' || path === '/reads-head.json') {
       if (behaviour.readsStatus !== 200) return reply(res, behaviour.readsStatus, { error: 'down' });
       return reply(res, 200, { items: path === '/reads.json' ? blogs : blogs.slice(0, 6), sources });
@@ -277,6 +277,23 @@ describe('page script', { skip }, () => {
     await page.click('button[data-news]');
     await waitForRows(page, 4);
     assert.equal((await page.locator('#reads-list').innerText()).includes('climate headline'), false, 'no environment in News');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('the Sources list names what is unavailable first, then a closed group each for Tech, News and Environment with how long ago the last post came', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    await page.click('#sources-summary');
+    assert.match(await page.locator('#sources-summary').innerText(), /sources · 1 unavailable/);
+    assert.match(await page.locator('#sources-list > li').first().innerText(), /1 unavailable\s+Netflix: HTTP 500/);
+    // The News group appears once the news is known to be set up.
+    const groups = await page.locator('#sources-list > li > details > summary').allInnerTexts();
+    assert.deepEqual(groups.map((g: string) => g.split('\n')[0]!.trim()), ['Tech', 'News', 'Environment']);
+    await page.locator('#sources-list > li > details > summary').first().click();
+    const tech = await page.locator('#sources-list > li > details').first().innerText();
+    assert.match(tech, /Netflix[\s\S]*Unavailable/);
+    assert.match(tech, /OpenAI[\s\S]*ago/);
     assert.deepEqual(problems, []);
     await context.close();
   });

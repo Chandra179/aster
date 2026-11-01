@@ -843,16 +843,40 @@ const tabBtn =
     return li;
   }
 
-  function renderSource(s: SourceInfo) {
-    const li = el('li', 'flex flex-wrap items-baseline justify-between gap-x-4');
-    const name = el('span', 'flex items-center gap-2 text-zinc-900 dark:text-zinc-100');
-    name.append(logoEl(s.source), s.source);
-    li.append(name);
-    li.append(
-      s.ok
-        ? el('span', 'text-zinc-600 dark:text-zinc-400', s.fetched !== undefined ? `${s.count} posts (feed lists ${s.fetched})` : `${s.count} posts`)
-        : el('span', 'text-amber-800 dark:text-amber-400', `Unavailable: ${s.error ?? 'unknown error'}`),
-    );
+  // One line of the Sources list: logo, name (and country for news), then how long ago its last post came, or why it is not
+  // read. A source with no post for a month is shown in amber as quiet, a feed that cannot be read as unavailable.
+  interface SourceLine { name: string; country?: string; bad?: string; at?: number; note?: string }
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const sinceText = (at: number) => (Date.now() - at >= 60 * DAY_MS ? `${Math.round((Date.now() - at) / (30 * DAY_MS))} mo ago` : ago(Date.now(), at));
+  function sourceRow(r: SourceLine) {
+    const li = el('li', 'flex items-center justify-between gap-x-4 py-1.5');
+    const left = el('span', 'flex min-w-0 items-center gap-2 text-zinc-900 dark:text-zinc-100');
+    left.append(logoEl(r.name), el('span', 'min-w-0 [overflow-wrap:anywhere]', r.name));
+    if (r.country) left.append(el('span', 'shrink-0 text-xs text-zinc-600 dark:text-zinc-400', r.country));
+    const quiet = !!r.at && Date.now() - r.at >= 30 * DAY_MS;
+    const warn = !!r.bad || quiet;
+    const right = el('span', `flex shrink-0 items-center gap-2 tabular-nums ${warn ? 'text-amber-800 dark:text-amber-400' : 'text-zinc-600 dark:text-zinc-400'}`);
+    if (r.bad || r.at) {
+      const dot = el('span', `h-2 w-2 rounded-full ${warn ? 'bg-amber-600' : 'bg-emerald-600'}`);
+      dot.setAttribute('aria-hidden', 'true');
+      right.append(dot, r.bad ? 'Unavailable' : sinceText(r.at!));
+    } else right.append(r.note ?? '');
+    li.append(left, right);
+    return li;
+  }
+
+  // A group of the Sources list (Tech, News, Environment), closed until opened; its summary says how many are unavailable.
+  function sourceGroup(title: string, rows: SourceLine[]) {
+    const bad = rows.filter((r) => r.bad).length;
+    const li = el('li');
+    const details = el('details', 'border-t border-zinc-200 dark:border-zinc-800');
+    const summary = el('summary', 'flex min-h-11 cursor-pointer items-center gap-3 text-[15px] font-semibold text-zinc-900 dark:text-zinc-100');
+    summary.append(title, el('span', 'font-normal text-zinc-600 dark:text-zinc-400', String(rows.length)));
+    if (bad) summary.append(el('span', 'rounded-full bg-amber-100 px-2 text-xs font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-300', `${bad} unavailable`));
+    const ul = el('ul', 'pb-2');
+    ul.append(...[...rows].sort((a, b) => Number(!!b.bad) - Number(!!a.bad)).map(sourceRow));
+    details.append(summary, ul);
+    li.append(details);
     return li;
   }
 
@@ -869,33 +893,42 @@ const tabBtn =
     return { text: failing.length ? `${count} · ${failing.length} of ${o.feeds.length} feeds unavailable` : count, bad: false };
   }
 
-  function renderNewsSources() {
-    if (!newsAvailable) return [];
+  // The news and environment outlets as lines, with the age of each one's newest post once the view has loaded.
+  function newsLines(lane: Lane): SourceLine[] {
     const counts = new Map<string, number>();
-    for (const i of newsItems) counts.set(i.source, (counts.get(i.source) ?? 0) + 1);
-    return LANES.flatMap((lane) => [
-      el('li', 'pt-3 text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400', laneName(lane)),
-      ...newsMeta.filter((o) => o.lane === lane).map((o) => {
-        const li = el('li', 'flex flex-wrap items-center justify-between gap-x-4 gap-y-1');
-        const name = el('span', 'flex items-center gap-2 text-zinc-900 dark:text-zinc-100');
-        name.append(logoEl(o.outlet), o.country && lane === 'news' ? `${o.outlet} · ${o.country}` : o.outlet);
-        const state = newsOutletState(o, counts.get(o.outlet) ?? 0);
-        li.append(name, el('span', state.bad ? 'text-amber-800 dark:text-amber-400' : 'text-zinc-600 dark:text-zinc-400', state.text));
-        return li;
-      }),
-    ]);
+    const latest = new Map<string, number>();
+    for (const i of newsItems) {
+      counts.set(i.source, (counts.get(i.source) ?? 0) + 1);
+      latest.set(i.source, Math.max(latest.get(i.source) ?? 0, Date.parse(i.date) || 0));
+    }
+    return newsMeta.filter((o) => o.lane === lane).map((o) => {
+      const state = newsOutletState(o, counts.get(o.outlet) ?? 0);
+      const line: SourceLine = { name: o.outlet, country: lane === 'news' ? o.country : undefined };
+      if (state.bad) line.bad = state.text.replace(/^Unavailable: /, '');
+      else if (latest.get(o.outlet)) line.at = latest.get(o.outlet);
+      else line.note = state.text;
+      return line;
+    });
   }
 
-  // The Sources list and its one-line summary: the blogs' own state, then the news outlets once the Worker has news.
+  // The Sources list and its one-line summary: what is unavailable first, then a closed group each for Tech, News and Environment.
   function refreshSources() {
     // Until the blogs have loaded there is nothing to count; the reads call this again when they arrive.
     if (!sourceInfos.length) return;
-    const bad = sourceInfos.filter((s) => !s.ok).length;
-    const newsBad = newsMeta.filter((o) => newsOutletState(o, 0).bad).length;
-    const inLane = (lane: Lane) => newsMeta.filter((o) => o.lane === lane).length;
-    const news = newsAvailable ? ` · ${inLane('news')} news outlets${hasEnvironment ? ` · ${inLane('environment')} environment outlets` : ''}${newsBad ? ` (${newsBad} unavailable)` : ''}` : '';
-    sourcesSummary.textContent = `${sourceInfos.length - bad} sources ok${bad ? ` · ${bad} unavailable` : ''}${news}`;
-    sourceList.replaceChildren(...sourceInfos.map(renderSource), ...renderNewsSources());
+    const latest = new Map<string, number>();
+    for (const i of allItems) latest.set(i.source, Math.max(latest.get(i.source) ?? 0, Date.parse(i.date) || 0));
+    const tech: SourceLine[] = sourceInfos.map((s) => ({ name: s.source, bad: s.ok ? undefined : (s.error ?? 'unknown error'), at: latest.get(s.source) || undefined, note: s.ok ? 'No posts yet' : undefined }));
+    const groups: [string, SourceLine[]][] = [['Tech', tech]];
+    if (newsAvailable) groups.push(['News', newsLines('news')], ...(hasEnvironment ? ([['Environment', newsLines('environment')]] as [string, SourceLine[]][]) : []));
+    const all = groups.flatMap(([, rows]) => rows);
+    const problems = all.filter((r) => r.bad);
+    sourcesSummary.textContent = `${all.length} sources${problems.length ? ` · ${problems.length} unavailable` : ''}`;
+    const banner = problems.length ? el('li', 'mb-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-900 dark:bg-amber-950 dark:text-amber-200') : null;
+    if (banner) {
+      banner.append(el('p', 'font-semibold', `${problems.length} unavailable`));
+      for (const r of problems) banner.append(el('p', 'mt-1 [overflow-wrap:anywhere]', `${r.name}: ${r.bad}`));
+    }
+    sourceList.replaceChildren(...(banner ? [banner] : []), ...groups.map(([title, rows]) => sourceGroup(title, rows)));
   }
 
   // Set by the handlers of a tab, category, source or sort change: the next render then adds a history entry, so Back
