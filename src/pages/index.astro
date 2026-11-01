@@ -775,7 +775,8 @@ const tabBtn =
     li.dataset.link = item.link;
     const article = el('article', 'space-y-1');
     const meta1 = el('p', 'flex min-w-0 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400');
-    const isNews = newsByLink.has(item.link);
+    // By the outlet, not by newsByLink: that is empty until News has loaded, so a saved news post would look like a blog post.
+    const isNews = countryOf.has(item.source);
     const when = view === 'saved' && saved[item.link] ? `Saved ${dateLabel(new Date(saved[item.link].at).toISOString())}` : isNews ? ago(Date.now(), Date.parse(item.date)) : dateLabel(item.date);
     const name = el('span', 'font-semibold text-zinc-900 dark:text-zinc-100');
     setMarked(name, item.source);

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import blogSources from '../data/sources.json' with { type: 'json' };
 import newsSources from '../data/news-sources.json' with { type: 'json' };
 import { ago, inSection, NEWS_SECTIONS, newsTrends, storyCards, type NewsItem } from './news.ts';
 import { decodeVector, encodeVector } from './stories.ts';
@@ -89,4 +90,12 @@ test('every news feed has a known section, a country and its icon file', () => {
     if ('icon' in f && f.icon) assert.ok(existsSync(new URL(`../../public${f.icon}`, import.meta.url)), `${f.name}: missing ${f.icon}`);
   }
   assert.equal(new Set(newsSources.map((f) => f.feedUrl)).size, newsSources.length, 'duplicate feed url');
+});
+
+// The page tells a news post from a blog post by the name of its source (a saved post keeps only that), so the two lists must
+// never share a name.
+test('no news outlet has the name of a blog source', () => {
+  const blogs = new Set(blogSources.map((s) => s.name));
+  const clash = [...new Set(newsSources.map((f) => f.outlet))].filter((outlet) => blogs.has(outlet));
+  assert.deepEqual(clash, []);
 });
