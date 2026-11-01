@@ -2,9 +2,11 @@
 
 // Only the sites this aggregator reads (and their subdomains) may be fetched, so the endpoint cannot be used to
 // load an arbitrary address.
-export function allowedHosts(sources: { siteUrl: string; feedUrl: string }[]): string[] {
+// A source with noSummary set (a site that answers the Worker with 403) adds nothing, so its posts get no button.
+export function allowedHosts(sources: { siteUrl: string; feedUrl: string; noSummary?: boolean }[]): string[] {
   const hosts = new Set<string>();
   for (const s of sources) {
+    if (s.noSummary) continue;
     for (const url of [s.siteUrl, s.feedUrl]) {
       try {
         hosts.add(new URL(url).hostname.toLowerCase());

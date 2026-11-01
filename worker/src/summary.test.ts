@@ -10,6 +10,11 @@ import { allowedHosts, buildMessages, echoesPrompt, extractText, fetchPageText, 
 const ORIGIN = 'https://site.example';
 const NOW = Date.UTC(2026, 9, 30, 12);
 const HOUR = 60 * 60 * 1000;
+test('a source marked noSummary adds no host', () => {
+  const hosts = allowedHosts([{ siteUrl: 'https://a.example.com/', feedUrl: 'https://a.example.com/rss', noSummary: true }, { siteUrl: 'https://b.example.org/', feedUrl: 'https://b.example.org/rss' }]);
+  assert.deepEqual(hosts, ['b.example.org']);
+});
+
 const HOSTS = allowedHosts([{ siteUrl: 'https://blog.example.com/', feedUrl: 'https://feeds.example.org/rss' }]);
 const LINK = 'https://blog.example.com/post-1';
 const REPLY = '- One thing happened here today.\n- Another thing followed after it.\n- The team shipped the result.';

@@ -26,6 +26,8 @@ export interface NewsSource {
   iconOriginal?: boolean;
   // Cut the feed to this many characters before parsing, for a feed that is slow to parse; default NEWS_FEED_CHARS in the Worker.
   maxChars?: number;
+  // The site refuses the Worker (HTTP 403), so its posts get no Summarise button.
+  noSummary?: boolean;
   siteUrl: string;
   feedUrl: string;
 }
