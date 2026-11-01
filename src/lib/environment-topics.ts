@@ -50,17 +50,27 @@ const matchers = RULES.map(([topic, words]) => ({
 
 const hits = (text: string, res: RegExp[]) => res.reduce((n, re) => n + (text.match(re)?.length ?? 0), 0);
 
-export function envTopic(item: { title: string; summary?: string }): string {
+// How many topics one post may have. 1 gives every post a single topic (the first version of the chips); 2 lets a post about
+// wildfire smoke sit under both Wildfires and Air quality. A post under two topics is counted under both chips.
+export const MAX_ENV_TOPICS = 2;
+// The best topic always counts (any hit). Another one needs this score (a title word, or three summary words)...
+const MIN_EXTRA_SCORE = 3;
+// ...and at least this share of the best topic's score.
+const EXTRA_SHARE = 0.5;
+
+// The topics a post is about, best first; ['Other'] when no word matches.
+export function envTopics(item: { title: string; summary?: string }, max = MAX_ENV_TOPICS): string[] {
   const title = item.title.toLowerCase();
   const summary = (item.summary ?? '').toLowerCase();
-  let best = 'Other';
-  let top = 0;
-  for (const { topic, re } of matchers) {
-    const score = hits(title, re) * 3 + Math.min(hits(summary, re), 3);
-    if (score > top) {
-      top = score;
-      best = topic;
-    }
-  }
-  return best;
+  // Array.sort is stable, so a tie keeps the topic listed first.
+  const scored = matchers
+    .map(({ topic, re }) => ({ topic, score: hits(title, re) * 3 + Math.min(hits(summary, re), 3) }))
+    .filter((t) => t.score > 0)
+    .sort((a, b) => b.score - a.score);
+  if (!scored.length) return ['Other'];
+  const top = scored[0]!.score;
+  return scored.filter((t, i) => i === 0 || (t.score >= MIN_EXTRA_SCORE && t.score >= top * EXTRA_SHARE)).slice(0, Math.max(1, max)).map((t) => t.topic);
 }
+
+// The main topic: the first of envTopics.
+export const envTopic = (item: { title: string; summary?: string }): string => envTopics(item, 1)[0]!;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ENV_TOPICS, envTopic } from './environment-topics.ts';
+import { ENV_TOPICS, envTopic, envTopics, MAX_ENV_TOPICS } from './environment-topics.ts';
 
 const topic = (title: string, summary = '') => envTopic({ title, summary });
 
@@ -26,4 +26,25 @@ test('a post nothing matches is Other, and every topic is listed', () => {
   assert.equal(topic('A quiet Tuesday'), 'Other');
   assert.equal(ENV_TOPICS.at(-1), 'Other');
   assert.equal(new Set(ENV_TOPICS).size, ENV_TOPICS.length);
+});
+
+test('a post about two things gets both topics, the stronger first, and no more than the cap', () => {
+  assert.deepEqual(envTopics({ title: 'Wildfire smoke sends air quality to its worst level' }), ['Wildfires', 'Air quality']);
+  // Both are in the title; the tie keeps the topic listed first, and a third is cut by the cap.
+  const three = envTopics({ title: 'Wildfire smoke, flood and coal plant pollution hit the region' });
+  assert.equal(three.length, MAX_ENV_TOPICS);
+  assert.deepEqual(envTopics({ title: 'Wildfire smoke, flood and coal plant pollution hit the region' }, 3).length, 3);
+});
+
+test('a weak second topic is not added, and one topic is always kept', () => {
+  // One summary word (score 1) is not enough for a second topic; the title decides.
+  assert.deepEqual(envTopics({ title: 'Wildfire season begins', summary: 'A storm is expected.' }), ['Wildfires']);
+  // A single weak hit still gives its topic, as before.
+  assert.deepEqual(envTopics({ title: 'A quiet Tuesday', summary: 'A storm passed.' }), ['Extreme weather']);
+  assert.deepEqual(envTopics({ title: 'A quiet Tuesday' }), ['Other']);
+});
+
+test('a cap of 1 gives every post a single topic, as the first version did', () => {
+  assert.deepEqual(envTopics({ title: 'Wildfire smoke sends air quality to its worst level' }, 1), ['Wildfires']);
+  assert.equal(envTopic({ title: 'Wildfire smoke sends air quality to its worst level' }), 'Wildfires');
 });

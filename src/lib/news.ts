@@ -92,8 +92,10 @@ export function storyCards(trends: Trend[], byLink: ReadonlyMap<string, NewsItem
   });
 }
 
-// A story or post as seen under a section chip: '' is every section.
-export const inSection = (item: { section: string }, section: string): boolean => !section || item.section === section;
+// A story or post as seen under a section chip: '' is every section. A post may have more than one (`categories`, the
+// Environment topics); `section` is its main one.
+export const inSection = (item: { section: string; categories?: string[] }, section: string): boolean =>
+  !section || item.section === section || !!item.categories?.includes(section);
 
 // "40m ago", "3h ago", "2d ago".
 export function ago(now: number, at: number): string {
