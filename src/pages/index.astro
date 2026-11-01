@@ -20,7 +20,7 @@ const outletMeta = [...[...newsSources.map((n) => ({ ...n, lane: 'news', role: '
 }, new Map<string, { outlet: string; lane: string; research: boolean; topicalOnly: boolean; country: string; icon: string; iconColor: string; iconOriginal: boolean; feeds: string[] }>()).values()];
 
 // The sites Summarise may fetch (the same list the Worker checks): a post that links anywhere else gets no button.
-const summaryHosts = allowedHosts(sources);
+const summaryHosts = allowedHosts([...sources, ...newsSources, ...envSources]);
 
 const iconBtn =
   'inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800';
@@ -1039,8 +1039,8 @@ const tabBtn =
     setMarked(name, item.source);
     meta1.append(logoEl(item.source), name, el('span', '', when));
     const buttons = el('div', '-my-1 -mr-2 flex shrink-0');
-    // News pages are not on the summary allow-list (worker/src/summary.ts), so a news post has no Summarise button.
-    for (const attr of isNews || !hostAllowed(item.link, summaryHosts) ? ['save', 'toggle'] : ['summarise', 'save', 'toggle']) {
+    // A post whose site is not on the summary allow-list (worker/src/summary.ts) gets no Summarise button.
+    for (const attr of !hostAllowed(item.link, summaryHosts) ? ['save', 'toggle'] : ['summarise', 'save', 'toggle']) {
       const b = el('button', `inline-flex h-10 items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 ${attr === 'summarise' ? 'min-w-10 gap-1.5 px-2.5 text-sm font-semibold' : 'w-10'}`);
       b.setAttribute('type', 'button');
       b.setAttribute(`data-${attr}`, '');

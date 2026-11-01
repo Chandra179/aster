@@ -5,7 +5,7 @@ import { KEY } from './ingest.ts';
 import { serializeAggregate, writePosts, type StoredItem } from './store.ts';
 import { fakeD1, skip } from './test-db.ts';
 import { endlessUpload } from './test-upload.ts';
-import { allowedHosts, buildMessages, echoesPrompt, extractText, fetchPageText, handleSummary, hostAllowed, parseBullets, readLimited, sample, storedPost, Unreadable, type SummaryDeps, type SummaryEnv } from './summary.ts';
+import { allowedHosts, buildMessages, echoesPrompt, extractText, fetchPageText, handleSummary, hostAllowed, newsPost, parseBullets, readLimited, sample, storedPost, Unreadable, type SummaryDeps, type SummaryEnv } from './summary.ts';
 
 const ORIGIN = 'https://site.example';
 const NOW = Date.UTC(2026, 9, 30, 12);
@@ -258,6 +258,14 @@ test('storedPost finds a post by its exact link in any source, newest or older',
   assert.deepEqual(await storedPost(kvOf(text), 'https://blog.example.com/post-3'), { title: 'Post 3', summary: 'About post 3' }, 'a post in the older part of the line');
   assert.deepEqual(await storedPost(kvOf(text), 'https://blog.example.com/post-45'), { title: 'Post 45', summary: 'About post 45' });
   assert.deepEqual(await storedPost(kvOf(text), 'https://b.example/p?a=1&b="x"'), { title: 'Title with "quotes" and \\ backslash', summary: 'About post 100' });
+});
+
+test('a News post is found in D1, and a link D1 does not hold is not', { skip }, async () => {
+  const { env, db } = await setup();
+  db.prepare('INSERT INTO news_posts (link, outlet, section, lane, title, summary, date) VALUES (?, ?, ?, ?, ?, ?, ?)').run('https://news.example/a', 'Outlet', 'World', 'news', 'A headline', 'Its description', '2026-10-30T10:00:00.000Z');
+  assert.deepEqual(await newsPost(env, 'https://news.example/a'), { title: 'A headline', summary: 'Its description' });
+  assert.equal(await newsPost(env, 'https://news.example/b'), null);
+  assert.equal(await newsPost({}, 'https://news.example/a'), null);
 });
 
 test('storedPost does not match a longer link that starts with the same text, nor a link inside a title', async () => {

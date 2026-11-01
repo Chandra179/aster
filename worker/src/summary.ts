@@ -274,9 +274,16 @@ export async function storedPost(env: { FEEDS?: KVNamespace }, link: string): Pr
   return null;
 }
 
+// A News or Environment post, from D1 (those posts are not in the KV state the blog posts are). Null when it is not stored.
+export async function newsPost(env: { DB?: D1Database }, link: string): Promise<{ title: string; summary: string } | null> {
+  if (!env.DB) return null;
+  const row = await env.DB.prepare('SELECT title, summary FROM news_posts WHERE link = ?').bind(link).first<{ title: string; summary: string }>();
+  return row ? { title: row.title, summary: row.summary } : null;
+}
+
 export const realDeps: SummaryDeps = {
   pageText: (link, hosts) => fetchPageText(link, hosts),
-  knownPost: (env, link) => storedPost(env, link),
+  knownPost: async (env, link) => (await storedPost(env, link)) ?? (await newsPost(env, link)),
   ask: async (env, model, messages) => {
     const out = (await env.AI!.run(model as keyof AiModels, { messages, max_tokens: MAX_REPLY_TOKENS, ...SAMPLING } as never)) as { response?: string };
     return out.response ?? '';
