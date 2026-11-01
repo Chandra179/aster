@@ -8,8 +8,8 @@ import { giveBackBoth, limitOf, takeBoth, utcDay } from './usage.ts';
 // (as links) and the Worker works from what it stored for them: the outlet, title and description of each. That is all the
 // model sees, which is why nothing is fetched from the outlets' own sites and why text from the request cannot steer a summary
 // that every reader is then shown.
-const MAX_POSTS = 8;
-// The newest post of each outlet, at most this many outlets, so a long story stays a short prompt.
+const MAX_POSTS = 30;
+// One post per outlet, at most this many outlets (chosen to differ from each other), so a long story stays a short prompt.
 const MAX_OUTLETS_IN_PROMPT = 6;
 const DESCRIPTION_CHARS = 400;
 // Bump when the prompt or the text that goes to the model changes: summaries made under an older one are not reused.
@@ -36,14 +36,57 @@ export interface StoryPost {
   date: string;
 }
 
-// The newest post of each outlet, newest outlet first, as lines of "Outlet: title. description".
-export function storyText(posts: StoryPost[]): { text: string; used: StoryPost[] } {
+const wordSet = (text: string): Set<string> => new Set((text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []));
+const jaccard = (a: Set<string>, b: Set<string>) => {
+  let both = 0;
+  for (const w of a) if (b.has(w)) both++;
+  return a.size + b.size - both ? both / (a.size + b.size - both) : 0;
+};
+
+// Which outlets the model reads. Each outlet counts once, by its newest post. Up to MAX_OUTLETS_IN_PROMPT outlets are taken:
+// first the one whose words overlap the others most (the middle of the story), then each time the outlet whose words are least
+// like those already taken, so a fifth copy of the same wire report loses to an outlet that says something else. A post with
+// hardly any description counts for half, since it gives the model little. Ties go to the newer post. Words only, no AI.
+export function pickOutlets(posts: StoryPost[], max: number = MAX_OUTLETS_IN_PROMPT): StoryPost[] {
   const newest = new Map<string, StoryPost>();
   for (const p of posts) {
     const have = newest.get(p.outlet);
     if (!have || p.date > have.date) newest.set(p.outlet, p);
   }
-  const used = [...newest.values()].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, MAX_OUTLETS_IN_PROMPT);
+  const all = [...newest.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.outlet < b.outlet ? -1 : 1));
+  if (all.length <= max) return all;
+  const sets = all.map((p) => wordSet(`${p.title} ${p.summary}`));
+  const weight = all.map((p) => (p.summary.trim().length >= 40 ? 1 : 0.5));
+  const chosen: number[] = [];
+  let first = 0;
+  let firstScore = -1;
+  all.forEach((_, i) => {
+    const score = weight[i]! * sets.reduce((t, s, j) => (j === i ? t : t + jaccard(sets[i]!, s)), 0);
+    if (score > firstScore) {
+      first = i;
+      firstScore = score;
+    }
+  });
+  chosen.push(first);
+  while (chosen.length < max) {
+    let next = -1;
+    let nextScore = -1;
+    all.forEach((_, i) => {
+      if (chosen.includes(i)) return;
+      const score = weight[i]! * (1 - Math.max(...chosen.map((c) => jaccard(sets[i]!, sets[c]!))));
+      if (score > nextScore) {
+        next = i;
+        nextScore = score;
+      }
+    });
+    chosen.push(next);
+  }
+  return chosen.map((i) => all[i]!).sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+
+// The chosen posts as lines of "Outlet: title. description".
+export function storyText(posts: StoryPost[]): { text: string; used: StoryPost[] } {
+  const used = pickOutlets(posts);
   const line = (p: StoryPost) => `- ${p.outlet}: ${p.title.trim()}${/[.!?]$/.test(p.title.trim()) ? '' : '.'} ${p.summary.trim().slice(0, DESCRIPTION_CHARS)}`.trim();
   return { text: used.map(line).join('\n').replaceAll('"""', "'''"), used };
 }
@@ -74,17 +117,10 @@ export function isGrounded(bullet: string, source: string): boolean {
   return true;
 }
 
-const wordSet = (text: string): Set<string> => new Set((text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []));
-
 // When the summary does not pass the check, the page shows what one outlet said instead: the post whose words overlap those of
 // the other posts most (ties: the newest).
 export function centralPost(posts: StoryPost[]): { outlet: string; text: string; link: string } {
   const sets = posts.map((p) => wordSet(`${p.title} ${p.summary}`));
-  const jaccard = (a: Set<string>, b: Set<string>) => {
-    let both = 0;
-    for (const w of a) if (b.has(w)) both++;
-    return a.size + b.size - both ? both / (a.size + b.size - both) : 0;
-  };
   let best = 0;
   let bestScore = -1;
   posts.forEach((p, i) => {
@@ -99,11 +135,18 @@ export function centralPost(posts: StoryPost[]): { outlet: string; text: string;
   return { outlet: p.outlet, text, link: p.link };
 }
 
+// Stored as { read, total }; older rows are a plain list of the outlets read.
+function readOutlets(raw: string): { outlets: string[]; total: number } {
+  const v = JSON.parse(raw) as string[] | { read: string[]; total: number };
+  return Array.isArray(v) ? { outlets: v, total: v.length } : { outlets: v.read, total: v.total };
+}
+
 interface Stored {
   id: string;
   bullets: string[];
   links: string[];
   outlets: string[];
+  total: number;
   createdAt: number;
   overlap: number;
 }
@@ -129,7 +172,7 @@ async function findStored(db: D1Database, links: string[], model: string, now: n
     const overlap = both / (mine.size + theirs.length - both);
     if (overlap < SAME_STORY) continue;
     if (!best || overlap > best.overlap || (overlap === best.overlap && r.created_at > best.createdAt)) {
-      best = { id: r.id, bullets: JSON.parse(r.bullets) as string[], links: theirs, outlets: JSON.parse(r.outlets) as string[], createdAt: r.created_at, overlap };
+      best = { id: r.id, bullets: JSON.parse(r.bullets) as string[], links: theirs, ...readOutlets(r.outlets), createdAt: r.created_at, overlap };
     }
   }
   return best;
@@ -156,7 +199,7 @@ export async function handleStorySummary(
   let links: string[];
   let make = false;
   try {
-    const text = await readTextUpTo(request, MAX_BODY_BYTES * 2);
+    const text = await readTextUpTo(request, MAX_BODY_BYTES * 8);
     if (text === null) return failure('bad-links', 400);
     const body = JSON.parse(text) as { links?: unknown; make?: unknown };
     make = body.make === true;
@@ -183,7 +226,7 @@ export async function handleStorySummary(
   // A story that has a summary is given it, whether the reader looked or pressed the button: asking again would only make a
   // second one. It is found by the posts it was written from, so it still matches when a post or two have joined the story.
   const stored = await findStored(db, rows.map((r) => r.link), model, now);
-  if (stored) return json({ bullets: stored.bullets, outlets: stored.outlets, madeAt: stored.createdAt, cached: true });
+  if (stored) return json({ bullets: stored.bullets, outlets: stored.outlets, total: stored.total, madeAt: stored.createdAt, cached: true });
   if (!make) return json({ cached: false });
 
   const day = utcDay(now);
@@ -214,15 +257,15 @@ export async function handleStorySummary(
   if (bullets.length < 2) return json({ fallback: centralPost(prompted.length ? prompted : rows) });
 
   const id = crypto.randomUUID();
-  // Every outlet of the story, though the prompt holds at most MAX_OUTLETS_IN_PROMPT of them.
-  const outlets = outletsNow;
+  // The outlets the model read, and how many the story has.
+  const outlets = prompted.map((p) => p.outlet);
   const storyLinks = rows.map((r) => r.link);
   await db.batch([
-    db.prepare('INSERT INTO story_summaries (id, bullets, links, outlets, model, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, JSON.stringify(bullets), JSON.stringify(storyLinks), JSON.stringify(outlets), `${model}|s${STORY_PROMPT_VERSION}`, now),
+    db.prepare('INSERT INTO story_summaries (id, bullets, links, outlets, model, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, JSON.stringify(bullets), JSON.stringify(storyLinks), JSON.stringify({ read: outlets, total: outletsNow.length }), `${model}|s${STORY_PROMPT_VERSION}`, now),
     ...storyLinks.map((l) => db.prepare('INSERT OR IGNORE INTO story_summary_links (link, summary_id) VALUES (?, ?)').bind(l, id)),
     db.prepare('DELETE FROM story_summary_links WHERE summary_id IN (SELECT id FROM story_summaries WHERE created_at < ?)').bind(now - KEEP_MS),
     db.prepare('DELETE FROM story_summaries WHERE created_at < ?').bind(now - KEEP_MS),
     db.prepare('DELETE FROM summary_usage WHERE day < ?').bind(utcDay(now - 3 * 24 * 60 * 60 * 1000)),
   ]);
-  return json({ bullets, outlets, madeAt: now, cached: false });
+  return json({ bullets, outlets, total: outletsNow.length, madeAt: now, cached: false });
 }
