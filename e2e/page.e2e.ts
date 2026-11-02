@@ -46,6 +46,9 @@ function blogPosts(now: number): Post[] {
     }
   });
   posts[3]!.title = 'Quokka scheduling at OpenAI';
+  // Two blogs on the same story, both posted within the last three hours.
+  for (const p of posts) if (p.title === 'Hugging Face post 1') p.title = 'Postgres 18 released with faster vacuum';
+  for (const p of posts) if (p.title === 'Netflix post 1') p.title = 'Faster vacuum arrives as Postgres 18 is released';
   return posts.sort((a, b) => (a.date < b.date ? 1 : -1));
 }
 
@@ -259,7 +262,7 @@ describe('page script', { skip }, () => {
     await waitForRows(page, 20);
     await page.click('button[data-category="AI and ML"]');
     await waitForRows(page, 12);
-    assert.deepEqual((await sourcesOf(page)).every((t) => /OpenAI|Hugging Face|Quokka/.test(t)), true);
+    assert.deepEqual((await sourcesOf(page)).every((t) => /OpenAI|Hugging Face|Quokka|Postgres/.test(t)), true);
     assert.equal(await pressed(page, 'button[data-category="AI and ML"]'), 'true');
     assert.equal(await pressed(page, '#category-chips button'), 'false');
     assert.match(page.url(), /category=AI/);
@@ -455,6 +458,75 @@ describe('page script', { skip }, () => {
     assert.match(page.url(), /view=new/);
     await page.click('#tab-all');
     await waitForRows(page, 20);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('Top stories in the New tab puts the story two blogs wrote about first', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    await page.addInitScript(() => localStorage.setItem('reads:visit:v1', JSON.stringify({ seen: Date.now() - 2.5 * 3600 * 1000, since: null })));
+    await page.reload();
+    await waitForRows(page, 20);
+    await page.click('#tab-new');
+    await waitForRows(page, 3);
+    assert.equal(await page.locator('#new-mode').isVisible(), true);
+    await page.click('#new-mode [data-mode="top"]');
+    await waitForRows(page, 2);
+    assert.match(page.url(), /top=1/);
+    const first = rows(page).first();
+    assert.match(await first.innerText(), /2 blogs/);
+    assert.match(await first.innerText(), /Also: /);
+    await page.reload();
+    await waitForRows(page, 2);
+    await page.click('#new-mode [data-mode="latest"]');
+    await waitForRows(page, 3);
+    await page.click('#tab-all');
+    assert.equal(await page.locator('#new-mode').isVisible(), false);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('j and k move between posts, s saves and m marks read, and typing in search is left alone', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    const current = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.link ?? '');
+    const links = await page.locator('#reads-list > li[data-link]').evaluateAll((els: HTMLElement[]) => els.map((e) => e.dataset.link!));
+    await page.keyboard.press('j');
+    assert.equal(await current(), links[0]);
+    await page.keyboard.press('j');
+    assert.equal(await current(), links[1]);
+    await page.keyboard.press('k');
+    assert.equal(await current(), links[0]);
+    await page.keyboard.press('s');
+    assert.equal(await rows(page).first().locator('[data-save]').getAttribute('aria-pressed'), 'true');
+    await page.keyboard.press('m');
+    assert.equal(await rows(page).first().locator('[data-toggle]').getAttribute('aria-pressed'), 'true');
+    await page.keyboard.press('m');
+    assert.equal(await rows(page).first().locator('[data-toggle]').getAttribute('aria-pressed'), 'false');
+    await page.fill('#search', 'j');
+    await page.keyboard.press('s');
+    assert.equal(await page.inputValue('#search'), 'js', 'the keys type into the field');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('a followed word marks the posts that hold it and gets a Following chip', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    assert.equal(await page.locator('button[data-category="Following"]').count(), 0);
+    await page.click('#more');
+    await page.click('#open-sources');
+    await page.fill('#follow-input', 'Quokka');
+    await page.click('#follow-form button[type="submit"]');
+    await page.click('#sources-close');
+    await page.waitForSelector('button[data-category="Following"]');
+    assert.match(await page.locator('#reads-list').innerText(), /Following: quokka/);
+    await page.click('button[data-category="Following"]');
+    await waitForRows(page, 1);
+    assert.match(await rows(page).first().innerText(), /Quokka scheduling/);
+    await page.reload();
+    await page.waitForSelector('button[data-category="Following"]');
     assert.deepEqual(problems, []);
     await context.close();
   });

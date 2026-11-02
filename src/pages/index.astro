@@ -29,6 +29,10 @@ const sourceToggle =
   'inline-flex h-11 shrink-0 items-center gap-1 rounded-full px-3 text-[15px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800';
 const menuItem =
   'flex min-h-11 w-full items-center gap-2 rounded px-2 text-left text-zinc-900 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-100 dark:hover:bg-zinc-800';
+const wordForms = [
+  { id: 'words', title: 'Muted words', help: 'Tech posts with these words in the title or summary are hidden.', placeholder: 'e.g. crypto' },
+  { id: 'follow', title: 'Followed words', help: 'Tech posts with these words are marked, and have a Following chip.', placeholder: 'e.g. postgres' },
+];
 const tabBtn =
   'relative flex min-h-12 flex-col items-center justify-center text-base font-medium after:invisible after:block after:h-0 after:overflow-hidden after:font-semibold after:content-[attr(data-label)] text-zinc-600 aria-selected:font-semibold aria-selected:text-zinc-900 dark:text-zinc-400 dark:aria-selected:text-zinc-100';
 ---
@@ -101,6 +105,12 @@ const tabBtn =
     </div>
   </div>
 
+  <div id="new-mode" role="group" aria-label="Order of new posts" hidden class="mt-3 flex gap-1.5 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800">
+    {[['latest', 'Latest'], ['top', 'Top stories']].map(([id, label]) => (
+      <button type="button" data-mode={id} aria-pressed="false" class="min-h-10 flex-1 rounded-lg text-sm font-medium text-zinc-700 aria-pressed:bg-white aria-pressed:font-semibold aria-pressed:text-zinc-900 aria-pressed:shadow-sm dark:text-zinc-300 dark:aria-pressed:bg-zinc-700 dark:aria-pressed:text-zinc-100">{label}</button>
+    ))}
+  </div>
+
   <div id="news-bar" hidden class="mt-3">
     <p id="news-note" class="mt-2 text-sm text-zinc-600 empty:hidden dark:text-zinc-400"></p>
     <ul id="news-stories" aria-label="Top stories" class="thin-scroll mt-2 flex snap-x gap-3 overflow-x-auto pb-2 empty:hidden"></ul>
@@ -118,6 +128,7 @@ const tabBtn =
     <button id="search-empty-clear" type="button" class="mt-5 h-11 rounded-full bg-zinc-900 px-5 text-[15px] font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">Clear search</button>
   </div>
   <ul id="reads-list" class="mt-4 empty:hidden divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
+  <p class="mt-4 hidden text-center text-xs text-zinc-500 sm:block dark:text-zinc-400">Keys: j and k move · s save · m read · o open</p>
   <div id="more-posts" hidden class="mt-6">
     <button id="load-more" type="button" class="min-h-12 w-full rounded-xl border border-zinc-300 bg-white text-[15px] font-semibold text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"></button>
     <p id="shown-info" class="mt-3 text-center text-sm text-zinc-600 dark:text-zinc-400"></p>
@@ -131,15 +142,17 @@ const tabBtn =
       </button>
     </div>
     <div id="sources-seg" role="group" aria-label="Show sources of" class="mx-5 mt-2 flex gap-1.5 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800"></div>
-    <form id="words-form" hidden class="mx-5 mt-3 border-b border-zinc-200 pb-3 dark:border-zinc-800">
-      <label for="words-input" class="block text-sm font-semibold">Muted words</label>
-      <p class="text-sm text-zinc-600 dark:text-zinc-400">Tech posts with these words in the title or summary are hidden.</p>
-      <div class="mt-2 flex gap-2">
-        <input id="words-input" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. crypto" class="min-h-10 min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 text-[15px] text-zinc-900 placeholder:text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100" />
-        <button type="submit" class="min-h-10 shrink-0 rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">Add</button>
-      </div>
-      <ul id="words-list" class="mt-2 flex flex-wrap gap-1.5 empty:hidden"></ul>
-    </form>
+    {wordForms.map((f) => (
+      <form id={`${f.id}-form`} hidden class="mx-5 mt-3 border-b border-zinc-200 pb-3 dark:border-zinc-800">
+        <label for={`${f.id}-input`} class="block text-sm font-semibold">{f.title}</label>
+        <p class="text-sm text-zinc-600 dark:text-zinc-400">{f.help}</p>
+        <div class="mt-2 flex gap-2">
+          <input id={`${f.id}-input`} type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder={f.placeholder} class="min-h-10 min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 text-[15px] text-zinc-900 placeholder:text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100" />
+          <button type="submit" class="min-h-10 shrink-0 rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">Add</button>
+        </div>
+        <ul id={`${f.id}-list`} class="mt-2 flex flex-wrap gap-1.5 empty:hidden"></ul>
+      </form>
+    ))}
     <ul id="sources-list" class="max-h-[60vh] overflow-y-auto px-5 pb-6 text-[15px]"></ul>
   </dialog>
 
@@ -191,11 +204,13 @@ const tabBtn =
   import { fetchServerState, pushPending } from '../lib/sync.ts';
   import { parentOf, TOPICS } from '../lib/categories.ts';
   import { blogFeedPath, topicFeedPath } from '../lib/feed-slug.ts';
+  import { buildDigest, type DigestEntry } from '../lib/digest.ts';
+  import { keyAction, moveIndex } from '../lib/keys.ts';
   import { isNewSince, loadVisit, nextVisit, saveVisit } from '../lib/visit.ts';
-  import { MAX_WORDS, mutedWords, normalizeWord, setWordMuted, wordKey, wordMatcher } from '../lib/muted-words.ts';
+  import { MAX_WORDS, mutedWords, normalizeWord, setWordMuted, wordFinder, wordKey, wordMatcher, type WordKind } from '../lib/muted-words.ts';
   import { applyMutePending, loadMuted, loadMutePending, MUTE_PENDING_KEY, MUTED_KEY, recordMute, saveMuted, saveMutePending, toggleMuted } from '../lib/muted.ts';
   import { decodeVector } from '../lib/stories.ts';
-  import { matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
+  import { FOLLOW_TOPIC, matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
   import { hostAllowed } from '../lib/summary-hosts.ts';
   import { envTopics } from '../lib/environment-topics.ts';
@@ -212,9 +227,10 @@ const tabBtn =
   const sourceList = $('sources-list');
   const sourcesSheet = $<HTMLDialogElement>('sources-sheet');
   const sourcesSeg = $('sources-seg');
-  const wordsForm = $<HTMLFormElement>('words-form');
-  const wordsInput = $<HTMLInputElement>('words-input');
-  const wordsList = $('words-list');
+  const wordUi: Record<WordKind, { form: HTMLFormElement; input: HTMLInputElement; list: HTMLElement }> = {
+    word: { form: $<HTMLFormElement>('words-form'), input: $<HTMLInputElement>('words-input'), list: $('words-list') },
+    follow: { form: $<HTMLFormElement>('follow-form'), input: $<HTMLInputElement>('follow-input'), list: $('follow-list') },
+  };
   const categoryBar = $('category-bar');
   const categoryChips = $('category-chips');
   const newsBar = $('news-bar');
@@ -279,6 +295,12 @@ const tabBtn =
   let muted = loadMuted(store);
   // True for a post with one of the muted words in its title or summary. Rebuilt whenever the words change.
   let hasMutedWord = wordMatcher(mutedWords(muted));
+  // Which followed word a post holds, if any.
+  let followedWord = wordFinder(mutedWords(muted, 'follow'));
+  const refreshWords = () => {
+    hasMutedWord = wordMatcher(mutedWords(muted));
+    followedWord = wordFinder(mutedWords(muted, 'follow'));
+  };
   const persist = () => saveRead(store, read);
   const persistSaved = () => saveSaved(store, saved);
 
@@ -388,7 +410,7 @@ const tabBtn =
     muted = new Set(server.muted);
     applyMutePending(muted, mutePending);
     saveMuted(store, muted);
-    hasMutedWord = wordMatcher(mutedWords(muted));
+    refreshWords();
     persist();
     persistSaved();
     // Posts of a source muted on another device leave the list now.
@@ -413,6 +435,9 @@ const tabBtn =
   let sourceInfos: SourceInfo[] = [];
   const byLink = new Map<string, Item>();
   let view: 'all' | 'new' | 'read' | 'unread' | 'saved' = 'all';
+  // In the New tab: newest first, or the stories several blogs wrote about first (Tech only).
+  let newTop = false;
+  const newModeEl = $('new-mode');
   let chosen = new Set<string>();
   // General news (src/lib/news.ts) is a view of its own and never part of "All". Its posts and vectors are fetched when
   // the News chip is first opened, or when the address asks for it, and grouped here in the browser.
@@ -923,7 +948,10 @@ const tabBtn =
   const itemCategories = (i: { source: string; categories?: string[] }): string[] =>
     i.categories ?? [meta.get(i.source)?.category ?? ''];
   // The same for the topic filter, where a post with no topic at all is under Other. Search keeps the plain list above.
-  const filterTopics = (i: { source: string; categories?: string[] }): string[] => topicsOrOther(itemCategories(i));
+  const filterTopics = (i: { source: string; categories?: string[] }): string[] => {
+    const topics = topicsOrOther(itemCategories(i));
+    return followedWord(i as Item) ? [...topics, FOLLOW_TOPIC] : topics;
+  };
 
   const matches = (i: { source: string; categories?: string[] }) =>
     !noSources && matchesTopics(filterTopics(i), chosen) && (!selected.size || selected.has(i.source));
@@ -1088,8 +1116,11 @@ const tabBtn =
   }
 
   function renderItem(item: Item) {
-    const li = el('li', 'py-4');
+    const followed = countryOf.has(item.source) ? null : followedWord(item);
+    const li = el('li', `${followed ? 'border-l-2 border-amber-500 py-4 pl-3' : 'py-4'} outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-500`);
     li.dataset.link = item.link;
+    // Focusable by script only, for the j and k keys.
+    li.setAttribute('tabindex', '-1');
     const article = el('article', 'space-y-1');
     const meta1 = el('p', 'flex min-w-0 items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400');
     // By the outlet, not by newsByLink: that is empty until News has loaded, so a saved news post would look like a blog post.
@@ -1098,6 +1129,7 @@ const tabBtn =
     const name = el('span', 'font-semibold text-zinc-900 dark:text-zinc-100');
     setMarked(name, item.source);
     meta1.append(logoEl(item.source), name, el('span', '', when));
+    if (followed) meta1.append(el('span', 'shrink-0 rounded bg-amber-50 px-1.5 text-xs font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300', `Following: ${followed}`));
     const buttons = el('div', '-my-1 -mr-2 flex shrink-0');
     // A post whose site is not on the summary allow-list (worker/src/summary.ts) gets no Summarise button.
     for (const attr of !hostAllowed(item.link, summaryHosts) ? ['save', 'toggle'] : ['summarise', 'save', 'toggle']) {
@@ -1217,16 +1249,19 @@ const tabBtn =
       btn.addEventListener('click', () => { sourcesSegment = title; renderSourcesSheet(); });
       return btn;
     }));
-    wordsForm.hidden = sourcesSegment !== 'Tech';
-    wordsList.replaceChildren(...mutedWords(muted).map((w) => {
-      const li = el('li', 'flex items-center rounded-full bg-zinc-100 pl-3 text-sm dark:bg-zinc-800', w);
-      const x = el('button', 'flex h-9 w-9 items-center justify-center rounded-full text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100', '×');
-      x.setAttribute('type', 'button');
-      x.setAttribute('aria-label', `Stop muting ${w}`);
-      x.addEventListener('click', () => { changeWords(w, false); renderSourcesSheet(); });
-      li.append(x);
-      return li;
-    }));
+    for (const kind of ['word', 'follow'] as const) {
+      const ui = wordUi[kind];
+      ui.form.hidden = sourcesSegment !== 'Tech';
+      ui.list.replaceChildren(...mutedWords(muted, kind).map((w) => {
+        const li = el('li', 'flex items-center rounded-full bg-zinc-100 pl-3 text-sm dark:bg-zinc-800', w);
+        const x = el('button', 'flex h-9 w-9 items-center justify-center rounded-full text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100', '×');
+        x.setAttribute('type', 'button');
+        x.setAttribute('aria-label', `Stop ${kind === 'word' ? 'muting' : 'following'} ${w}`);
+        x.addEventListener('click', () => { changeWords(kind, w, false); renderSourcesSheet(); });
+        li.append(x);
+        return li;
+      }));
+    }
     const rows = sourceGroups.find(([title]) => title === sourcesSegment)?.[1] ?? [];
     sourceList.replaceChildren(...[...rows].sort((a, b) => Number(!!b.bad) - Number(!!a.bad)).map(sourceRow));
   }
@@ -1259,6 +1294,7 @@ const tabBtn =
   function syncUrl() {
     const params = new URLSearchParams();
     if (view !== 'all') params.set('view', view);
+    if (view === 'new' && newTop && !newsOn) params.set('top', '1');
     for (const c of chosen) params.append('category', c);
     if (newsOn) {
       params.set('news', '1');
@@ -1283,11 +1319,20 @@ const tabBtn =
   function render() {
     updateCounts();
     const base = baseItems();
-    const filtered = view === 'new' ? base.filter((i) => isNewSince(visit.since, i.date)) : view === 'read' ? base.filter((i) => isRead(read, i.link)) : view === 'unread' ? base.filter((i) => !isRead(read, i.link)) : [...base];
+    let filtered = view === 'new' ? base.filter((i) => isNewSince(visit.since, i.date)) : view === 'read' ? base.filter((i) => isRead(read, i.link)) : view === 'unread' ? base.filter((i) => !isRead(read, i.link)) : [...base];
     const dir = sortDir === 'asc' ? 1 : -1;
     const key = (i: Item) => (view === 'saved' && saved[i.link] ? saved[i.link].at : Date.parse(i.date));
     const searchOn = searching();
     if (!searchOn) filtered.sort((a, b) => dir * (key(a) - key(b)));
+    // Top stories: the new posts grouped by story, the most covered first. Search keeps its own order.
+    const topMode = view === 'new' && newTop && !newsOn && !searchOn;
+    newModeEl.hidden = !(view === 'new' && !newsOn);
+    for (const b of newModeEl.querySelectorAll('button')) b.setAttribute('aria-pressed', String((b.dataset.mode === 'top') === newTop));
+    const digest = new Map<string, DigestEntry<Item>>();
+    if (topMode) {
+      for (const e of buildDigest(filtered)) digest.set(e.lead.link, e);
+      filtered = [...digest.values()].map((e) => e.lead);
+    }
 
     searchEmpty.hidden = !(searchOn && !filtered.length);
     searchEmptyTitle.textContent = `No posts match “${query}”`;
@@ -1314,7 +1359,24 @@ const tabBtn =
               : loadFailed
                 ? LOAD_FAILED
                 : 'No posts are available right now.';
-    list.replaceChildren(...filtered.slice(0, visible).map(renderItem));
+    list.replaceChildren(...filtered.slice(0, visible).map((i) => {
+      const li = renderItem(i);
+      const story = digest.get(i.link);
+      if (story && story.blogs > 1) {
+        li.querySelector('article > p')?.append(el('span', 'shrink-0 rounded bg-indigo-50 px-1.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300', `${story.blogs} blogs`));
+        const also = el('p', 'text-sm text-zinc-600 dark:text-zinc-400', 'Also: ');
+        story.others.forEach((o, n) => {
+          const a = el('a', 'font-medium text-zinc-800 underline decoration-zinc-300 underline-offset-2 hover:decoration-zinc-500 dark:text-zinc-200', o.source) as HTMLAnchorElement;
+          a.href = o.link;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.title = o.title;
+          also.append(...(n ? [', '] : []), a);
+        });
+        li.querySelector('article')!.append(also);
+      }
+      return li;
+    }));
     const remaining = filtered.length - visible;
     morePosts.hidden = remaining <= 0;
     loadMoreBtn.textContent = `Load ${Math.min(PAGE_SIZE, Math.max(remaining, 0))} more`;
@@ -1483,7 +1545,7 @@ const tabBtn =
   function buildCategories() {
     const counts = new Map<string, number>();
     for (const i of allItems) for (const c of new Set(filterTopics(i))) counts.set(c, (counts.get(c) ?? 0) + 1);
-    categories = [...visibleTopics(counts, [...TOPICS, OTHER_TOPIC]), ...(counts.has(MY_CATEGORY) ? [MY_CATEGORY] : [])];
+    categories = [...(counts.has(FOLLOW_TOPIC) ? [FOLLOW_TOPIC] : []), ...visibleTopics(counts, [...TOPICS, OTHER_TOPIC]), ...(counts.has(MY_CATEGORY) ? [MY_CATEGORY] : [])];
     categoryChips.replaceChildren(
       categoryChip('Tech', ''),
       ...(newsAvailable ? [laneChip('news'), ...(hasEnvironment ? [laneChip('environment')] : []), ...(hasInvention ? [laneChip('invention')] : [])] : []),
@@ -1621,7 +1683,8 @@ const tabBtn =
 
   const keepKnown = (names: Iterable<string>) => new Set([...names].filter((c) => categories.includes(c)));
 
-  for (const [name, tab] of tabs) tab.addEventListener('click', () => { view = name; visible = PAGE_SIZE; go(); });
+  for (const [name, tab] of tabs) tab.addEventListener('click', () => { view = name; newTop = false; visible = PAGE_SIZE; go(); });
+  for (const b of newModeEl.querySelectorAll('button')) b.addEventListener('click', () => { newTop = b.dataset.mode === 'top'; visible = PAGE_SIZE; go(); });
   sortEl.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; visible = PAGE_SIZE; setMenu(false); go(); });
   loadMoreBtn.addEventListener('click', () => { visible += PAGE_SIZE; render(); });
 
@@ -1725,6 +1788,40 @@ const tabBtn =
     applyRowState(li);
     updateCounts();
   }
+  // j and k move between the posts, s saves, m marks read or unread, o opens the post. The focused row is the current one.
+  document.addEventListener('keydown', (e) => {
+    const t = e.target as HTMLElement | null;
+    const typing = !!t?.closest?.('input, textarea, select, [contenteditable="true"]');
+    if (document.querySelector('dialog[open]')) return;
+    const action = keyAction(e.key, { ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey }, typing);
+    if (!action) return;
+    const rowsNow = () => [...list.querySelectorAll<HTMLElement>(':scope > li[data-link]')];
+    let rows = rowsNow();
+    const focused = (document.activeElement as HTMLElement | null)?.closest?.('#reads-list > li[data-link]') as HTMLElement | null;
+    let at = focused ? rows.indexOf(focused) : -1;
+    if (action === 'next' || action === 'prev') {
+      // Past the last row of a page, j loads the next page first.
+      if (action === 'next' && at === rows.length - 1 && !morePosts.hidden) {
+        loadMoreBtn.click();
+        rows = rowsNow();
+      }
+      const to = moveIndex(at, rows.length, action);
+      if (to < 0) return;
+      e.preventDefault();
+      rows[to]!.focus();
+      rows[to]!.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    const row = rows[at];
+    if (!row) return;
+    e.preventDefault();
+    if (action === 'save') toggleSaved(row);
+    else if (action === 'read') setRead(row, !isRead(read, row.dataset.link!));
+    else (row.querySelector('h3 a') as HTMLElement | null)?.click();
+    // The Saved tab redraws when a post is unsaved: keep the place by focusing the row now at the same position.
+    if (!row.isConnected) rowsNow()[Math.min(at, rowsNow().length - 1)]?.focus();
+  });
+
   const onOpen = (e: MouseEvent) => {
     const target = e.target as HTMLElement;
     const li = target.closest('li[data-link]') as HTMLElement | null;
@@ -1773,7 +1870,7 @@ const tabBtn =
     }
     if (e.key === MUTED_KEY) {
       muted = loadMuted(store);
-      hasMutedWord = wordMatcher(mutedWords(muted));
+      refreshWords();
       rebuildAll();
       render();
       return;
@@ -1783,24 +1880,26 @@ const tabBtn =
     render();
   });
 
-  function changeWords(raw: string, on: boolean) {
+  function changeWords(kind: WordKind, raw: string, on: boolean) {
     const word = normalizeWord(raw);
-    const next = word ? setWordMuted(muted, word, on) : null;
+    const next = word ? setWordMuted(muted, word, on, kind) : null;
     if (!word || !next) return false;
     if (next.size === muted.size) return true;
-    if (on && mutedWords(muted).length >= MAX_WORDS) return false;
+    if (on && mutedWords(muted, kind).length >= MAX_WORDS) return false;
     muted = next;
     saveMuted(store, muted);
-    trackMute(wordKey(word), on);
-    hasMutedWord = wordMatcher(mutedWords(muted));
+    trackMute(wordKey(word, kind), on);
+    refreshWords();
     rebuildAll();
     render();
     return true;
   }
-  wordsForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (changeWords(wordsInput.value, true)) wordsInput.value = '';
-  });
+  for (const kind of ['word', 'follow'] as const) {
+    wordUi[kind].form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (changeWords(kind, wordUi[kind].input.value, true)) wordUi[kind].input.value = '';
+    });
+  }
 
   // Combines curated and personal sources into what the page lists. A personal feed whose name matches a
   // curated source is shown as "Name (mine)" so the two stay apart.
@@ -1835,6 +1934,7 @@ const tabBtn =
   function applyUrl(params: URLSearchParams, known: Set<string>) {
     const wanted = params.get('view') ?? (params.get('unread') === '1' ? 'unread' : 'all');
     view = tabs.find(([name]) => name === wanted)?.[0] ?? 'all';
+    newTop = view === 'new' && params.get('top') === '1';
     chosen = keepKnown(params.getAll('category'));
     newsOn = params.get('news') === '1' && newsItems.length > 0;
     useLane(newsOn && hasEnvironment && params.get('lane') === 'environment' ? 'environment' : newsOn && hasInvention && params.get('lane') === 'invention' ? 'invention' : 'news');

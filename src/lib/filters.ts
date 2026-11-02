@@ -6,6 +6,9 @@ export const MIN_TOPIC_POSTS = 10;
 // The chip for posts no topic fits (a general blog such as Hacker News has many). It is a topic like any other in the filters.
 export const OTHER_TOPIC = 'Other';
 
+// The chip for posts that mention a word the visitor follows. Not a topic: it is added to a post's topics only when a word matches.
+export const FOLLOW_TOPIC = 'Following';
+
 // A post's topics, or just Other when it has none (an empty name, from a blog with no label, counts as none).
 export function topicsOrOther(topics: string[]): string[] {
   return topics.some(Boolean) ? topics : [OTHER_TOPIC];
