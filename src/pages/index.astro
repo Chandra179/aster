@@ -179,7 +179,7 @@ const tabBtn =
   import { fetchServerState, pushPending } from '../lib/sync.ts';
   import { TOPICS } from '../lib/categories.ts';
   import { decodeVector } from '../lib/stories.ts';
-  import { matchesTopics, toggleSource, topicChipPressed, visibleTopics } from '../lib/filters.ts';
+  import { matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
   import { hostAllowed } from '../lib/summary-hosts.ts';
   import { envTopics } from '../lib/environment-topics.ts';
@@ -868,9 +868,11 @@ const tabBtn =
   // A post's own topics, or its blog's label when it has none (the visitor's own feeds).
   const itemCategories = (i: { source: string; categories?: string[] }): string[] =>
     i.categories ?? [meta.get(i.source)?.category ?? ''];
+  // The same for the topic filter, where a post with no topic at all is under Other. Search keeps the plain list above.
+  const filterTopics = (i: { source: string; categories?: string[] }): string[] => topicsOrOther(itemCategories(i));
 
   const matches = (i: { source: string; categories?: string[] }) =>
-    !noSources && matchesTopics(itemCategories(i), chosen) && (!selected.size || selected.has(i.source));
+    !noSources && matchesTopics(filterTopics(i), chosen) && (!selected.size || selected.has(i.source));
 
   async function fetchJson<T>(url: string): Promise<T | null> {
     try {
@@ -1196,7 +1198,7 @@ const tabBtn =
   }
 
   const sourcesInCategory = () =>
-    sourceInfos.filter((s) => !chosen.size || chosen.has(meta.get(s.source)?.category ?? '') || allItems.some((i) => i.source === s.source && itemCategories(i).some((c) => chosen.has(c))));
+    sourceInfos.filter((s) => !chosen.size || chosen.has(meta.get(s.source)?.category ?? '') || allItems.some((i) => i.source === s.source && filterTopics(i).some((c) => chosen.has(c))));
 
   function render() {
     updateCounts();
@@ -1394,8 +1396,8 @@ const tabBtn =
   // blog is filed under), with a chip only where there are enough posts.
   function buildCategories() {
     const counts = new Map<string, number>();
-    for (const i of allItems) for (const c of new Set(itemCategories(i))) counts.set(c, (counts.get(c) ?? 0) + 1);
-    categories = [...visibleTopics(counts, TOPICS), ...(counts.has(MY_CATEGORY) ? [MY_CATEGORY] : [])];
+    for (const i of allItems) for (const c of new Set(filterTopics(i))) counts.set(c, (counts.get(c) ?? 0) + 1);
+    categories = [...visibleTopics(counts, [...TOPICS, OTHER_TOPIC]), ...(counts.has(MY_CATEGORY) ? [MY_CATEGORY] : [])];
     categoryChips.replaceChildren(
       categoryChip('Tech', ''),
       ...(newsAvailable ? [laneChip('news'), ...(hasEnvironment ? [laneChip('environment')] : []), ...(hasInvention ? [laneChip('invention')] : [])] : []),

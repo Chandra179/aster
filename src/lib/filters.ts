@@ -3,6 +3,14 @@ import { parentOf } from './categories.ts';
 // Chips for topics with fewer posts than this are not shown: a handful of posts is not a filter worth a place in the row.
 export const MIN_TOPIC_POSTS = 10;
 
+// The chip for posts no topic fits (a general blog such as Hacker News has many). It is a topic like any other in the filters.
+export const OTHER_TOPIC = 'Other';
+
+// A post's topics, or just Other when it has none (an empty name, from a blog with no label, counts as none).
+export function topicsOrOther(topics: string[]): string[] {
+  return topics.some(Boolean) ? topics : [OTHER_TOPIC];
+}
+
 // The topics that get a chip, in the given order: those with at least `min` posts.
 export function visibleTopics(counts: ReadonlyMap<string, number>, order: string[], min = MIN_TOPIC_POSTS): string[] {
   return order.filter((t) => (counts.get(t) ?? 0) >= min);

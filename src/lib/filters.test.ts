@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchesTopics, toggleSource, topicChipPressed, visibleTopics } from './filters.ts';
+import { matchesTopics, OTHER_TOPIC, topicsOrOther, toggleSource, topicChipPressed, visibleTopics } from './filters.ts';
 
 const set = (...a: string[]) => new Set(a);
 const SUB = 'AI and ML: ML Systems';
@@ -62,4 +62,12 @@ test('a topic chip is pressed while its topic is chosen', () => {
   assert.equal(topicChipPressed('AI and ML', set('AI and ML'), false), true);
   assert.equal(topicChipPressed('Data', set('AI and ML'), false), false);
   assert.equal(topicChipPressed('Data', set(), false), false);
+});
+
+test('a post with no topic is Other, and Other filters to just those posts', () => {
+  assert.deepEqual(topicsOrOther([]), [OTHER_TOPIC]);
+  assert.deepEqual(topicsOrOther(['']), [OTHER_TOPIC]);
+  assert.deepEqual(topicsOrOther(['Data']), ['Data']);
+  assert.equal(matchesTopics(topicsOrOther([]), set(OTHER_TOPIC)), true);
+  assert.equal(matchesTopics(topicsOrOther(['Data']), set(OTHER_TOPIC)), false);
 });
