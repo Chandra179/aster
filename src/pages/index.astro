@@ -131,6 +131,15 @@ const tabBtn =
       </button>
     </div>
     <div id="sources-seg" role="group" aria-label="Show sources of" class="mx-5 mt-2 flex gap-1.5 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800"></div>
+    <form id="words-form" hidden class="mx-5 mt-3 border-b border-zinc-200 pb-3 dark:border-zinc-800">
+      <label for="words-input" class="block text-sm font-semibold">Muted words</label>
+      <p class="text-sm text-zinc-600 dark:text-zinc-400">Tech posts with these words in the title or summary are hidden.</p>
+      <div class="mt-2 flex gap-2">
+        <input id="words-input" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. crypto" class="min-h-10 min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 text-[15px] text-zinc-900 placeholder:text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100" />
+        <button type="submit" class="min-h-10 shrink-0 rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">Add</button>
+      </div>
+      <ul id="words-list" class="mt-2 flex flex-wrap gap-1.5 empty:hidden"></ul>
+    </form>
     <ul id="sources-list" class="max-h-[60vh] overflow-y-auto px-5 pb-6 text-[15px]"></ul>
   </dialog>
 
@@ -182,6 +191,7 @@ const tabBtn =
   import { fetchServerState, pushPending } from '../lib/sync.ts';
   import { TOPICS } from '../lib/categories.ts';
   import { isNewSince, loadVisit, nextVisit, saveVisit } from '../lib/visit.ts';
+  import { MAX_WORDS, mutedWords, normalizeWord, setWordMuted, wordKey, wordMatcher } from '../lib/muted-words.ts';
   import { applyMutePending, loadMuted, loadMutePending, MUTE_PENDING_KEY, MUTED_KEY, recordMute, saveMuted, saveMutePending, toggleMuted } from '../lib/muted.ts';
   import { decodeVector } from '../lib/stories.ts';
   import { matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
@@ -201,6 +211,9 @@ const tabBtn =
   const sourceList = $('sources-list');
   const sourcesSheet = $<HTMLDialogElement>('sources-sheet');
   const sourcesSeg = $('sources-seg');
+  const wordsForm = $<HTMLFormElement>('words-form');
+  const wordsInput = $<HTMLInputElement>('words-input');
+  const wordsList = $('words-list');
   const categoryBar = $('category-bar');
   const categoryChips = $('category-chips');
   const newsBar = $('news-bar');
@@ -263,6 +276,8 @@ const tabBtn =
   let saved = loadSaved(store);
   // Blogs the visitor muted: their posts are left out of allItems, so every Tech count, chip and search skips them.
   let muted = loadMuted(store);
+  // True for a post with one of the muted words in its title or summary. Rebuilt whenever the words change.
+  let hasMutedWord = wordMatcher(mutedWords(muted));
   const persist = () => saveRead(store, read);
   const persistSaved = () => saveSaved(store, saved);
 
@@ -372,6 +387,7 @@ const tabBtn =
     muted = new Set(server.muted);
     applyMutePending(muted, mutePending);
     saveMuted(store, muted);
+    hasMutedWord = wordMatcher(mutedWords(muted));
     persist();
     persistSaved();
     // Posts of a source muted on another device leave the list now.
@@ -1200,6 +1216,16 @@ const tabBtn =
       btn.addEventListener('click', () => { sourcesSegment = title; renderSourcesSheet(); });
       return btn;
     }));
+    wordsForm.hidden = sourcesSegment !== 'Tech';
+    wordsList.replaceChildren(...mutedWords(muted).map((w) => {
+      const li = el('li', 'flex items-center rounded-full bg-zinc-100 pl-3 text-sm dark:bg-zinc-800', w);
+      const x = el('button', 'flex h-9 w-9 items-center justify-center rounded-full text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100', '×');
+      x.setAttribute('type', 'button');
+      x.setAttribute('aria-label', `Stop muting ${w}`);
+      x.addEventListener('click', () => { changeWords(w, false); renderSourcesSheet(); });
+      li.append(x);
+      return li;
+    }));
     const rows = sourceGroups.find(([title]) => title === sourcesSegment)?.[1] ?? [];
     sourceList.replaceChildren(...[...rows].sort((a, b) => Number(!!b.bad) - Number(!!a.bad)).map(sourceRow));
   }
@@ -1744,6 +1770,7 @@ const tabBtn =
     }
     if (e.key === MUTED_KEY) {
       muted = loadMuted(store);
+      hasMutedWord = wordMatcher(mutedWords(muted));
       rebuildAll();
       render();
       return;
@@ -1751,6 +1778,25 @@ const tabBtn =
     if (e.key !== STORAGE_KEY) return;
     read = loadRead(store);
     render();
+  });
+
+  function changeWords(raw: string, on: boolean) {
+    const word = normalizeWord(raw);
+    const next = word ? setWordMuted(muted, word, on) : null;
+    if (!word || !next) return false;
+    if (next.size === muted.size) return true;
+    if (on && mutedWords(muted).length >= MAX_WORDS) return false;
+    muted = next;
+    saveMuted(store, muted);
+    trackMute(wordKey(word), on);
+    hasMutedWord = wordMatcher(mutedWords(muted));
+    rebuildAll();
+    render();
+    return true;
+  }
+  wordsForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (changeWords(wordsInput.value, true)) wordsInput.value = '';
   });
 
   // Combines curated and personal sources into what the page lists. A personal feed whose name matches a
@@ -1766,7 +1812,7 @@ const tabBtn =
     // The Worker lists each source's newest posts together, not all posts by date, so order them here: search ties
     // are broken by this order.
     allItems = [...curatedItems, ...mine]
-      .filter((i) => !muted.has(i.source))
+      .filter((i) => !muted.has(i.source) && !hasMutedWord(i))
       .map((i) => [Date.parse(i.date) || 0, i] as const)
       .sort((a, b) => b[0] - a[0])
       .map(([, i]) => i);

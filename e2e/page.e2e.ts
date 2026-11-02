@@ -410,6 +410,34 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
+  it('a muted word hides Tech posts that contain it, stays after a reload, and is sent to the server when signed in', async () => {
+    const { page, context, problems } = await open('/', { signedIn: true });
+    await waitForRows(page, 20);
+    assert.ok((await sourcesOf(page)).some((t) => /OpenAI/.test(t)), 'OpenAI posts show first');
+    await page.click('#more');
+    await page.click('#open-sources');
+    await page.fill('#words-input', '  OPENAI ');
+    await page.click('#words-form button[type="submit"]');
+    assert.equal(await page.inputValue('#words-input'), '');
+    assert.match(await page.locator('#words-list').innerText(), /openai/);
+    await page.click('#sources-close');
+    await page.waitForFunction(() => ![...document.querySelectorAll('#reads-list > li[data-link] h3 a')].some((a) => /OpenAI/.test(a.textContent ?? '')));
+    await page.waitForTimeout(1500);
+    const sent = (behaviour.stateBodies.map((b) => JSON.parse(b)) as { mutes?: { source: string; muted: boolean }[] }[]).flatMap((b) => b.mutes ?? []);
+    assert.deepEqual(sent.map((m) => [m.source, m.muted]), [['word:openai', true]]);
+    behaviour.serverMuted = sent.map((m) => m.source);
+    await page.reload();
+    await page.waitForFunction(() => document.querySelectorAll('#reads-list > li[data-link]').length > 0);
+    assert.equal((await sourcesOf(page)).some((t) => /OpenAI/.test(t)), false, 'still muted after a reload');
+    await page.click('#more');
+    await page.click('#open-sources');
+    await page.click('button[aria-label="Stop muting openai"]');
+    await page.click('#sources-close');
+    await page.waitForFunction(() => [...document.querySelectorAll('#reads-list > li[data-link] h3 a')].some((a) => /OpenAI/.test(a.textContent ?? '')));
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
   it('the New tab is empty on a first visit, then shows the posts that appeared since the last visit', async () => {
     const { page, context, problems } = await open('/');
     await waitForRows(page, 20);
