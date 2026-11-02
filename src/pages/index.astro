@@ -189,7 +189,8 @@ const tabBtn =
   import { getMe } from '../lib/account.ts';
   import { isHttpUrl } from '../lib/url.ts';
   import { fetchServerState, pushPending } from '../lib/sync.ts';
-  import { TOPICS } from '../lib/categories.ts';
+  import { parentOf, TOPICS } from '../lib/categories.ts';
+  import { blogFeedPath, topicFeedPath } from '../lib/feed-slug.ts';
   import { isNewSince, loadVisit, nextVisit, saveVisit } from '../lib/visit.ts';
   import { MAX_WORDS, mutedWords, normalizeWord, setWordMuted, wordKey, wordMatcher } from '../lib/muted-words.ts';
   import { applyMutePending, loadMuted, loadMutePending, MUTE_PENDING_KEY, MUTED_KEY, recordMute, saveMuted, saveMutePending, toggleMuted } from '../lib/muted.ts';
@@ -1321,7 +1322,9 @@ const tabBtn =
 
     for (const [name, tab] of tabs) tab.setAttribute('aria-selected', String(view === name));
     // In News, Environment or Invention the menu's RSS link is that lane's own feed.
-    rssLink.setAttribute('href', newsOn ? `/reads/${newsLane}.xml` : '/reads.xml');
+    // In Tech, one topic chip or one blog chosen gives that topic's or blog's own feed.
+    const topLevelChosen = [...chosen].filter((c) => !parentOf(c));
+    rssLink.setAttribute('href', newsOn ? `/reads/${newsLane}.xml` : selected.size === 1 && curatedInfos.some((s) => s.source === [...selected][0]) ? blogFeedPath([...selected][0]!) : topLevelChosen.length === 1 && [...TOPICS, OTHER_TOPIC].includes(topLevelChosen[0]!) ? topicFeedPath(topLevelChosen[0]!) : '/reads.xml');
     categoryBar.hidden = view === 'saved';
     syncChips(categoryChips);
     // The row's edges only change when News opens or closes (or its sections arrive), not on every redraw.

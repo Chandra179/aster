@@ -79,6 +79,7 @@ public/                  logos, favicon, _headers (cache + security headers)
 - `/reads.json` and `/reads-head.json` (`reads.ts`): served from KV with `Cache-Control: max-age=300` and a long stale window; if absent (fresh deploy) the request itself triggers one `runIngest`, else `503` with `Retry-After`.
 - The page loads the small **head** list first so it can paint quickly, then the full list.
 - `/reads/news.xml`, `/reads/environment.xml`, `/reads/invention.xml` (`news.ts`, `serveLaneRss`): RSS of the 50 newest posts of one lane from D1 (the last 48 hours), kept at the edge five minutes; 404 where news is off. The menu's RSS link points at the open lane's feed.
+- `/reads/topic/<topic>.xml` (e.g. `ai-and-ml`, `other`) and `/reads/blog/<blog>.xml` (`reads.ts`, `serveFilteredRss`, names from `src/lib/feed-slug.ts`): RSS of the 50 newest posts of one topic or one blog, filtered from the ready-made `/reads.json` body (one `JSON.parse` of the full list per edge miss, kept at the edge five minutes); an unknown topic or blog is a 404 with no KV read. In Tech the menu's RSS link points at the chosen topic's or blog's feed when exactly one is chosen.
 - `/reads.xml`: RSS of the 50 newest posts *among the head copy* (about 3 per source, ~140 posts), so changing `HEAD_PER_SOURCE` or `RSS_ITEMS` changes what feed readers see.
 
 ### 3.3 Accounts and sync (optional)

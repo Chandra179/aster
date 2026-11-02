@@ -1,6 +1,6 @@
 # Reads Worker
 
-Serves `/reads.xml`, `/reads.json` and `/reads-head.json` (and one RSS feed per News lane, `/reads/news.xml`, `/reads/environment.xml`, `/reads/invention.xml`), and runs a Cron Trigger every 5 minutes that
+Serves `/reads.xml`, `/reads.json` and `/reads-head.json` (and one RSS feed per News lane, `/reads/news.xml`, `/reads/environment.xml`, `/reads/invention.xml`, plus `/reads/topic/<topic>.xml` and `/reads/blog/<blog>.xml` for one topic or blog), and runs a Cron Trigger every 5 minutes that
 refreshes the one most overdue feed per run (three more crons are described further down), and keeps an archive of posts (50 per source; the page lists the newest 30 of each). A feed is cached in KV for a time based on how often it posts (a quarter of the usual gap between its posts, between 2 and 24 hours, and 6 hours after a read that found new posts); one that failed is
 retried after an hour. A feed that supports it is asked with `If-None-Match` / `If-Modified-Since`, and an unchanged feed (304) costs no download. Transient errors (network, timeout, 408, 5xx) are retried inside the run
 5 times with exponential backoff (5, 10, 20, 40, 80 s). A 429 is not retried: the source waits the 6 hour cache time, or the site's `Retry-After` if that is longer (up to a day). Everything else is served from `dist/` as static assets.

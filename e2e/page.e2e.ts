@@ -263,9 +263,11 @@ describe('page script', { skip }, () => {
     assert.equal(await pressed(page, 'button[data-category="AI and ML"]'), 'true');
     assert.equal(await pressed(page, '#category-chips button'), 'false');
     assert.match(page.url(), /category=AI/);
+    assert.equal(await page.locator('#rss-link').getAttribute('href'), '/reads/topic/ai-and-ml.xml', 'the menu offers the topic\'s own feed');
     await page.click('#category-chips button:has-text("Tech")');
     await waitForRows(page, 20);
     assert.equal(await pressed(page, '#category-chips button'), 'true');
+    assert.equal(await page.locator('#rss-link').getAttribute('href'), '/reads.xml');
     assert.deepEqual(problems, []);
     await context.close();
   });

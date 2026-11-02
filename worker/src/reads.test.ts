@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { serveReadsJson, serveRss, readsFromAggregate, READS_MAX_AGE, READS_STALE } from './reads.ts';
+import { serveFilteredRss, serveReadsJson, serveRss, readsFromAggregate, READS_MAX_AGE, READS_STALE } from './reads.ts';
 import { HEAD_KEY, KEY, READS_KEY } from './ingest.ts';
 import { serializeAggregate, writePosts, type StoredItem } from './store.ts';
 import type { Source } from '../../src/lib/feeds.ts';
@@ -164,4 +164,30 @@ test('/reads.xml before anything is stored ingests once and is a 503 that is not
   // The ingest wrote the head copy: the next request serves it.
   const ok = await serveRss(rssReq(), rssEnv(kv), ctx, list, edge, async () => (store.set(HEAD_KEY, JSON.stringify(reads)), true), NOW_DATE);
   assert.equal(ok.status, 200);
+});
+
+test('a topic feed and a blog feed hold only their own posts, newest first, and unknown ones are a 404 that reads nothing', async () => {
+  const feed = { items: [
+    { source: 'A', title: 'old sec', link: 'https://a/1', date: '2026-10-01T00:00:00Z', summary: '', categories: ['Security'] },
+    { source: 'B', title: 'new sec', link: 'https://b/1', date: '2026-10-02T00:00:00Z', summary: '', categories: ['Security', 'AI and ML: Agents'] },
+    { source: 'B', title: 'ai only', link: 'https://b/2', date: '2026-10-03T00:00:00Z', summary: '', categories: ['AI and ML'] },
+    { source: 'A', title: 'no topic', link: 'https://a/2', date: '2026-10-04T00:00:00Z', summary: '', categories: [] },
+  ], sources: [] };
+  const sources = [{ name: 'A', feedUrl: 'x' }, { name: 'B', feedUrl: 'y' }] as never;
+  const { kv, calls } = fakeKv({ [READS_KEY]: JSON.stringify(feed) });
+  const edge = fakeEdge();
+  const get = (path: string) => serveFilteredRss(new Request(`https://site.example${path}`), rssEnv(kv), ctx, sources, edge, NOW_DATE);
+  const titles = async (res: Response) => [...(await res.text()).matchAll(/<item>[\s\S]*?<title>([^<]*)<\/title>/g)].map((m) => m[1].replace(/^.*: /, ''));
+  assert.deepEqual(await titles(await get('/reads/topic/security.xml')), ['new sec', 'old sec']);
+  assert.deepEqual(await titles(await get('/reads/topic/ai-and-ml.xml')), ['ai only']);
+  assert.deepEqual(await titles(await get('/reads/topic/other.xml')), ['no topic']);
+  assert.deepEqual(await titles(await get('/reads/blog/b.xml')), ['ai only', 'new sec']);
+  await Promise.all(waits);
+  const before = calls.get;
+  for (const path of ['/reads/topic/nope.xml', '/reads/blog/nope.xml', '/reads/topic/.xml']) {
+    const res = await get(path);
+    assert.equal(res.status, 404);
+  }
+  assert.equal(calls.get, before);
+  assert.deepEqual([...edge.map.keys()].sort(), ['https://site.example/reads/blog/b.xml', 'https://site.example/reads/topic/ai-and-ml.xml', 'https://site.example/reads/topic/other.xml', 'https://site.example/reads/topic/security.xml']);
 });

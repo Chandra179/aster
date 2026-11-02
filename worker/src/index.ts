@@ -6,7 +6,8 @@ import type { NewsSource } from '../../src/lib/news.ts';
 import { fetchFeedConditional, fetchWithRetry } from '../../src/lib/feeds.ts';
 import { handleCallback, handleLogin, handleLogout } from './auth.ts';
 import { handleGetState, handleMeWithState, handlePostState } from './state.ts';
-import { serveReadsJson, serveRss } from './reads.ts';
+import { BLOG_FEED_PREFIX, TOPIC_FEED_PREFIX } from '../../src/lib/feed-slug.ts';
+import { serveFilteredRss, serveReadsJson, serveRss } from './reads.ts';
 import { handleFeeds, refreshUserFeed, USER_FEEDS_CRON } from './userfeeds.ts';
 import { viaEdge } from './edge.ts';
 import { json, readOnlyMethod } from './http.ts';
@@ -30,7 +31,7 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
 
-    if (READ_ONLY.has(pathname)) {
+    if (READ_ONLY.has(pathname) || ((pathname.startsWith(TOPIC_FEED_PREFIX) || pathname.startsWith(BLOG_FEED_PREFIX)) && pathname.endsWith('.xml'))) {
       const refused = readOnlyMethod(request);
       if (refused) return refused;
     }
@@ -47,6 +48,7 @@ export default {
     }
 
     if (pathname === '/reads.xml') return serveRss(request, env, ctx, sources);
+    if ((pathname.startsWith(TOPIC_FEED_PREFIX) || pathname.startsWith(BLOG_FEED_PREFIX)) && pathname.endsWith('.xml')) return serveFilteredRss(request, env, ctx, sources);
     if (pathname in LANE_FEED_PATHS) return serveLaneRss(request, env, ctx, LANE_FEED_PATHS[pathname]!);
 
     if (pathname === '/api/me') return handleMeWithState(request, env);
