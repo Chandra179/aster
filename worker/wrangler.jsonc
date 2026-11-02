@@ -13,7 +13,7 @@
   "assets": {
     "directory": "../dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/reads.xml", "/reads.json", "/reads-head.json", "/auth/*", "/api/*"]
+    "run_worker_first": ["/reads.xml", "/reads.json", "/reads-head.json", "/reads/*", "/auth/*", "/api/*"]
   },
   // Sign in with Google needs the database below, GOOGLE_CLIENT_ID (public) and the secret GOOGLE_CLIENT_SECRET, which is
   // set only in the Cloudflare dashboard (Variables and secrets, type Secret) or with: npx wrangler secret put GOOGLE_CLIENT_SECRET

@@ -30,7 +30,7 @@ Aster (repo `aster`, served at <https://aster.chan179.com>) aggregates posts fro
 | AI | Workers AI (`AI`): embeddings for topics, a small LLM for summaries | – |
 | Config | `worker/wrangler.jsonc`, `src/data/sources.json` | – |
 
-The Worker is the entry point for the whole site: `assets.run_worker_first` routes only `/reads.*`, `/auth/*` and `/api/*` to code; every other request is served directly from the static `dist/` build (`run_worker_first` list in `wrangler.jsonc`; the fall-through is `env.ASSETS.fetch`).
+The Worker is the entry point for the whole site: `assets.run_worker_first` routes only `/reads.*`, `/reads/*`, `/auth/*` and `/api/*` to code; every other request is served directly from the static `dist/` build (`run_worker_first` list in `wrangler.jsonc`; the fall-through is `env.ASSETS.fetch`).
 
 ## 2. Repository layout
 
@@ -53,7 +53,7 @@ worker/
   eval/labels.json       hand-labelled posts for scoring the topic method; eval/score.ts scores the rules on them (`npm run eval:rules`)
 scripts/                 stories-now.ts: prints the News or Environment stories with the site's own code, from saved copies of the endpoints
   wrangler.jsonc, README.md
-migrations/              D1 schema 0001..0008
+migrations/              D1 schema 0001..0012
 docs/ai-classification-design.md
 public/                  logos, favicon, _headers (cache + security headers)
 ```
@@ -78,6 +78,7 @@ public/                  logos, favicon, _headers (cache + security headers)
 
 - `/reads.json` and `/reads-head.json` (`reads.ts`): served from KV with `Cache-Control: max-age=300` and a long stale window; if absent (fresh deploy) the request itself triggers one `runIngest`, else `503` with `Retry-After`.
 - The page loads the small **head** list first so it can paint quickly, then the full list.
+- `/reads/news.xml`, `/reads/environment.xml`, `/reads/invention.xml` (`news.ts`, `serveLaneRss`): RSS of the 50 newest posts of one lane from D1 (the last 48 hours), kept at the edge five minutes; 404 where news is off. The menu's RSS link points at the open lane's feed.
 - `/reads.xml`: RSS of the 50 newest posts *among the head copy* (about 3 per source, ~140 posts), so changing `HEAD_PER_SOURCE` or `RSS_ITEMS` changes what feed readers see.
 
 ### 3.3 Accounts and sync (optional)
@@ -112,7 +113,7 @@ Full design and the reasons for each number: [`docs/news-trending-design.md`](do
 
 `src/pages/index.astro` is a single static page: markup plus one client `<script>` that is bundled by Astro. It is deliberately framework-free.
 
-- **State**: fetched items, source info, read/saved maps (localStorage via `read-state.ts`), selected sources/topics, tab (All / Read / Unread / Saved), sort, query.
+- **State**: fetched items, source info, read/saved maps (localStorage via `read-state.ts`), selected sources/topics, tab (All / New / Read / Unread / Saved), sort, query. **New** shows posts dated after the visitor's previous visit (`visit.ts`: the time last seen is kept in localStorage and becomes the start of "new" after 30 minutes away, so a reload keeps it); on a first visit it is empty. **Mute** (Sources sheet, Tech blogs only) leaves a blog's posts out of `allItems`, so counts, chips and search skip it; it is kept in localStorage (`muted.ts`) and, signed in, synced like saved posts through `/api/state` (`mutes`, table `muted_sources`, migration 0012, newest change wins, at most 200).
 - **Search**: client-side `minisearch` index (`search.ts`) over title, source, topics and summary with field boosts, typo tolerance only for longer terms, and highlight segments.
 - **News view**: a "News" chip (shown when `/api/news-status` says news is set up) opens a news-only view: section chips (World, Economy, Politics), a sideways strip of top stories (outlet logos, how many outlets, when it started and last moved) and every news post newest first. Picking a story narrows the list to its posts. State is in the address (`news=1`, `section`, `story`). The grouping runs in idle time, after the list is drawn.
 - **Filtering**: one row of topic chips (built from the topics the posts have, one chip per topic with ≥10 posts, not from the sources' own labels; sub-topics and `kind` are still stored but have no chip of their own), a "News" chip (§3.6; stories live only there), and a Sources dialog behind the ⋯ menu (select all/none, per-source status); "My feeds" form calls `/api/feeds` after a client-side `checkFeedUrl`.
@@ -152,6 +153,7 @@ The News and Environment views group posts by what they are about, not by shared
 | `subscriptions` (0003) | private user ↔ feed link, label |
 | `summaries` (0004) | `link` PK → 3 bullets, model |
 | `summary_usage` (0004) | per-day counters (`user_id='*'` = site total), shared by post and story summaries |
+| `muted_sources` (0012) | per account, the blogs muted in the Sources sheet, with the time of the last change so the newest wins between devices |
 | `story_summaries`, `story_summary_links` (0010) | one AI summary per story with the posts it was written from, and a link → summary index; deleted after 3 days |
 | `feed_usage` (0006) | per-day count of feed fetches users started (`user_id='*'` = site total), see §3.4 |
 | `news_feeds` (0005) | read state per news feed: checked_at, ok/error, ttl, retry_at, validators |
@@ -164,7 +166,7 @@ The News and Environment views group posts by what they are about, not by shared
 
 ## 7. Cross-cutting concerns
 
-- **Public read routes** (`/reads.json`, `/reads-head.json`, `/reads.xml`, `/api/news*`, `/api/ai-status`, `/api/ai-eval`) are all served through `edge.ts`: the edge copy is keyed by path alone, only successful GET responses are stored, other methods get 405. The failure text they show (`sources[].error`, news `feeds[].error`, `/api/ai-status`) is cleaned by `public-error.ts`: only the messages the code writes itself are kept, a network or TLS exception is shown as "Could not be fetched"; the full text stays in the stored state and Workers Logs.
+- **Public read routes** (`/reads.json`, `/reads-head.json`, `/reads.xml`, `/reads/<lane>.xml`, `/api/news*`, `/api/ai-status`, `/api/ai-eval`) are all served through `edge.ts`: the edge copy is keyed by path alone, only successful GET responses are stored, other methods get 405. The failure text they show (`sources[].error`, news `feeds[].error`, `/api/ai-status`) is cleaned by `public-error.ts`: only the messages the code writes itself are kept, a network or TLS exception is shown as "Could not be fetched"; the full text stays in the stored state and Workers Logs.
 - **Free-plan budgeting** is the main architectural driver: one source per cron run, text-line aggregate, conditional GETs, no-op runs write nothing, three crons for separate CPU budgets, news in D1 because KV writes are the scarcest limit, AI/summary daily caps, smart placement to keep D1/KV calls near each other.
 - **Security**: PKCE + hashed server sessions; same-origin checks on mutating endpoints; host allow-listing and URL validation against SSRF; secrets only via `wrangler secret`; recommended WAF rate limits on `/auth/*` and `POST /api/feeds` (see `worker/README.md`).
 - **Graceful degradation**: sign-in, AI classification and summaries are each feature-flagged/optional; anonymous reading and the rules-only classifier always work.

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleCallback, handleLogin, handleLogout, pkceChallenge, safeNext, sessionCookieName, verifyIdTokenClaims, type AuthEnv } from './auth.ts';
 import { endlessUpload } from './test-upload.ts';
-import { MAX_SAVED, handleGetState, handleMeWithState, handlePostState, parseChanges, parseSaves } from './state.ts';
+import { MAX_MUTED, MAX_SAVED, handleGetState, handleMeWithState, handlePostState, parseChanges, parseMutes, parseSaves } from './state.ts';
 import { parseCookies, serializeCookie } from './http.ts';
 import { fakeD1, skip } from './test-db.ts';
 
@@ -380,4 +380,45 @@ test('signing in from a story page comes back to that page, and a tampered retur
   assert.equal(await back(null), '/');
   assert.equal(await back('https://evil.example/'), '/');
   assert.equal(await back('/?news=1', true), '/', 'a cookie that was changed is not followed');
+});
+
+test('mutes: parseMutes checks its input and clamps the time', () => {
+  assert.deepEqual(parseMutes({}, NOW), []);
+  assert.deepEqual(parseMutes({ mutes: [{ source: 'Hacker News', muted: true, at: NOW + 99999 }] }, NOW), [{ source: 'Hacker News', muted: true, at: NOW }]);
+  assert.throws(() => parseMutes({ mutes: 'x' }, NOW));
+  assert.throws(() => parseMutes({ mutes: [{ source: '', muted: true, at: 1 }] }, NOW));
+  assert.throws(() => parseMutes({ mutes: [{ source: 'A'.repeat(101), muted: true, at: 1 }] }, NOW));
+  assert.throws(() => parseMutes({ mutes: [{ source: 'A', muted: 'yes', at: 1 }] }, NOW));
+  assert.throws(() => parseMutes({ mutes: [{ source: 'A', muted: true, at: 0 }] }, NOW));
+});
+
+test('mutes: the newest change wins, an unmute removes it, and each account has its own list', { skip }, async () => {
+  const { d1 } = fakeD1();
+  const env = envWith(d1);
+  const { cookie } = await signIn(env);
+  const send = (mutes: unknown[], c = cookie) => handlePostState(post('/api/state', { changes: [], mutes }, c), env, NOW);
+  const mutedNow = async (c = cookie) => ((await (await handleGetState(get('/api/state', c), env, NOW)).json()) as { muted: string[] }).muted;
+
+  await send([{ source: 'Hacker News', muted: true, at: NOW - 1000 }, { source: 'Stripe', muted: true, at: NOW - 1000 }]);
+  assert.deepEqual(await mutedNow(), ['Hacker News', 'Stripe']);
+  await send([{ source: 'Stripe', muted: false, at: NOW - 3000 }]); // older unmute is ignored
+  assert.deepEqual(await mutedNow(), ['Hacker News', 'Stripe']);
+  await send([{ source: 'Stripe', muted: false, at: NOW - 500 }]); // newer unmute wins
+  assert.deepEqual(await mutedNow(), ['Hacker News']);
+
+  const me = (await (await handleMeWithState(get('/api/me', cookie), env, NOW)).json()) as { state: { muted: string[] } };
+  assert.deepEqual(me.state.muted, ['Hacker News'], 'sent along with the user');
+
+  const other = await signIn(env, { sub: 'google-user-2' });
+  assert.deepEqual(await mutedNow(other.cookie), []);
+});
+
+test('mutes: a list longer than the limit is refused', { skip }, async () => {
+  const { d1 } = fakeD1();
+  const env = envWith(d1);
+  const { cookie } = await signIn(env);
+  const many = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({ source: `S${from + i}`, muted: true, at: NOW - 1000 }));
+  assert.equal((await handlePostState(post('/api/state', { changes: [], mutes: many(0, 200) }, cookie), env, NOW)).status, 200);
+  assert.equal(MAX_MUTED, 200);
+  assert.equal((await handlePostState(post('/api/state', { changes: [], mutes: many(200, 1) }, cookie), env, NOW)).status, 400);
 });

@@ -15,7 +15,7 @@ import { runIngest, type Env } from './ingest.ts';
 import { handleStorySummary } from './story-summary.ts';
 import { allowedHosts, handleSummary } from './summary.ts';
 import { evaluate, type Label } from './ai-eval.ts';
-import { NEWS_CRON, runNews, serveNews } from './news.ts';
+import { LANE_FEED_PATHS, NEWS_CRON, runNews, serveLaneRss, serveNews } from './news.ts';
 import labels from '../eval/labels.json';
 
 const CACHE = 'public, max-age=300';
@@ -24,7 +24,7 @@ const newsSources: NewsSource[] = [...newsFeeds.map((f) => ({ ...f, lane: 'news'
 // Blog, News and Environment sites: Summarise may fetch a post from any of them.
 const summaryHosts = allowedHosts([...sources, ...newsFeeds, ...envFeeds, ...inventionFeeds]);
 // Public endpoints that only read. They are served from the edge copy when there is one, so other methods are refused up front.
-const READ_ONLY = new Set(['/reads.json', '/reads-head.json', '/reads.xml', '/api/ai-status', '/api/ai-eval', '/api/news', '/api/news-vectors', '/api/news-status']);
+const READ_ONLY = new Set(['/reads.json', '/reads-head.json', '/reads.xml', '/api/ai-status', '/api/ai-eval', '/api/news', '/api/news-vectors', '/api/news-status', ...Object.keys(LANE_FEED_PATHS)]);
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -47,6 +47,7 @@ export default {
     }
 
     if (pathname === '/reads.xml') return serveRss(request, env, ctx, sources);
+    if (pathname in LANE_FEED_PATHS) return serveLaneRss(request, env, ctx, LANE_FEED_PATHS[pathname]!);
 
     if (pathname === '/api/me') return handleMeWithState(request, env);
     if (pathname === '/auth/login') return handleLogin(request, env);

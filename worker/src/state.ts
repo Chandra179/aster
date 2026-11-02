@@ -8,6 +8,8 @@ const MAX_LINK_LENGTH = 2048;
 // English titles and more with titles in other scripts, and a batch the page cannot get through would never sync.
 const MAX_BODY_BYTES = 3 * 256 * 1024;
 export const MAX_SAVED = 1000;
+export const MAX_MUTED = 200;
+const MAX_SOURCE_LENGTH = 100;
 const KEEP_MS = 365 * 24 * 60 * 60 * 1000;
 
 export interface Change {
@@ -29,7 +31,28 @@ export interface SaveChange {
   item?: SavedItem;
 }
 
+export interface MuteChange {
+  source: string;
+  muted: boolean;
+  at: number;
+}
+
 export class BadRequest extends Error {}
+
+// Validates the optional `mutes` list: [{ source, muted, at }]. `at` is clamped to now, as for reads.
+export function parseMutes(body: unknown, now: number): MuteChange[] {
+  const list = (body as { mutes?: unknown } | null)?.mutes;
+  if (list === undefined) return [];
+  if (!Array.isArray(list)) throw new BadRequest('mutes must be a list');
+  if (list.length > MAX_CHANGES) throw new BadRequest(`at most ${MAX_CHANGES} mutes per request`);
+  return list.map((c) => {
+    const { source, muted, at } = (c ?? {}) as Partial<MuteChange>;
+    if (typeof source !== 'string' || !source.trim() || source.length > MAX_SOURCE_LENGTH) throw new BadRequest('bad source');
+    if (typeof muted !== 'boolean') throw new BadRequest('muted must be true or false');
+    if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) throw new BadRequest('bad time');
+    return { source, muted, at: Math.min(Math.floor(at), now) };
+  });
+}
 
 // Validates a POST body: { changes: [{ link, read, at }] }. `at` is clamped to now so a wrong
 // device clock cannot win every later conflict.
@@ -80,7 +103,7 @@ function parseItem(raw: string | null): SavedItem | null {
 
 async function loadState(env: AuthEnv, userId: string, now: number) {
   const db = env.DB!;
-  const [reads, saves] = await Promise.all([
+  const [reads, saves, mutes] = await Promise.all([
     db
       .prepare('SELECT article_link, read_at FROM article_state WHERE user_id = ? AND read_at IS NOT NULL AND updated_at > ?')
       .bind(userId, now - KEEP_MS)
@@ -89,13 +112,14 @@ async function loadState(env: AuthEnv, userId: string, now: number) {
       .prepare('SELECT article_link, archived_at, archived_item FROM article_state WHERE user_id = ? AND archived_at IS NOT NULL')
       .bind(userId)
       .all<{ article_link: string; archived_at: number; archived_item: string | null }>(),
+    db.prepare('SELECT source FROM muted_sources WHERE user_id = ? AND muted = 1 ORDER BY source').bind(userId).all<{ source: string }>(),
   ]);
   const saved: Record<string, { at: number; item: SavedItem }> = {};
   for (const r of saves.results) {
     const item = parseItem(r.archived_item);
     if (item) saved[r.article_link] = { at: r.archived_at, item };
   }
-  return { read: Object.fromEntries(reads.results.map((r) => [r.article_link, r.read_at])), saved };
+  return { read: Object.fromEntries(reads.results.map((r) => [r.article_link, r.read_at])), saved, muted: mutes.results.map((r) => r.source) };
 }
 
 export async function handleGetState(request: Request, env: AuthEnv, now: number = Date.now()): Promise<Response> {
@@ -134,6 +158,7 @@ export async function handlePostState(request: Request, env: AuthEnv, now: numbe
     }
     const changes = parseChanges(body, now);
     const saves = parseSaves(body, now);
+    const mutes = parseMutes(body, now);
     const db = env.DB!;
     const adds = saves.filter((c) => c.saved).length;
     if (adds) {
@@ -142,6 +167,11 @@ export async function handlePostState(request: Request, env: AuthEnv, now: numbe
         .bind(user.id)
         .first<{ n: number }>();
       if ((row?.n ?? 0) + adds > MAX_SAVED) throw new BadRequest(`at most ${MAX_SAVED} saved posts`);
+    }
+    const muteAdds = mutes.filter((c) => c.muted).length;
+    if (muteAdds) {
+      const row = await db.prepare('SELECT COUNT(*) AS n FROM muted_sources WHERE user_id = ? AND muted = 1').bind(user.id).first<{ n: number }>();
+      if ((row?.n ?? 0) + muteAdds > MAX_MUTED) throw new BadRequest(`at most ${MAX_MUTED} muted sources`);
     }
     // The newest write per post wins, whichever device sent it.
     const upsert = db.prepare(
@@ -158,15 +188,23 @@ export async function handlePostState(request: Request, env: AuthEnv, now: numbe
          archived_item = excluded.archived_item, archived_updated_at = excluded.archived_updated_at
        WHERE excluded.archived_updated_at > article_state.archived_updated_at`,
     );
+    const upsertMute = db.prepare(
+      `INSERT INTO muted_sources (user_id, source, muted, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (user_id, source) DO UPDATE SET muted = excluded.muted, updated_at = excluded.updated_at
+       WHERE excluded.updated_at > muted_sources.updated_at`,
+    );
     await db.batch([
+      // An unmute is only kept as long as an older mute from another device could still arrive.
+      db.prepare('DELETE FROM muted_sources WHERE user_id = ? AND muted = 0 AND updated_at < ?').bind(user.id, now - KEEP_MS),
       // Saved posts are kept; only old read state (and rows left empty by an unsave) is pruned.
       db.prepare('DELETE FROM article_state WHERE user_id = ? AND archived_at IS NULL AND updated_at < ?').bind(user.id, now - KEEP_MS),
       ...changes.map((c) => upsert.bind(user.id, c.link, c.read ? c.at : null, c.at)),
       ...saves.map((c) =>
         upsertSave.bind(user.id, c.link, c.saved ? c.at : null, c.at, c.saved ? JSON.stringify(c.item) : null),
       ),
+      ...mutes.map((c) => upsertMute.bind(user.id, c.source, c.muted ? 1 : 0, c.at)),
     ]);
-    return json({ ok: true, saved: changes.length + saves.length });
+    return json({ ok: true, saved: changes.length + saves.length + mutes.length });
   } catch (err) {
     if (err instanceof BadRequest) return json({ error: err.message }, 400);
     throw err;

@@ -108,7 +108,7 @@ const message = (reason: unknown) => (reason instanceof Error ? reason.message :
 const escapeXml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export function renderRss(items: StoredItem[], siteUrl: string, now: Date): string {
+export function renderRss(items: StoredItem[], siteUrl: string, now: Date, channel = { title: 'Reads', description: 'Latest posts from other engineering blogs.' }): string {
   const entries = items
     .map(
       (i) => `<item>
@@ -123,9 +123,9 @@ export function renderRss(items: StoredItem[], siteUrl: string, now: Date): stri
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
 <channel>
-<title>Reads</title>
+<title>${escapeXml(channel.title)}</title>
 <link>${escapeXml(siteUrl)}/</link>
-<description>Latest posts from other engineering blogs.</description>
+<description>${escapeXml(channel.description)}</description>
 <lastBuildDate>${now.toUTCString()}</lastBuildDate>
 ${entries}
 </channel>

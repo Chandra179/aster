@@ -35,8 +35,11 @@ const tabBtn =
 
 <BaseLayout description={SITE_DESCRIPTION} preload={['/reads-head.json', '/reads.json']}>
   <div class="-mt-4 flex items-center justify-between gap-4">
-    <div role="tablist" aria-label="View" class="flex gap-5">
+    <div role="tablist" aria-label="View" class="flex gap-3 sm:gap-5">
       <button id="tab-all" type="button" role="tab" data-label="All" aria-selected="true" class={tabBtn}>All</button>
+      <button id="tab-new" type="button" role="tab" data-label="New" aria-selected="false" class={tabBtn}>
+        <span>New<span id="new-count" class="ml-1 text-xs font-normal tabular-nums"></span></span>
+      </button>
       <button id="tab-read" type="button" role="tab" data-label="Read" aria-selected="false" class={tabBtn}>Read</button>
       <button id="tab-unread" type="button" role="tab" data-label="Unread" aria-selected="false" class={tabBtn}>Unread</button>
       <button id="tab-saved" type="button" role="tab" data-label="Saved" aria-selected="false" class={tabBtn}>
@@ -60,7 +63,7 @@ const tabBtn =
             <span id="open-sources-note" class="ml-auto text-xs font-normal text-amber-800 empty:hidden dark:text-amber-400"></span>
           </button>
           <button id="mark-all" type="button" class={menuItem}></button>
-          <a href="/reads.xml" class={`${menuItem} no-underline`}>
+          <a id="rss-link" href="/reads.xml" class={`${menuItem} no-underline`}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
             RSS feed
           </a>
@@ -178,7 +181,8 @@ const tabBtn =
   import { isHttpUrl } from '../lib/url.ts';
   import { fetchServerState, pushPending } from '../lib/sync.ts';
   import { TOPICS } from '../lib/categories.ts';
-  import { loadMuted, MUTED_KEY, saveMuted, toggleMuted } from '../lib/muted.ts';
+  import { isNewSince, loadVisit, nextVisit, saveVisit } from '../lib/visit.ts';
+  import { applyMutePending, loadMuted, loadMutePending, MUTE_PENDING_KEY, MUTED_KEY, recordMute, saveMuted, saveMutePending, toggleMuted } from '../lib/muted.ts';
   import { decodeVector } from '../lib/stories.ts';
   import { matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
@@ -214,7 +218,10 @@ const tabBtn =
   const tabRead = $('tab-read');
   const tabUnread = $('tab-unread');
   const tabSaved = $('tab-saved');
-  const tabs = [['all', tabAll], ['read', tabRead], ['unread', tabUnread], ['saved', tabSaved]] as const;
+  const tabNew = $('tab-new');
+  const rssLink = $('rss-link');
+  const newCountEl = $('new-count');
+  const tabs = [['all', tabAll], ['new', tabNew], ['read', tabRead], ['unread', tabUnread], ['saved', tabSaved]] as const;
   const savedCountEl = $('saved-count');
   const sortEl = $('sort');
   const moreBtn = $('more');
@@ -247,6 +254,12 @@ const tabBtn =
     }
   })();
   let read = loadRead(store);
+  // When the visitor was last here before this visit: the "New" tab shows what appeared after it. A reload keeps it.
+  const visit = nextVisit(loadVisit(store), Date.now());
+  saveVisit(store, visit);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveVisit(store, { ...visit, seen: Date.now() });
+  });
   let saved = loadSaved(store);
   // Blogs the visitor muted: their posts are left out of allItems, so every Tech count, chip and search skips them.
   let muted = loadMuted(store);
@@ -258,17 +271,19 @@ const tabBtn =
   let signedIn = false;
   const pending = loadPending(store);
   const savePendingMap = loadSavePending(store);
+  const mutePending = loadMutePending(store);
   let flushTimer: ReturnType<typeof setTimeout> | undefined;
   let flushing = false;
-  const hasPending = () => Object.keys(pending).length > 0 || Object.keys(savePendingMap).length > 0;
+  const hasPending = () => Object.keys(pending).length > 0 || Object.keys(savePendingMap).length > 0 || Object.keys(mutePending).length > 0;
 
   async function flush() {
     if (!signedIn || flushing || !hasPending()) return;
     flushing = true;
-    const ok = await pushPending(pending, fetch, savePendingMap);
+    const ok = await pushPending(pending, fetch, savePendingMap, mutePending);
     flushing = false;
     savePending(store, pending);
     saveSavePending(store, savePendingMap);
+    saveMutePending(store, mutePending);
     if (!ok) return;
     if (hasPending()) scheduleFlush();
   }
@@ -280,6 +295,7 @@ const tabBtn =
   let syncKnown = false;
   const early: { link: string; done: boolean; at: number }[] = [];
   const earlySaves: { link: string; on: boolean; item?: SavedItem; at: number }[] = [];
+  const earlyMutes: { source: string; on: boolean; at: number }[] = [];
   function track(links: string[], done: boolean) {
     const at = Date.now();
     if (!syncKnown) {
@@ -300,6 +316,17 @@ const tabBtn =
     if (!signedIn) return;
     recordSave(savePendingMap, link, on, item, at);
     saveSavePending(store, savePendingMap);
+    scheduleFlush();
+  }
+  function trackMute(source: string, on: boolean) {
+    const at = Date.now();
+    if (!syncKnown) {
+      earlyMutes.push({ source, on, at });
+      return;
+    }
+    if (!signedIn) return;
+    recordMute(mutePending, source, on, at);
+    saveMutePending(store, mutePending);
     scheduleFlush();
   }
   document.addEventListener('visibilitychange', () => {
@@ -325,10 +352,12 @@ const tabBtn =
     void loadMyFeeds();
     for (const e of early) recordChange(pending, e.link, e.done, e.at);
     for (const e of earlySaves) recordSave(savePendingMap, e.link, e.on, e.item, e.at);
+    for (const e of earlyMutes) recordMute(mutePending, e.source, e.on, e.at);
     if (getSyncedUser(store) !== user.id) {
       const at = Date.now();
       for (const [link, readAt] of Object.entries(read)) recordChange(pending, link, true, readAt || at);
       for (const [link, s] of Object.entries(saved)) recordSave(savePendingMap, link, true, s.item, s.at);
+      for (const name of muted) recordMute(mutePending, name, true, at);
       setSyncedUser(store, user.id);
     }
     // /api/me already carried the server's copy; it is only stale if this visit just sent changes of its own.
@@ -340,8 +369,13 @@ const tabBtn =
     saved = server.saved;
     applyPending(read, pending);
     applySavePending(saved, savePendingMap);
+    muted = new Set(server.muted);
+    applyMutePending(muted, mutePending);
+    saveMuted(store, muted);
     persist();
     persistSaved();
+    // Posts of a source muted on another device leave the list now.
+    rebuildAll();
     render();
   }
 
@@ -361,7 +395,7 @@ const tabBtn =
   let loadFailed = false;
   let sourceInfos: SourceInfo[] = [];
   const byLink = new Map<string, Item>();
-  let view: 'all' | 'read' | 'unread' | 'saved' = 'all';
+  let view: 'all' | 'new' | 'read' | 'unread' | 'saved' = 'all';
   let chosen = new Set<string>();
   // General news (src/lib/news.ts) is a view of its own and never part of "All". Its posts and vectors are fetched when
   // the News chip is first opened, or when the address asks for it, and grouped here in the browser.
@@ -1025,6 +1059,8 @@ const tabBtn =
     const inView = baseItems();
     const unread = inView.filter((i) => !isRead(read, i.link)).length;
     savedCountEl.textContent = Object.keys(saved).length ? String(Object.keys(saved).length) : '';
+    const fresh = inView.filter((i) => isNewSince(visit.since, i.date)).length;
+    newCountEl.textContent = fresh ? (fresh > 99 ? '99+' : String(fresh)) : '';
     const markAll = unread > 0 || !inView.length;
     markAllBtn.innerHTML = `${iconSvg(markAll ? 'checkCheck' : 'undo')}${markAll ? 'Mark all as read' : 'Mark all as unread'}`;
     markAllBtn.disabled = !inView.length || !fullLoaded;
@@ -1110,6 +1146,7 @@ const tabBtn =
       btn.addEventListener('click', () => {
         muted = toggleMuted(muted, r.name);
         saveMuted(store, muted);
+        trackMute(r.name, muted.has(r.name));
         rebuildAll();
         render();
       });
@@ -1219,7 +1256,7 @@ const tabBtn =
   function render() {
     updateCounts();
     const base = baseItems();
-    const filtered = view === 'read' ? base.filter((i) => isRead(read, i.link)) : view === 'unread' ? base.filter((i) => !isRead(read, i.link)) : [...base];
+    const filtered = view === 'new' ? base.filter((i) => isNewSince(visit.since, i.date)) : view === 'read' ? base.filter((i) => isRead(read, i.link)) : view === 'unread' ? base.filter((i) => !isRead(read, i.link)) : [...base];
     const dir = sortDir === 'asc' ? 1 : -1;
     const key = (i: Item) => (view === 'saved' && saved[i.link] ? saved[i.link].at : Date.parse(i.date));
     const searchOn = searching();
@@ -1227,7 +1264,7 @@ const tabBtn =
 
     searchEmpty.hidden = !(searchOn && !filtered.length);
     searchEmptyTitle.textContent = `No posts match “${query}”`;
-    const scope = [{ all: 'All', read: 'Read', unread: 'Unread', saved: 'Saved' }[view], ...(view === 'saved' ? [] : newsOn ? [laneName(newsLane)] : [...chosen])].join(' · ');
+    const scope = [{ all: 'All', new: 'New', read: 'Read', unread: 'Unread', saved: 'Saved' }[view], ...(view === 'saved' ? [] : newsOn ? [laneName(newsLane)] : [...chosen])].join(' · ');
     searchInfo.textContent = searchOn && filtered.length
       ? `${closeMatches ? 'Close matches: ' : ''}${filtered.length} result${filtered.length === 1 ? '' : 's'} in ${scope} · best match first`
       : '';
@@ -1239,6 +1276,8 @@ const tabBtn =
         ? 'No sources selected.\nOpen Sources in the menu and pick at least one.'
       : view === 'saved' && !Object.keys(saved).length
         ? 'Nothing saved yet.\nTap the bookmark on a post to keep it here.'
+        : view === 'new' && base.length
+          ? visit.since === null ? 'Nothing to compare with yet.\nCome back later: posts that appear after this visit show up here.' : 'Nothing new.\nNo posts have appeared since your last visit.'
         : view === 'read' && base.length
           ? 'Nothing read yet.\nPosts you mark as read show up here.'
           : view === 'unread' && base.length
@@ -1255,6 +1294,8 @@ const tabBtn =
     shownInfo.textContent = `Showing ${Math.min(visible, filtered.length)} of ${filtered.length}`;
 
     for (const [name, tab] of tabs) tab.setAttribute('aria-selected', String(view === name));
+    // In News, Environment or Invention the menu's RSS link is that lane's own feed.
+    rssLink.setAttribute('href', newsOn ? `/reads/${newsLane}.xml` : '/reads.xml');
     categoryBar.hidden = view === 'saved';
     syncChips(categoryChips);
     // The row's edges only change when News opens or closes (or its sections arrive), not on every redraw.
@@ -1694,6 +1735,11 @@ const tabBtn =
     if (e.key === SAVED_KEY) {
       saved = loadSaved(store);
       render();
+      return;
+    }
+    if (e.key === MUTE_PENDING_KEY) {
+      for (const k of Object.keys(mutePending)) delete mutePending[k];
+      Object.assign(mutePending, loadMutePending(store));
       return;
     }
     if (e.key === MUTED_KEY) {

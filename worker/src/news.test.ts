@@ -6,7 +6,7 @@ import { decodeVector } from '../../src/lib/stories.ts';
 import type { Env } from './ingest.ts';
 import { estimateTokens, postText } from './ai-classify.ts';
 import { NEWS_DAILY_TOKEN_CAP } from './embed-plan.ts';
-import { NEWS_FEED_CHARS, NEWS_TTL, runNews, serveNews, type NewsFetcher } from './news.ts';
+import { LANE_FEED_PATHS, NEWS_FEED_CHARS, NEWS_TTL, runNews, serveLaneRss, serveNews, type NewsFetcher } from './news.ts';
 import { fakeD1, skip } from './test-db.ts';
 
 const NOW = new Date(Date.UTC(2026, 9, 31, 12));
@@ -390,4 +390,43 @@ test('a feed of the environment lane stores its posts under that lane, and /api/
   const res = await serveNews(new Request('https://site.example/api/news'), env, { waitUntil() {} }, 'posts', undefined, NOW);
   const body = (await res.json()) as { items: { source: string; lane: string }[] };
   assert.deepEqual(body.items.map((i) => [i.source, i.lane]).sort(), [['CNBC', 'news'], ['Carbon Brief', 'environment']]);
+});
+
+test('each lane has its own RSS feed with its newest posts, from the edge copy when there is one', { skip }, async () => {
+  const { env, db } = setup();
+  const add = db.prepare('INSERT INTO news_posts (link, outlet, section, lane, title, summary, date) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const at = (h: number) => new Date(NOW.getTime() - h * HOUR).toISOString();
+  add.run('https://n.example/1', 'BBC News', 'World', 'news', 'Older & news', 'About <it>', at(5));
+  add.run('https://n.example/2', 'CNBC', 'Economy', 'news', 'Newest news', '', at(1));
+  add.run('https://n.example/3', 'Carbon Brief', 'Global', 'environment', 'A climate post', 'Warm', at(2));
+  add.run('https://n.example/old', 'BBC News', 'World', 'news', 'Past the window', '', at(60));
+
+  assert.deepEqual(LANE_FEED_PATHS, { '/reads/news.xml': 'news', '/reads/environment.xml': 'environment', '/reads/invention.xml': 'invention' });
+  const cache = edge();
+  const c = ctx();
+  const news = await serveLaneRss(new Request('https://site.example/reads/news.xml'), env, c, 'news', cache, NOW);
+  assert.equal(news.status, 200);
+  assert.match(news.headers.get('content-type')!, /^application\/rss\+xml/);
+  const xml = await news.text();
+  assert.match(xml, /<title>Reads: News<\/title>/);
+  assert.deepEqual([...xml.matchAll(/<item>\s*<title>([^<]*)<\/title>/g)].map((m) => m[1]), ['CNBC: Newest news', 'BBC News: Older &amp; news']);
+  assert.match(xml, /<description>About &lt;it&gt;<\/description>/);
+  assert.doesNotMatch(xml, /climate post|Past the window/);
+
+  const environment = await (await serveLaneRss(new Request('https://site.example/reads/environment.xml'), env, c, 'environment', cache, NOW)).text();
+  assert.match(environment, /<title>Reads: Environment<\/title>/);
+  assert.match(environment, /Carbon Brief: A climate post/);
+  assert.doesNotMatch(environment, /Newest news/);
+
+  // A lane with no posts is an empty feed that is cached for a minute only.
+  const empty = await serveLaneRss(new Request('https://site.example/reads/invention.xml'), env, c, 'invention', cache, NOW);
+  assert.equal(empty.status, 200);
+  assert.equal(empty.headers.get('cache-control'), 'public, max-age=60');
+  assert.doesNotMatch(await empty.text(), /<item>/);
+});
+
+test('a lane feed is a 404 where news is not set up', { skip }, async () => {
+  const { env } = setup({ AI_CLASSIFY: 'off' });
+  const res = await serveLaneRss(new Request('https://site.example/reads/news.xml'), env, ctx(), 'news', edge(), NOW);
+  assert.equal(res.status, 404);
 });

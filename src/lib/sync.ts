@@ -1,8 +1,11 @@
+import { clearConfirmedMutes, type MutePendingMap } from './muted.ts';
 import { clearConfirmed, clearConfirmedSaves, type PendingMap, type ReadMap, type SavedMap, type SavePendingMap } from './read-state.ts';
 
 export interface ServerState {
   read: ReadMap;
   saved: SavedMap;
+  // Names of the blogs the visitor muted.
+  muted: string[];
 }
 
 export interface Me {
@@ -22,7 +25,7 @@ export async function fetchMe(fetcher: Fetcher = fetch): Promise<Me> {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const me = (await res.json()) as Me;
     const out: Me = { authEnabled: Boolean(me.authEnabled), user: me.user ?? null };
-    if (me.user && me.state) out.state = { read: me.state.read ?? {}, saved: me.state.saved ?? {} };
+    if (me.user && me.state) out.state = { read: me.state.read ?? {}, saved: me.state.saved ?? {}, muted: me.state.muted ?? [] };
     return out;
   } catch {
     return { authEnabled: false, user: null };
@@ -33,8 +36,8 @@ export async function fetchServerState(fetcher: Fetcher = fetch): Promise<Server
   try {
     const res = await fetcher('/api/state', { credentials: 'same-origin' });
     if (!res.ok) return null;
-    const body = (await res.json()) as { read?: ReadMap; saved?: SavedMap };
-    return { read: body.read ?? {}, saved: body.saved ?? {} };
+    const body = (await res.json()) as { read?: ReadMap; saved?: SavedMap; muted?: string[] };
+    return { read: body.read ?? {}, saved: body.saved ?? {}, muted: body.muted ?? [] };
   } catch {
     return null;
   }
@@ -56,9 +59,9 @@ async function send(body: string, fetcher: Fetcher): Promise<boolean> {
   }
 }
 
-// Sends pending changes in batches and removes the confirmed ones from `pending` / `saves`.
+// Sends pending changes in batches and removes the confirmed ones from `pending` / `saves` / `mutes`.
 // Returns false if a request failed (the rest stay pending for the next try).
-export async function pushPending(pending: PendingMap, fetcher: Fetcher = fetch, saves: SavePendingMap = {}): Promise<boolean> {
+export async function pushPending(pending: PendingMap, fetcher: Fetcher = fetch, saves: SavePendingMap = {}, mutes: MutePendingMap = {}): Promise<boolean> {
   const entries = Object.entries(pending);
   for (let i = 0; i < entries.length; i += BATCH) {
     const slice = entries.slice(i, i + BATCH);
@@ -72,6 +75,13 @@ export async function pushPending(pending: PendingMap, fetcher: Fetcher = fetch,
     const body = JSON.stringify({ changes: [], saves: slice.map(([link, c]) => ({ link, saved: c.saved, at: c.at, item: c.item })) });
     if (!(await send(body, fetcher))) return false;
     clearConfirmedSaves(saves, slice.map(([link, c]) => [link, c.at]));
+  }
+  const muteEntries = Object.entries(mutes);
+  for (let i = 0; i < muteEntries.length; i += BATCH) {
+    const slice = muteEntries.slice(i, i + BATCH);
+    const body = JSON.stringify({ changes: [], mutes: slice.map(([source, c]) => ({ source, muted: c.muted, at: c.at })) });
+    if (!(await send(body, fetcher))) return false;
+    clearConfirmedMutes(mutes, slice.map(([source, c]) => [source, c.at]));
   }
   return true;
 }

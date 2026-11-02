@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fetchMe, fetchServerState, pushPending } from './sync.ts';
+import { recordMute, type MutePendingMap } from './muted.ts';
 import { recordChange, recordSave, type PendingMap, type SavePendingMap } from './read-state.ts';
 
 const asFetch = (fn: (url: string, init?: RequestInit) => Promise<Response>) => fn as unknown as typeof fetch;
@@ -39,8 +40,10 @@ test('fetchServerState returns read and saved, with empty defaults', async () =>
   assert.deepEqual(await fetchServerState(asFetch(async () => Response.json({ read: { a: 1 }, saved: { b: { at: 2, item } } }))), {
     read: { a: 1 },
     saved: { b: { at: 2, item } },
+    muted: [],
   });
-  assert.deepEqual(await fetchServerState(asFetch(async () => Response.json({}))), { read: {}, saved: {} });
+  assert.deepEqual(await fetchServerState(asFetch(async () => Response.json({}))), { read: {}, saved: {}, muted: [] });
+  assert.deepEqual((await fetchServerState(asFetch(async () => Response.json({ muted: ['Hacker News'] }))))?.muted, ['Hacker News']);
   assert.equal(await fetchServerState(asFetch(async () => new Response('', { status: 401 }))), null);
 });
 
@@ -67,7 +70,21 @@ test('pushPending sends saves too, and clears only the confirmed ones', async ()
 
 test('fetchMe passes along the read and saved posts the server sent with the user', async () => {
   const me = await fetchMe(asFetch(async () => Response.json({ authEnabled: true, user: { id: 'u', name: 'A', picture: null }, state: { read: { 'https://a.example/1': 5 } } })));
-  assert.deepEqual(me.state, { read: { 'https://a.example/1': 5 }, saved: {} });
+  assert.deepEqual(me.state, { read: { 'https://a.example/1': 5 }, saved: {}, muted: [] });
   const out = await fetchMe(asFetch(async () => Response.json({ authEnabled: true, user: null, state: { read: { x: 1 } } })));
   assert.equal(out.state, undefined, 'no state for a signed-out visitor');
+});
+
+test('pushPending sends mutes too, and clears only the confirmed ones', async () => {
+  const mutes: MutePendingMap = {};
+  recordMute(mutes, 'Hacker News', true, 1);
+  recordMute(mutes, 'Stripe', false, 1);
+  const bodies: { mutes?: { source: string; muted: boolean; at: number }[] }[] = [];
+  assert.equal(await pushPending({}, asFetch(async (_u, init) => { bodies.push(JSON.parse(String(init?.body))); return Response.json({ ok: true }); }), {}, mutes), true);
+  assert.deepEqual(bodies[0].mutes, [{ source: 'Hacker News', muted: true, at: 1 }, { source: 'Stripe', muted: false, at: 1 }]);
+  assert.deepEqual(mutes, {});
+
+  recordMute(mutes, 'Discord', true, 2);
+  assert.equal(await pushPending({}, asFetch(async () => new Response('', { status: 500 })), {}, mutes), false);
+  assert.deepEqual(Object.keys(mutes), ['Discord']);
 });

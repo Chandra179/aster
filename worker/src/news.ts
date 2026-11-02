@@ -1,10 +1,10 @@
 import { fetchFeedConditional, fetchWithRetry, FeedError, type FetchResult, type Source, type Validators } from '../../src/lib/feeds.ts';
-import type { NewsSource } from '../../src/lib/news.ts';
+import type { Lane, NewsSource } from '../../src/lib/news.ts';
 import { NEWS_WINDOW_HOURS, encodeVector } from '../../src/lib/stories.ts';
 import { DAY } from '../../src/lib/trending.ts';
 import { aiOn, embed, estimateTokens, modelOf, postText } from './ai-classify.ts';
 import { NEWS_DAILY_TOKEN_CAP, planEmbedding } from './embed-plan.ts';
-import { refreshAfterMs, type Env, type TtlBounds } from './ingest.ts';
+import { refreshAfterMs, renderRss, RSS_ITEMS, type Env, type TtlBounds } from './ingest.ts';
 import { viaEdge, type Edge } from './edge.ts';
 import { publicError } from './public-error.ts';
 import { utcDay } from './usage.ts';
@@ -219,5 +219,35 @@ export async function serveNews(
     const since = iso(now.getTime() - NEWS_WINDOW_HOURS * HOUR);
     const { body, any } = kind === 'posts' ? await postsBody(env.DB!, since) : await vectorsBody(env.DB!, since, modelOf(env));
     return new Response(body, { headers: headers(any) });
+  }))!;
+}
+
+// One feed per lane for readers: /reads/news.xml, /reads/environment.xml and /reads/invention.xml, the newest RSS_ITEMS posts of
+// the last NEWS_WINDOW_HOURS, from the same table as the page. Kept at the edge for five minutes like /api/news. 404 where
+// news is not set up; a lane with no posts yet is an empty feed that is only cached for a minute.
+export const LANE_FEED_PATHS: Record<string, Lane> = { '/reads/news.xml': 'news', '/reads/environment.xml': 'environment', '/reads/invention.xml': 'invention' };
+const LANE_TITLES: Record<Lane, [string, string]> = {
+  news: ['Reads: News', 'Latest general news from the outlets Reads follows.'],
+  environment: ['Reads: Environment', 'Latest environment and climate news from the outlets Reads follows.'],
+  invention: ['Reads: Invention', 'Latest posts about inventions and engineering from the outlets Reads follows.'],
+};
+
+export async function serveLaneRss(
+  request: Request,
+  env: Env,
+  ctx: { waitUntil(promise: Promise<unknown>): void },
+  lane: Lane,
+  cache?: Edge,
+  now = new Date(),
+): Promise<Response> {
+  if (!newsOn(env)) return new Response('Not set up', { status: 404, headers: { 'cache-control': 'no-store' } });
+  return (await viaEdge(request, ctx, cache, async () => {
+    const since = iso(now.getTime() - NEWS_WINDOW_HOURS * HOUR);
+    const rows = (await env.DB!.prepare('SELECT outlet AS source, title, link, date, summary FROM news_posts WHERE lane = ?1 AND date >= ?2 ORDER BY date DESC LIMIT ?3').bind(lane, since, RSS_ITEMS).all<{ source: string; title: string; link: string; date: string; summary: string }>()).results;
+    const [title, description] = LANE_TITLES[lane];
+    const body = renderRss(rows, env.SITE_URL, now, { title, description });
+    return new Response(body, {
+      headers: { 'content-type': 'application/rss+xml; charset=utf-8', 'cache-control': rows.length ? CACHE_CONTROL : 'public, max-age=60' },
+    });
   }))!;
 }

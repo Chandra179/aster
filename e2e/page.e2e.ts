@@ -105,6 +105,9 @@ function storyVectors(now: number): Record<string, string> {
 
 interface Behaviour {
   signedIn: boolean;
+  // The blogs the server says the signed-in visitor muted, and the bodies posted to /api/state.
+  serverMuted: string[];
+  stateBodies: string[];
   readsStatus: number;
   summaryRequests: string[];
   summaryReply: { status: number; body: unknown };
@@ -118,6 +121,8 @@ interface Behaviour {
 const STORY_MADE = { bullets: ['Story point one', 'Story point two', 'Story point three'], outlets: ['BBC News', 'The Guardian'], madeAt: Date.now(), cached: false };
 const defaults = (): Behaviour => ({
   signedIn: false,
+  serverMuted: [],
+  stateBodies: [],
   readsStatus: 200,
   summaryRequests: [],
   summaryReply: { status: 200, body: { bullets: ['First point', 'Second point'], cached: false } },
@@ -154,9 +159,12 @@ function startSite(behaviour: Behaviour): Promise<Server> {
     }
     if (path === '/api/me') {
       const user = behaviour.signedIn ? { id: 'u1', name: 'Ada', picture: null } : null;
-      return reply(res, 200, { authEnabled: true, user, ...(user ? { state: { read: {}, saved: {} } } : {}) });
+      return reply(res, 200, { authEnabled: true, user, ...(user ? { state: { read: {}, saved: {}, muted: behaviour.serverMuted } } : {}) });
     }
-    if (path === '/api/state') return reply(res, 200, req.method === 'POST' ? { ok: true } : { read: {}, saved: {} });
+    if (path === '/api/state') {
+      if (req.method === 'POST') behaviour.stateBodies.push(await readBody(req));
+      return reply(res, 200, req.method === 'POST' ? { ok: true } : { read: {}, saved: {}, muted: behaviour.serverMuted });
+    }
     if (path === '/api/feeds') return reply(res, behaviour.signedIn ? 200 : 401, behaviour.signedIn ? { feeds: [], items: [] } : { error: 'Sign in first' });
     if (path === '/api/news-status') return reply(res, 200, { on: true });
     if (path === '/api/news') return reply(res, 200, { items: behaviour.stories ? [...newsPosts(now), ...fillerNews(now)] : newsPosts(now), feeds: [] });
@@ -383,6 +391,54 @@ describe('page script', { skip }, () => {
     await page.click('button[aria-label="Unmute OpenAI"]');
     await page.click('#sources-close');
     await page.waitForFunction(() => [...document.querySelectorAll('#reads-list > li[data-link] h3 a')].some((a) => /OpenAI/.test(a.textContent ?? '')));
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('signed in, a blog muted on another device is left out, and muting one here is sent to the server', async () => {
+    const { page, context, problems } = await open('/', { signedIn: true, serverMuted: ['OpenAI'] });
+    await page.waitForFunction(() => document.querySelectorAll('#reads-list > li[data-link]').length > 0);
+    await page.waitForFunction(() => ![...document.querySelectorAll('#reads-list > li[data-link] h3 a')].some((a) => /OpenAI/.test(a.textContent ?? '')));
+    await page.click('#more');
+    await page.click('#open-sources');
+    assert.match(await page.locator('#sources-list').innerText(), /OpenAI[\s\S]*Muted/);
+    await page.click('button[aria-label="Mute Hugging Face"]');
+    await page.waitForTimeout(1500);
+    const sent = (behaviour.stateBodies.map((b) => JSON.parse(b)) as { mutes?: { source: string; muted: boolean }[] }[]).flatMap((b) => b.mutes ?? []);
+    assert.deepEqual(sent.map((m) => [m.source, m.muted]), [['Hugging Face', true]]);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('the New tab is empty on a first visit, then shows the posts that appeared since the last visit', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    await page.click('#tab-new');
+    assert.match(await page.locator('#reads-status').innerText(), /Nothing to compare with yet/);
+    assert.equal(await page.locator('#new-count').innerText(), '');
+    // Last seen two and a half hours ago: the three posts younger than that (0, 1 and 2 hours old) are new.
+    await page.addInitScript(() => localStorage.setItem('reads:visit:v1', JSON.stringify({ seen: Date.now() - 2.5 * 3600 * 1000, since: null })));
+    await page.reload();
+    await waitForRows(page, 3);
+    assert.equal(await page.locator('#tab-new').getAttribute('aria-selected'), 'true');
+    assert.equal(await page.locator('#new-count').innerText(), '3');
+    assert.match(page.url(), /view=new/);
+    await page.click('#tab-all');
+    await waitForRows(page, 20);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('the menu RSS link is the feed of the lane that is open', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    assert.equal(await page.locator('#rss-link').getAttribute('href'), '/reads.xml');
+    await page.click('button[data-lane="news"]');
+    await page.waitForFunction(() => document.querySelector('#rss-link')!.getAttribute('href') === '/reads/news.xml');
+    await page.click('button[data-lane="environment"]');
+    await page.waitForFunction(() => document.querySelector('#rss-link')!.getAttribute('href') === '/reads/environment.xml');
+    await page.click('#category-chips button:has-text("Tech")');
+    await page.waitForFunction(() => document.querySelector('#rss-link')!.getAttribute('href') === '/reads.xml');
     assert.deepEqual(problems, []);
     await context.close();
   });

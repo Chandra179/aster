@@ -118,6 +118,7 @@ const year = new Date().getFullYear();
     <script>
       import { getMe } from '../lib/account.ts';
       import { clearLocalState } from '../lib/read-state.ts';
+      import { clearMuted } from '../lib/muted.ts';
 
       const signin = document.getElementById('signin')!;
       const signinDialog = document.getElementById('signin-dialog') as HTMLDialogElement;
@@ -173,7 +174,7 @@ const year = new Date().getFullYear();
         try {
           await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
         } catch {}
-        try { clearLocalState(window.localStorage); } catch {}
+        try { clearLocalState(window.localStorage); clearMuted(window.localStorage); } catch {}
         location.reload();
       });
     </script>
