@@ -237,7 +237,7 @@ describe('page script', { skip }, () => {
     // The full list replaces the short list the page first drew.
     await page.waitForFunction(() => document.querySelector('#load-more') && !(document.querySelector('#more-posts') as HTMLElement).hidden);
     const chips = await page.locator('#category-chips button:visible').allTextContents();
-    assert.deepEqual(chips.map((c: string) => c.trim()), ['Tech', 'News', 'Environment', 'AI and ML', 'Infrastructure']);
+    assert.deepEqual(chips.map((c: string) => c.trim()), ['Tech', 'News', 'Environment', 'Invention', 'AI and ML', 'Infrastructure']);
     assert.equal(await pressed(page, '#category-chips button'), 'true', 'Tech is pressed while no topic is chosen');
     assert.equal(await page.locator('#reads-status').innerText(), '');
     await page.click('#load-more');
@@ -352,7 +352,7 @@ describe('page script', { skip }, () => {
     await page.click('#open-sources');
     assert.equal(await page.locator('#sources-sheet').evaluate((d: HTMLDialogElement) => d.open), true);
     const segs = await page.locator('#sources-seg button').allInnerTexts();
-    assert.deepEqual(segs.map((g: string) => g.replace(/\d+$/, '').trim()), ['Tech', 'News', 'Environment']);
+    assert.deepEqual(segs.map((g: string) => g.replace(/\d+$/, '').trim()), ['Tech', 'News', 'Environment', 'Invention']);
     assert.equal(await pressed(page, '#sources-seg button:first-child'), 'true', 'opens on the group with the problem');
     const first = await page.locator('#sources-list li').first().innerText();
     assert.match(first, /Netflix[\s\S]*HTTP 500[\s\S]*Unavailable/, 'the unavailable one is first, with its reason');
@@ -361,6 +361,28 @@ describe('page script', { skip }, () => {
     assert.match(await page.locator('#sources-list').innerText(), /BBC News/);
     await page.click('#sources-close');
     assert.equal(await page.locator('#sources-sheet').evaluate((d: HTMLDialogElement) => d.open), false);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('a muted source leaves the Tech list and stays muted after a reload, and Unmute brings it back', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    assert.ok((await sourcesOf(page)).some((t) => /OpenAI/.test(t)), 'OpenAI posts show first');
+    await page.click('#more');
+    await page.click('#open-sources');
+    await page.click('button[aria-label="Mute OpenAI"]');
+    await page.click('#sources-close');
+    await page.waitForFunction(() => ![...document.querySelectorAll('#reads-list > li[data-link] h3 a')].some((a) => /OpenAI/.test(a.textContent ?? '')));
+    await page.reload();
+    await page.waitForFunction(() => document.querySelectorAll('#reads-list > li[data-link]').length > 0);
+    assert.equal((await sourcesOf(page)).some((t) => /OpenAI/.test(t)), false, 'still muted after a reload');
+    await page.click('#more');
+    await page.click('#open-sources');
+    assert.match(await page.locator('#sources-list').innerText(), /OpenAI[\s\S]*Muted/);
+    await page.click('button[aria-label="Unmute OpenAI"]');
+    await page.click('#sources-close');
+    await page.waitForFunction(() => [...document.querySelectorAll('#reads-list > li[data-link] h3 a')].some((a) => /OpenAI/.test(a.textContent ?? '')));
     assert.deepEqual(problems, []);
     await context.close();
   });
