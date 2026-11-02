@@ -41,49 +41,48 @@ export function sameStory(shared: number, a: number, b: number): boolean {
 // A word in more posts than this is too common to say anything about a story, and would make every pair a candidate.
 const COMMON = 40;
 
-// The stories among `posts`, the ones several blogs covered first (most blogs, then newest), then single posts, newest
-// first, up to `limit`. Posts of one blog are never joined into a story.
-export function buildDigest<T extends DigestPost>(posts: readonly T[], limit = 15): DigestEntry<T>[] {
-  const words = posts.map((p) => titleWords(p.title));
-  const index = new Map<string, number[]>();
-  words.forEach((set, i) => {
-    for (const w of set) {
-      const list = index.get(w);
-      if (list) list.push(i);
-      else index.set(w, [i]);
-    }
-  });
-  const parent = posts.map((_, i) => i);
-  const find = (i: number): number => {
-    while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!;
-    return i;
-  };
-  for (let i = 0; i < posts.length; i++) {
-    const shared = new Map<number, number>();
-    for (const w of words[i]!) {
-      const list = index.get(w)!;
-      if (list.length > COMMON) continue;
-      for (const j of list) if (j > i && posts[j]!.source !== posts[i]!.source) shared.set(j, (shared.get(j) ?? 0) + 1);
-    }
-    for (const [j, n] of shared) if (sameStory(n, words[i]!.size, words[j]!.size)) parent[find(j)] = find(i);
-  }
-  const groups = new Map<number, T[]>();
-  posts.forEach((p, i) => {
-    const root = find(i);
-    const list = groups.get(root);
-    if (list) list.push(p);
-    else groups.set(root, [p]);
-  });
+// The stories among `posts`: the ones several blogs covered first (most blogs, then newest), then single posts, newest first.
+// A post joins the story of the earliest post that it shares enough words with, so two stories are never joined through a post
+// that overlaps both. Posts of one blog are never in the same story. The row for a story is its newest post (the one among the
+// new posts the visitor has not seen), the other blogs' posts follow it newest first, one per blog. `limit` cuts the list.
+export function buildDigest<T extends DigestPost>(posts: readonly T[], limit = Infinity): DigestEntry<T>[] {
   const time = (p: T) => Date.parse(p.date) || 0;
-  const entries = [...groups.values()].map((members): DigestEntry<T> => {
-    const byTime = [...members].sort((a, b) => time(a) - time(b));
-    const [lead, ...rest] = byTime as [T, ...T[]];
-    // Only one post per other blog is listed.
-    const seen = new Set([lead.source]);
-    const others = rest.filter((p) => !seen.has(p.source) && seen.add(p.source)).reverse();
-    return { lead, others, blogs: 1 + others.length };
+  const ordered = [...posts].sort((a, b) => time(a) - time(b));
+  interface Group { anchor: Set<string>; members: T[]; sources: Set<string> }
+  const groups: Group[] = [];
+  // Word -> the groups whose first post has it.
+  const index = new Map<string, number[]>();
+  for (const post of ordered) {
+    const words = titleWords(post.title);
+    const shared = new Map<number, number>();
+    for (const w of words) {
+      const list = index.get(w);
+      if (!list || list.length > COMMON) continue;
+      for (const g of list) shared.set(g, (shared.get(g) ?? 0) + 1);
+    }
+    let best = -1;
+    let bestShared = 0;
+    for (const [g, n] of shared) {
+      const group = groups[g]!;
+      if (group.sources.has(post.source) || !sameStory(n, words.size, group.anchor.size)) continue;
+      if (n > bestShared || (n === bestShared && g < best)) [best, bestShared] = [g, n];
+    }
+    if (best >= 0) {
+      groups[best]!.members.push(post);
+      groups[best]!.sources.add(post.source);
+      continue;
+    }
+    groups.push({ anchor: words, members: [post], sources: new Set([post.source]) });
+    for (const w of words) {
+      const list = index.get(w);
+      if (list) list.push(groups.length - 1);
+      else index.set(w, [groups.length - 1]);
+    }
+  }
+  const entries = groups.map((g): DigestEntry<T> => {
+    const [lead, ...others] = [...g.members].reverse() as [T, ...T[]];
+    return { lead, others, blogs: g.members.length };
   });
-  const newest = (e: DigestEntry<T>) => Math.max(time(e.lead), ...e.others.map(time));
-  entries.sort((a, b) => b.blogs - a.blogs || newest(b) - newest(a));
+  entries.sort((a, b) => b.blogs - a.blogs || time(b.lead) - time(a.lead));
   return entries.slice(0, limit);
 }

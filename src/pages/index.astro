@@ -207,7 +207,7 @@ const tabBtn =
   import { buildDigest, type DigestEntry } from '../lib/digest.ts';
   import { keyAction, moveIndex } from '../lib/keys.ts';
   import { isNewSince, loadVisit, nextVisit, saveVisit } from '../lib/visit.ts';
-  import { MAX_WORDS, mutedWords, normalizeWord, setWordMuted, wordFinder, wordKey, wordMatcher, type WordKind } from '../lib/muted-words.ts';
+  import { isWordKey, MAX_WORDS, mutedWords, normalizeWord, setWordMuted, wordFinder, wordKey, wordMatcher, type WordKind } from '../lib/muted-words.ts';
   import { applyMutePending, loadMuted, loadMutePending, MUTE_PENDING_KEY, MUTED_KEY, recordMute, saveMuted, saveMutePending, toggleMuted } from '../lib/muted.ts';
   import { decodeVector } from '../lib/stories.ts';
   import { FOLLOW_TOPIC, matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
@@ -296,10 +296,19 @@ const tabBtn =
   // True for a post with one of the muted words in its title or summary. Rebuilt whenever the words change.
   let hasMutedWord = wordMatcher(mutedWords(muted));
   // Which followed word a post holds, if any.
-  let followedWord = wordFinder(mutedWords(muted, 'follow'));
+  let findFollowed = wordFinder(mutedWords(muted, 'follow'));
+  // The answer per post, since the topic filters ask for every post on every redraw. Tech posts only, like muted words.
+  const followedCache = new Map<string, string | null>();
+  const followedWord = (i: { source: string; title: string; summary: string; link: string }): string | null => {
+    if (countryOf.has(i.source)) return null;
+    let word = followedCache.get(i.link);
+    if (word === undefined) followedCache.set(i.link, (word = findFollowed(i)));
+    return word;
+  };
   const refreshWords = () => {
     hasMutedWord = wordMatcher(mutedWords(muted));
-    followedWord = wordFinder(mutedWords(muted, 'follow'));
+    findFollowed = wordFinder(mutedWords(muted, 'follow'));
+    followedCache.clear();
   };
   const persist = () => saveRead(store, read);
   const persistSaved = () => saveSaved(store, saved);
@@ -436,7 +445,8 @@ const tabBtn =
   const byLink = new Map<string, Item>();
   let view: 'all' | 'new' | 'read' | 'unread' | 'saved' = 'all';
   // In the New tab: newest first, or the stories several blogs wrote about first (Tech only).
-  let newTop = false;
+  const NEW_TOP_KEY = 'reads:new-top:v1';
+  let newTop = (() => { try { return store?.getItem(NEW_TOP_KEY) === '1'; } catch { return false; } })();
   const newModeEl = $('new-mode');
   let chosen = new Set<string>();
   // General news (src/lib/news.ts) is a view of its own and never part of "All". Its posts and vectors are fetched when
@@ -1116,7 +1126,7 @@ const tabBtn =
   }
 
   function renderItem(item: Item) {
-    const followed = countryOf.has(item.source) ? null : followedWord(item);
+    const followed = followedWord(item);
     const li = el('li', `${followed ? 'border-l-2 border-amber-500 py-4 pl-3' : 'py-4'} outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-500`);
     li.dataset.link = item.link;
     // Focusable by script only, for the j and k keys.
@@ -1278,7 +1288,7 @@ const tabBtn =
     if (!sourceInfos.length) return;
     const latest = new Map<string, number>();
     for (const i of allItems) latest.set(i.source, Math.max(latest.get(i.source) ?? 0, Date.parse(i.date) || 0));
-    const tech: SourceLine[] = sourceInfos.map((s) => ({ name: s.source, bad: s.ok ? undefined : (s.error ?? 'unknown error'), at: latest.get(s.source) || undefined, note: muted.has(s.source) ? 'Muted' : s.ok ? 'No posts yet' : undefined, muted: muted.has(s.source), canMute: true }));
+    const tech: SourceLine[] = sourceInfos.map((s) => ({ name: s.source, bad: s.ok ? undefined : (s.error ?? 'unknown error'), at: latest.get(s.source) || undefined, note: muted.has(s.source) ? 'Muted' : s.ok ? 'No posts yet' : undefined, muted: muted.has(s.source), canMute: !isWordKey(s.source) }));
     sourceGroups = [['Tech', tech]];
     if (newsAvailable) sourceGroups.push(['News', newsLines('news')], ...(hasEnvironment ? ([['Environment', newsLines('environment')]] as [string, SourceLine[]][]) : []), ...(hasInvention ? ([['Invention', newsLines('invention')]] as [string, SourceLine[]][]) : []));
     const problems = sourceGroups.flatMap(([, rows]) => rows).filter((r) => r.bad).length;
@@ -1683,8 +1693,8 @@ const tabBtn =
 
   const keepKnown = (names: Iterable<string>) => new Set([...names].filter((c) => categories.includes(c)));
 
-  for (const [name, tab] of tabs) tab.addEventListener('click', () => { view = name; newTop = false; visible = PAGE_SIZE; go(); });
-  for (const b of newModeEl.querySelectorAll('button')) b.addEventListener('click', () => { newTop = b.dataset.mode === 'top'; visible = PAGE_SIZE; go(); });
+  for (const [name, tab] of tabs) tab.addEventListener('click', () => { view = name; visible = PAGE_SIZE; go(); });
+  for (const b of newModeEl.querySelectorAll('button')) b.addEventListener('click', () => { newTop = b.dataset.mode === 'top'; try { store?.setItem(NEW_TOP_KEY, newTop ? '1' : '0'); } catch {} visible = PAGE_SIZE; go(); });
   sortEl.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; visible = PAGE_SIZE; setMenu(false); go(); });
   loadMoreBtn.addEventListener('click', () => { visible += PAGE_SIZE; render(); });
 
@@ -1794,7 +1804,8 @@ const tabBtn =
     const typing = !!t?.closest?.('input, textarea, select, [contenteditable="true"]');
     if (document.querySelector('dialog[open]')) return;
     const action = keyAction(e.key, { ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey }, typing);
-    if (!action) return;
+    // Holding s or m would flip the post back and forth and queue a sync each time.
+    if (!action || (e.repeat && action !== 'next' && action !== 'prev')) return;
     const rowsNow = () => [...list.querySelectorAll<HTMLElement>(':scope > li[data-link]')];
     let rows = rowsNow();
     const focused = (document.activeElement as HTMLElement | null)?.closest?.('#reads-list > li[data-link]') as HTMLElement | null;
@@ -1885,7 +1896,7 @@ const tabBtn =
     const next = word ? setWordMuted(muted, word, on, kind) : null;
     if (!word || !next) return false;
     if (next.size === muted.size) return true;
-    if (on && mutedWords(muted, kind).length >= MAX_WORDS) return false;
+    if (on && mutedWords(muted).length + mutedWords(muted, 'follow').length >= MAX_WORDS) return false;
     muted = next;
     saveMuted(store, muted);
     trackMute(wordKey(word, kind), on);
@@ -1934,7 +1945,7 @@ const tabBtn =
   function applyUrl(params: URLSearchParams, known: Set<string>) {
     const wanted = params.get('view') ?? (params.get('unread') === '1' ? 'unread' : 'all');
     view = tabs.find(([name]) => name === wanted)?.[0] ?? 'all';
-    newTop = view === 'new' && params.get('top') === '1';
+    if (params.has('top')) newTop = params.get('top') === '1';
     chosen = keepKnown(params.getAll('category'));
     newsOn = params.get('news') === '1' && newsItems.length > 0;
     useLane(newsOn && hasEnvironment && params.get('lane') === 'environment' ? 'environment' : newsOn && hasInvention && params.get('lane') === 'invention' ? 'invention' : 'news');

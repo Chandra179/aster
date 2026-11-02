@@ -477,6 +477,11 @@ describe('page script', { skip }, () => {
     const first = rows(page).first();
     assert.match(await first.innerText(), /2 blogs/);
     assert.match(await first.innerText(), /Also: /);
+    await page.click('#tab-all');
+    await waitForRows(page, 20);
+    await page.click('#tab-new');
+    await waitForRows(page, 2);
+    assert.equal(await page.locator('#new-mode [data-mode="top"]').getAttribute('aria-pressed'), 'true', 'Top stories survives a tab change');
     await page.reload();
     await waitForRows(page, 2);
     await page.click('#new-mode [data-mode="latest"]');

@@ -17,7 +17,7 @@ test('two titles are one story with three shared words or two that are nearly th
   assert.equal(sameStory(1, 1, 1), false);
 });
 
-test('posts several blogs wrote about come first, ranked by how many blogs, with the earliest as the lead', () => {
+test('posts several blogs wrote about come first, ranked by how many blogs, with the newest as the lead', () => {
   const posts = [
     post('A', 'Postgres 18 released with faster vacuum', '2026-11-01T10:00:00Z'),
     post('B', 'Why Rust now ships in the kernel', '2026-11-01T11:00:00Z'),
@@ -27,8 +27,8 @@ test('posts several blogs wrote about come first, ranked by how many blogs, with
     post('F', 'Rust ships in the Linux kernel now why', '2026-11-01T15:00:00Z'),
   ];
   const digest = buildDigest(posts);
-  assert.deepEqual(digest.map((e) => [e.lead.source, e.blogs]), [['A', 3], ['B', 2], ['D', 1]]);
-  assert.deepEqual(digest[0]!.others.map((p) => p.source), ['E', 'C']);
+  assert.deepEqual(digest.map((e) => [e.lead.source, e.blogs]), [['E', 3], ['F', 2], ['D', 1]]);
+  assert.deepEqual(digest[0]!.others.map((p) => p.source), ['C', 'A']);
 });
 
 test('posts of the same blog never make a story, a limit applies and nothing gives an empty list', () => {
@@ -36,4 +36,15 @@ test('posts of the same blog never make a story, a limit applies and nothing giv
   assert.deepEqual(buildDigest(same).map((e) => e.blogs), [1, 1]);
   assert.equal(buildDigest(same, 1).length, 1);
   assert.deepEqual(buildDigest([]), []);
+});
+
+test('a post that overlaps two stories does not join them', () => {
+  const posts = [
+    post('A', 'Postgres vacuum tuning guide for large tables', '2026-11-01T10:00:00Z'),
+    post('B', 'Kubernetes scheduler internals and pod placement explained', '2026-11-01T11:00:00Z'),
+    post('C', 'Postgres vacuum tuning on Kubernetes pod placement', '2026-11-01T12:00:00Z'),
+  ];
+  const digest = buildDigest(posts);
+  assert.equal(digest.length, 2, 'two stories, not one');
+  assert.deepEqual(digest.map((e) => e.blogs).sort(), [1, 2]);
 });

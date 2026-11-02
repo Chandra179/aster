@@ -39,7 +39,7 @@ export interface MuteChange {
 
 export class BadRequest extends Error {}
 
-// Validates the optional `mutes` list: [{ source, muted, at }]. A `source` is a blog's name, or `word:<text>` for a muted word. `at` is clamped to now, as for reads.
+// Validates the optional `mutes` list: [{ source, muted, at }]. A `source` is a blog's name, or `word:<text>` / `follow:<text>` for a muted or followed word. `at` is clamped to now, as for reads.
 export function parseMutes(body: unknown, now: number): MuteChange[] {
   const list = (body as { mutes?: unknown } | null)?.mutes;
   if (list === undefined) return [];

@@ -3,9 +3,14 @@
 // `word:<text>` or `follow:<text>` so that it can never be a blog's name.
 export type WordKind = 'word' | 'follow';
 export const WORD_PREFIX = 'word:';
-const PREFIX: Record<WordKind, string> = { word: WORD_PREFIX, follow: 'follow:' };
+export const FOLLOW_PREFIX = 'follow:';
+const PREFIX: Record<WordKind, string> = { word: WORD_PREFIX, follow: FOLLOW_PREFIX };
+
+// Whether a name in the muted set is a word entry and not a blog. A blog with such a name cannot be muted.
+export const isWordKey = (name: string): boolean => name.startsWith(WORD_PREFIX) || name.startsWith(FOLLOW_PREFIX);
 export const MAX_WORD_LENGTH = 40;
-// Words and blogs share the 200 a visitor may keep on the server, so the words stop well short of it.
+// The most words a visitor may keep, muted and followed together. They share the 200 entries the server keeps with the muted
+// blogs, so the words stop well short of it.
 export const MAX_WORDS = 50;
 
 interface FoundIn {
