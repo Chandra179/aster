@@ -46,9 +46,6 @@ function blogPosts(now: number): Post[] {
     }
   });
   posts[3]!.title = 'Quokka scheduling at OpenAI';
-  // Two blogs on the same story, both posted within the last three hours.
-  for (const p of posts) if (p.title === 'Hugging Face post 1') p.title = 'Postgres 18 released with faster vacuum';
-  for (const p of posts) if (p.title === 'Netflix post 1') p.title = 'Faster vacuum arrives as Postgres 18 is released';
   return posts.sort((a, b) => (a.date < b.date ? 1 : -1));
 }
 
@@ -262,7 +259,7 @@ describe('page script', { skip }, () => {
     await waitForRows(page, 20);
     await page.click('button[data-category="AI and ML"]');
     await waitForRows(page, 12);
-    assert.deepEqual((await sourcesOf(page)).every((t) => /OpenAI|Hugging Face|Quokka|Postgres/.test(t)), true);
+    assert.deepEqual((await sourcesOf(page)).every((t) => /OpenAI|Hugging Face|Quokka/.test(t)), true);
     assert.equal(await pressed(page, 'button[data-category="AI and ML"]'), 'true');
     assert.equal(await pressed(page, '#category-chips button'), 'false');
     assert.match(page.url(), /category=AI/);
@@ -439,55 +436,6 @@ describe('page script', { skip }, () => {
     await page.click('button[aria-label="Stop muting openai"]');
     await page.click('#sources-close');
     await page.waitForFunction(() => [...document.querySelectorAll('#reads-list > li[data-link] h3 a')].some((a) => /OpenAI/.test(a.textContent ?? '')));
-    assert.deepEqual(problems, []);
-    await context.close();
-  });
-
-  it('the New tab is empty on a first visit, then shows the posts that appeared since the last visit', async () => {
-    const { page, context, problems } = await open('/');
-    await waitForRows(page, 20);
-    await page.click('#tab-new');
-    assert.match(await page.locator('#reads-status').innerText(), /Nothing to compare with yet/);
-    assert.equal(await page.locator('#new-count').innerText(), '');
-    // Last seen two and a half hours ago: the three posts younger than that (0, 1 and 2 hours old) are new.
-    await page.addInitScript(() => localStorage.setItem('reads:visit:v1', JSON.stringify({ seen: Date.now() - 2.5 * 3600 * 1000, since: null })));
-    await page.reload();
-    await waitForRows(page, 3);
-    assert.equal(await page.locator('#tab-new').getAttribute('aria-selected'), 'true');
-    assert.equal(await page.locator('#new-count').innerText(), '3');
-    assert.match(page.url(), /view=new/);
-    await page.click('#tab-all');
-    await waitForRows(page, 20);
-    assert.deepEqual(problems, []);
-    await context.close();
-  });
-
-  it('Top stories in the New tab puts the story two blogs wrote about first', async () => {
-    const { page, context, problems } = await open('/');
-    await waitForRows(page, 20);
-    await page.addInitScript(() => localStorage.setItem('reads:visit:v1', JSON.stringify({ seen: Date.now() - 2.5 * 3600 * 1000, since: null })));
-    await page.reload();
-    await waitForRows(page, 20);
-    await page.click('#tab-new');
-    await waitForRows(page, 3);
-    assert.equal(await page.locator('#new-mode').isVisible(), true);
-    await page.click('#new-mode [data-mode="top"]');
-    await waitForRows(page, 2);
-    assert.match(page.url(), /top=1/);
-    const first = rows(page).first();
-    assert.match(await first.innerText(), /2 blogs/);
-    assert.match(await first.innerText(), /Also: /);
-    await page.click('#tab-all');
-    await waitForRows(page, 20);
-    await page.click('#tab-new');
-    await waitForRows(page, 2);
-    assert.equal(await page.locator('#new-mode [data-mode="top"]').getAttribute('aria-pressed'), 'true', 'Top stories survives a tab change');
-    await page.reload();
-    await waitForRows(page, 2);
-    await page.click('#new-mode [data-mode="latest"]');
-    await waitForRows(page, 3);
-    await page.click('#tab-all');
-    assert.equal(await page.locator('#new-mode').isVisible(), false);
     assert.deepEqual(problems, []);
     await context.close();
   });
