@@ -49,12 +49,6 @@ const RULES: [category: string, words: string[], strong?: string[]][] = [
     'user experience', 'rendering', 'animation', 'graphics', 'game', 'gaming', 'video', 'bundle', 'bundler', 'webpack',
     'vite', 'seo', 'changelog', 'patch notes', 'responsive', 'component', 'checkout', 'web performance',
   ]],
-  ['Product and Business', [
-    'pricing', 'billing', 'revenue', 'partnership', 'partner', 'acquiring', 'acquisition', 'acquires', 'funding', 'ceo',
-    'president', 'payments', 'payment', 'stablecoin', 'fintech', 'merchant', 'enterprise', 'economy', 'economic',
-    'economics', 'survey', 'birthday', 'sponsor', 'advertiser', 'regulation', 'donate', 'founder', 'hiring', 'employment',
-    'workforce', 'monetization', 'subscription', 'nitro', 'org chart', 'career', 'careers', 'office hours', 'halloween', 'offices',
-  ], ['pricing', 'billing', 'revenue', 'acquiring', 'acquisition', 'acquires', 'funding', 'stablecoin']],
 ];
 
 // Second level, only under a topic that is broad enough to need it. A sub-topic is looked for only in a post that already

@@ -3,8 +3,8 @@ import type { FeedItem } from '../../src/lib/feeds.ts';
 import { buildTopics, decide, type Prior, MAX_EXAMPLES_PER_SOURCE, MAX_EXAMPLES_PER_TOPIC, MIN_EXAMPLES, type Topics } from './ai-topics.ts';
 
 export const DEFAULT_MODEL = '@cf/baai/bge-small-en-v1.5';
-// v2: the topic list grew (Security, Product and Business), so the old centres are not reused.
-export const TOPICS_KEY = 'topics:v2';
+// v3: the topic list shrank (Product and Business is gone), so the old centres are not reused.
+export const TOPICS_KEY = 'topics:v3';
 // Posts embedded in one run (one batched AI call) and the text sent per post.
 export const AI_BATCH = 20;
 const TEXT_CHARS = 500;

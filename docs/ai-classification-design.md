@@ -4,7 +4,7 @@ Status: built and on in production (`AI_CLASSIFY` is `"on"` in `wrangler.jsonc`;
 
 ## 1. Goal
 
-Today each post gets up to two of seven fixed topics (AI and ML, Infrastructure, Security, Data, Languages, Web and Mobile, Product and Business) from word lists, scored over the post's tags, title and summary (`src/lib/categories.ts`). When no word matches, or only one weak word does, the post falls back to its blog's label, which is often wrong.
+Today each post gets up to two of six fixed topics (AI and ML, Infrastructure, Security, Data, Languages, Web and Mobile) from word lists, scored over the post's tags, title and summary (`src/lib/categories.ts`). When no word matches, or only one weak word does, the post falls back to its blog's label, which is often wrong.
 
 Add a second stage: for those low-confidence posts only, ask a small Workers AI embedding model which topic the post is closest to. The rules stay the first and the fallback path.
 

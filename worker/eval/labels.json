@@ -158,7 +158,6 @@
   "title": "Scenarios for our economic future",
   "summary": "Anthropic’s Economics team is sharing a new model of how AI may affect economic growth, jobs, wages, and more by 2030.",
   "topics": [
-   "Product and Business",
    "AI and ML"
   ]
  },
@@ -175,7 +174,6 @@
   "title": "The future of the firm",
   "summary": "How AI might enter the org chart—beneath, beside, and between us.",
   "topics": [
-   "Product and Business",
    "AI and ML"
   ]
  },
@@ -201,7 +199,6 @@
   "title": "Broad access through consistent standards",
   "summary": "How OpenAI works with distribution partners to uphold consistent safeguards, support responsible access, and clarify expectations in our Usage Policies.",
   "topics": [
-   "Product and Business",
    "AI and ML"
   ]
  },
@@ -234,17 +231,13 @@
   "source": "OpenAI",
   "title": "ChatGPT Ads expands to 26 new countries as over 100,000 advertisers have used the platform",
   "summary": "From local businesses to global brands, more advertisers can now reach people as they explore, compare and decide what to buy in ChatGPT.",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "OpenAI",
   "title": "Uber brings ChatGPT Work to all employees with OpenAI",
   "summary": "Uber is rolling out ChatGPT Work to more than 30,000 employees, helping teams research, analyze data, create presentations, and complete complex workflows.",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Go",
@@ -331,9 +324,7 @@
   "source": "Signal",
   "title": "New year, new CEO",
   "summary": "It’s a new year, and I’ve decided it’s a good time to replace myself as the CEO of Signal. I have now been working on Signal for almost a decade.",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Signal",
@@ -372,9 +363,7 @@
   "source": "Signal",
   "title": "Privacy is Priceless, but Signal is Expensive",
   "summary": "Signal is the world’s most widely used truly private messaging app, and our cryptographic technologies provide extra layers of privacy beyond the Signal app itself.",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Signal",
@@ -478,17 +467,13 @@
   "source": "Discord",
   "title": "Cauldron Bubble w/o the Trouble? It’s Discord Halloween, Witches",
   "summary": "A cold wind whistles, a chill sets in. It’s Discord Halloween: Cauldron Chaos edition! We’ve got frights, we’ve got delights",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Discord",
   "title": "A letter to the Discord community in Brazil",
   "summary": "On the order from Brazil's ANPD to suspend screensharing and video features in the country, how we're complying, and our commitment to our community in Brazil.",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Discord",
@@ -519,8 +504,7 @@
   "title": "Safer for Teens, Same Discord for Adults",
   "summary": "We’re launching a revamped, privacy-focused age assurance solution including methods that won’t require an ID or selfie.",
   "topics": [
-   "Security",
-   "Product and Business"
+   "Security"
   ]
  },
  {
@@ -544,41 +528,31 @@
   "source": "Stripe",
   "title": "Why I tried to kill token billing (and why we kept it)",
   "summary": "Token billing is useful infrastructure, but usually a bad customer-facing pricing model. Your invoice should define the value your product delivers",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Stripe",
   "title": "OUSD is now the default stablecoin on Stripe",
   "summary": "Open USD (OUSD), a stablecoin built for global money movement, is now available across Stripe.",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Stripe",
   "title": "How the fastest-growing enterprises on Stripe scale globally",
   "summary": "Despite slower global economic growth and greater geopolitical fragmentation, the fastest-growing enterprises continue to look beyond their home markets",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Stripe",
   "title": "Trends from Money20/20 2026: The rise of “hidden” financial services",
   "summary": "As fintech products become increasingly capable, the infrastructure behind them fades into the background.",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Sentry",
   "title": "We just gave a million dollars to Open Source maintainers",
   "summary": "Sentry raised its Open Source budget from $750,000 to $1,000,000 this year. Here's why, and how we split it among maintainers and foundations.",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Sentry",
@@ -627,7 +601,6 @@
   "title": "Supabase is acquiring Turso",
   "summary": "Supabase is acquiring Turso to build the database infrastructure for agentic AI",
   "topics": [
-   "Product and Business",
    "Data"
   ]
  },
@@ -725,9 +698,7 @@
   "source": "Google AI",
   "title": "Southeast Asia’s digital economy to hit $368 billion",
   "summary": "Widespread AI adoption is propelling Southeast Asia's digital economy to a projected $368 billion in 2026 and $1 trillion by 2035.",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Google Cloud",
@@ -758,9 +729,7 @@
   "source": "Docker",
   "title": "Win the Agentic Era, Together: Introducing the Docker Navigator Partner Program",
   "summary": "Docker is launching the Navigator Partner Program, with three tiers, co-selling benefits, and a new incentive for every registered AI governance deal.",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Docker",
@@ -809,9 +778,7 @@
   "source": "Two Sigma",
   "title": "5 Career Myths From Women in Engineering",
   "summary": "The post 5 Career Myths From Women in Engineering appeared first on Two Sigma .",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Two Sigma",
@@ -825,17 +792,14 @@
   "source": "Two Sigma",
   "title": "Office Hours with Engineering Managing Director Mae Santos",
   "summary": "The post Office Hours with Engineering Managing Director Mae Santos appeared first on Two Sigma .",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Two Sigma",
   "title": "AI in Investment Management: 2026 Outlook (Part II)",
   "summary": "The post AI in Investment Management: 2026 Outlook (Part II) appeared first on Two Sigma .",
   "topics": [
-   "AI and ML",
-   "Product and Business"
+   "AI and ML"
   ]
  },
  {
@@ -875,9 +839,7 @@
   "source": "Modular",
   "title": "Modular: Qualcomm Completes Acquisition of Modular",
   "summary": "Qualcomm Completes Acquisition of Modular",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Modular",
@@ -900,9 +862,7 @@
   "source": "Modular",
   "title": "Modular: Modular Opens Edinburgh & San Francisco Offices",
   "summary": "Modular Opens Edinburgh & San Francisco Offices",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Modular",
@@ -925,9 +885,7 @@
   "source": "Deliveroo",
   "title": "Antonio Troina: My Journey So Far as a Senior Staff Software Engineer",
   "summary": "Could you introduce yourself and your role at Deliveroo? I’m Antonio, a Senior Staff Engineer at Deliveroo.",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Deliveroo",
@@ -941,9 +899,7 @@
   "source": "Deliveroo",
   "title": "Engineering at Deliveroo India: How We Build, Collaborate, and Grow",
   "summary": "Hey everyone, I’m Kartik Visvanathan, an Engineering Manager at Deliveroo, based in India.",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Deliveroo",
@@ -966,8 +922,7 @@
   "title": "Mistral raises €3B to make sovereign, open-weight AI the technology frontier",
   "summary": "Mistral today announced that it has raised €3 billion in a Series D funding round at a post-money valuation of more than €21 billion.",
   "topics": [
-   "AI and ML",
-   "Product and Business"
+   "AI and ML"
   ]
  },
  {
@@ -975,8 +930,7 @@
   "title": "Hallo, Deutschland!",
   "summary": "Mistral opens a Munich hub for Physics AI and Industrial AI research, partnering with German industry.",
   "topics": [
-   "AI and ML",
-   "Product and Business"
+   "AI and ML"
   ]
  },
  {
@@ -992,9 +946,7 @@
   "source": "Mistral AI",
   "title": "Workflows for work that runs the business",
   "summary": "Workflows is now in public preview.",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Discord",
@@ -1081,9 +1033,7 @@
   "source": "Spotify",
   "title": "Introducing: Spotify Technology. Proven at Spotify, now yours.",
   "summary": "Introducing Spotify Technology. The post Introducing: Spotify Technology. Proven at Spotify, now yours. appeared first on Spotify Engineering .",
-  "topics": [
-   "Product and Business"
-  ]
+  "topics": []
  },
  {
   "source": "Shopify",
