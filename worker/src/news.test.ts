@@ -16,8 +16,8 @@ const minutes = (m: number) => new Date(NOW.getTime() + m * 60 * 1000);
 
 const FEEDS: NewsSource[] = [
   { name: 'BBC News · World', outlet: 'BBC News', section: 'World', siteUrl: 'https://bbc.example', feedUrl: 'https://bbc.example/world.xml' },
-  { name: 'BBC News · Business', outlet: 'BBC News', section: 'Business', siteUrl: 'https://bbc.example', feedUrl: 'https://bbc.example/business.xml' },
-  { name: 'CNBC', outlet: 'CNBC', section: 'Business', siteUrl: 'https://cnbc.example', feedUrl: 'https://cnbc.example/rss' },
+  { name: 'BBC News · Business', outlet: 'BBC News', section: 'Economy', siteUrl: 'https://bbc.example', feedUrl: 'https://bbc.example/business.xml' },
+  { name: 'CNBC', outlet: 'CNBC', section: 'Economy', siteUrl: 'https://cnbc.example', feedUrl: 'https://cnbc.example/rss' },
 ];
 
 const item = (title: string, hoursAgo: number, link = `https://news.example/${encodeURIComponent(title)}`): FeedItem => ({
@@ -98,7 +98,7 @@ test('the section is the one of the feed that listed the post first, and the sam
   await runNews(env, FEEDS, fetcher, minutes(10));
   const posts = rows('SELECT link, section FROM news_posts ORDER BY link');
   assert.equal(posts.length, 2);
-  assert.equal(posts.find((p) => p.link === 'https://bbc.example/shared')!.section, 'Business');
+  assert.equal(posts.find((p) => p.link === 'https://bbc.example/shared')!.section, 'Economy');
 });
 
 test('feeds are read longest-waiting first, never-read first, and not again before their time is up', { skip }, async () => {
@@ -162,8 +162,8 @@ test('a failing feed is noted, retried after half an hour, and honours a long Re
 
 test('posts older than four days are deleted', { skip }, async () => {
   const { env, db, rows } = setup();
-  db.prepare("INSERT INTO news_posts (link, outlet, section, title, date) VALUES ('https://old.example/a', 'CNBC', 'Business', 'Old', ?)").run(new Date(NOW.getTime() - 5 * DAY).toISOString());
-  db.prepare("INSERT INTO news_posts (link, outlet, section, title, date) VALUES ('https://old.example/b', 'CNBC', 'Business', 'Three days', ?)").run(new Date(NOW.getTime() - 3 * DAY).toISOString());
+  db.prepare("INSERT INTO news_posts (link, outlet, section, title, date) VALUES ('https://old.example/a', 'CNBC', 'Economy', 'Old', ?)").run(new Date(NOW.getTime() - 5 * DAY).toISOString());
+  db.prepare("INSERT INTO news_posts (link, outlet, section, title, date) VALUES ('https://old.example/b', 'CNBC', 'Economy', 'Three days', ?)").run(new Date(NOW.getTime() - 3 * DAY).toISOString());
   await runNews(env, [FEEDS[2]!], serving({ CNBC: [item('Today', 1)] }).fetcher, NOW);
   assert.deepEqual(rows('SELECT title FROM news_posts ORDER BY title').map((r) => r.title), ['Three days', 'Today']);
 });
@@ -220,7 +220,7 @@ test('one post the model cannot take does not hold up the others or newer posts'
     const first = await runNews({ ...env, AI: picky }, feed, serving({ CNBC: list }).fetcher, NOW);
     assert.equal(first.embedded, 0, 'the batch failed as a whole');
     // A newer post arrives: it is embedded at once, although the rest are waiting out the mark.
-    db.prepare("INSERT INTO news_posts (link, outlet, section, title, summary, date) VALUES ('https://x.example/new', 'CNBC', 'Business', 'Newer', 'About Newer', ?)").run(new Date(NOW.getTime() - 0.5 * HOUR).toISOString());
+    db.prepare("INSERT INTO news_posts (link, outlet, section, title, summary, date) VALUES ('https://x.example/new', 'CNBC', 'Economy', 'Newer', 'About Newer', ?)").run(new Date(NOW.getTime() - 0.5 * HOUR).toISOString());
     assert.equal((await runNews({ ...env, AI: picky }, feed, serving({ CNBC: list }).fetcher, minutes(1))).embedded, 1);
     // After the wait, one post per run: the poisoned one fails alone, the others get their vectors.
     let embedded = 0;
@@ -299,8 +299,8 @@ test('/api/news serves the last 48 hours newest first, /api/news-vectors their v
   const feed = [FEEDS[0]!];
   await runNews(env, feed, serving({ 'BBC News · World': [item('Newest', 1), item('Older', 30)] }).fetcher, NOW);
   // A post past the 48 hours, and one with no vector yet.
-  db.prepare("INSERT INTO news_posts (link, outlet, section, title, date) VALUES ('https://x.example/old', 'CNBC', 'Business', 'Too old', ?)").run(new Date(NOW.getTime() - 60 * HOUR).toISOString());
-  db.prepare("INSERT INTO news_posts (link, outlet, section, title, date) VALUES ('https://x.example/new', 'CNBC', 'Business', 'No vector yet', ?)").run(new Date(NOW.getTime() - 1.5 * HOUR).toISOString());
+  db.prepare("INSERT INTO news_posts (link, outlet, section, title, date) VALUES ('https://x.example/old', 'CNBC', 'Economy', 'Too old', ?)").run(new Date(NOW.getTime() - 60 * HOUR).toISOString());
+  db.prepare("INSERT INTO news_posts (link, outlet, section, title, date) VALUES ('https://x.example/new', 'CNBC', 'Economy', 'No vector yet', ?)").run(new Date(NOW.getTime() - 1.5 * HOUR).toISOString());
 
   const cache = edge();
   const c = ctx();

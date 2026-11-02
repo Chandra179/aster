@@ -21,7 +21,7 @@ const post = (source: string, title: string, hoursAgo: number, section = 'World'
 
 test('a story card names its outlets, newest post first, and says when it started and last moved', () => {
   const a = post('BBC News', 'Binance hacked', 6);
-  const b = post('CNBC', 'Binance loses $6.3bn', 2, 'Business');
+  const b = post('CNBC', 'Binance loses $6.3bn', 2, 'Economy');
   const c = post('BBC News', 'What we know about the Binance hack', 1);
   const byLink = new Map([a, b, c].map((p) => [p.link, p]));
   const [card] = storyCards([{ phrase: 'Binance hacked', sources: 2, links: [c.link, b.link, a.link] }], byLink);
@@ -57,7 +57,7 @@ test('time since a post reads in minutes, hours and days', () => {
 
 test('a section chip keeps its posts, and no chip keeps all', () => {
   assert.equal(inSection({ section: 'World' }, 'World'), true);
-  assert.equal(inSection({ section: 'World' }, 'Business'), false);
+  assert.equal(inSection({ section: 'World' }, 'Economy'), false);
   assert.equal(inSection({ section: 'World' }, ''), true);
   // A post with several topics shows under each of them.
   assert.equal(inSection({ section: 'Climate and weather', categories: ['Climate and weather', 'Pollution and water'] }, 'Pollution and water'), true);

@@ -11,7 +11,7 @@ General news (world, politics, economy, finance) gets its own view, **News**, wi
 | Window | 7 days | 48 hours: feeds list only 1–2 days, and stories found stop growing after that |
 | What ranks a story | blogs that covered it | each outlet counts once, by its newest post on the story, halving every 12 h (so many outlets writing now beat many writing yesterday), plus 10% for each extra country among the outlets (up to 3); a story whose newest post is over 36 h old is dropped |
 | Name of a story | the phrase its titles share | the headline of its most central post (headlines share names like "Binance" that would name every story about them alike) |
-| Topics | word rules, AI fallback | the section of the feed (World, Business, Politics); no classification |
+| Topics | word rules, AI fallback | the section of the feed (World, Economy, Politics); no classification |
 
 Outlet breadth matters more than topic: six AI-only news feeds gave no story shared by two outlets, ten general tech feeds gave six (word-overlap stand-in, not embeddings). The two `kind: News` sources this replaced (MIT News AI, MIT Technology Review) are AI feeds, now `kind: Research`.
 

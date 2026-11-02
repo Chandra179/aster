@@ -1,5 +1,5 @@
 // News Trending, the parts the page and the Worker share: what a news feed and a news post look like, and how the stories
-// from src/lib/stories.ts become the cards of the News view. Posts are sorted by section (World, Business, Politics, the regions) by the
+// from src/lib/stories.ts become the cards of the News view. Posts are sorted by section (World, Economy, Politics, the regions) by the
 // feed they come from, not by the topic rules of the blogs.
 
 import { NEWS_STORIES, NEWS_WINDOW_HOURS, storyTrends } from './stories.ts';
@@ -50,7 +50,7 @@ export const INVENTION_SECTIONS: string[] = [];
 export const sectionsOf = (lane: Lane): string[] => (lane === 'environment' ? ENV_SECTIONS : lane === 'invention' ? INVENTION_SECTIONS : NEWS_SECTIONS);
 export const laneOf = (item: { lane?: string }): Lane => (item.lane === 'environment' ? 'environment' : item.lane === 'invention' ? 'invention' : 'news');
 
-export const NEWS_SECTIONS = ['World', 'Business', 'Politics', 'Asia', 'South Asia', 'Africa', 'Europe'];
+export const NEWS_SECTIONS = ['World', 'Economy', 'Politics', 'Asia', 'South Asia', 'Africa', 'Europe'];
 
 // A story as the News view shows it.
 export interface StoryCard {

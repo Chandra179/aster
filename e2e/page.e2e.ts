@@ -50,7 +50,7 @@ function blogPosts(now: number): Post[] {
 }
 
 function newsPosts(now: number): Post[] {
-  const rows: [string, string][] = [['BBC News', 'World'], ['The Guardian', 'World'], ['BBC News', 'Business'], ['The Guardian', 'Business']];
+  const rows: [string, string][] = [['BBC News', 'World'], ['The Guardian', 'World'], ['BBC News', 'Economy'], ['The Guardian', 'Economy']];
   return rows.map<Post>(([source, section], i) => ({
     source,
     section,
