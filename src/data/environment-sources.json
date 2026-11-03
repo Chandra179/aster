@@ -9,8 +9,8 @@
   {"name": "Yale Environment 360", "outlet": "Yale Environment 360", "section": "Global", "country": "United States", "siteUrl": "https://e360.yale.edu/", "feedUrl": "https://e360.yale.edu/feed.xml"},
   {"name": "NPR Climate", "outlet": "NPR Climate", "section": "Global", "country": "United States", "siteUrl": "https://www.npr.org/sections/climate/", "feedUrl": "https://feeds.npr.org/1167/rss.xml"},
   {"name": "Grist", "outlet": "Grist", "section": "Global", "country": "United States", "siteUrl": "https://grist.org/", "feedUrl": "https://grist.org/feed/"},
-  {"name": "Earth.Org", "outlet": "Earth.Org", "section": "Global", "country": "Hong Kong", "siteUrl": "https://earth.org/", "feedUrl": "https://earth.org/feed/"},
+  {"name": "Earth.Org", "outlet": "Earth.Org", "section": "Global", "country": "Hong Kong", "siteUrl": "https://earth.org/", "feedUrl": "https://earth.org/feed/", "trust": "promotional"},
   {"name": "Mongabay India", "outlet": "Mongabay India", "section": "Global", "country": "India", "siteUrl": "https://india.mongabay.com/", "feedUrl": "https://india.mongabay.com/feed/"},
   {"name": "The Daily Climate", "outlet": "The Daily Climate", "section": "Global", "country": "United States", "siteUrl": "https://www.dailyclimate.org/", "feedUrl": "https://www.dailyclimate.org/feeds/feed.rss", "role": "research"},
-  {"name": "Environment Journal", "outlet": "Environment Journal", "section": "Global", "country": "United Kingdom", "siteUrl": "https://environmentjournal.online/", "feedUrl": "https://environmentjournal.online/feed/"}
+  {"name": "Environment Journal", "outlet": "Environment Journal", "section": "Global", "country": "United Kingdom", "siteUrl": "https://environmentjournal.online/", "feedUrl": "https://environmentjournal.online/feed/", "trust": "promotional"}
 ]

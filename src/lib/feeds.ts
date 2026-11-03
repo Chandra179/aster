@@ -1,6 +1,7 @@
 import { XMLParser } from 'fast-xml-parser';
 import { categorize, withSubtopics, type CategoryBy } from './categories.ts';
 import { isHttpUrl } from './url.ts';
+import { isRedditListing, parseRedditListing } from './reddit.ts';
 
 export interface Source {
   name: string;
@@ -15,6 +16,12 @@ export interface Source {
   category?: string;
   // What kind of blog it is: Engineering (the default) or Research. Only recorded; nothing filters or groups by it now.
   kind?: string;
+  // How far to trust what the source publishes, shown as a label on its posts (see trust.ts). Unset means an edited outlet.
+  trust?: string;
+  // A Reddit listing (.json) keeps only posts scoring at least this much. Default 50.
+  minScore?: number;
+  // Posts of this source are never summarised, and its site is not added to the summary allow-list.
+  noSummary?: boolean;
 }
 
 export interface FeedItem {
@@ -189,6 +196,7 @@ export const feedKey = (source: Source) => [source.feedUrl, ...(source.extraFeed
 // all, since one set of validators cannot describe several feeds.
 export async function fetchFeedConditional(source: Source, previous?: Validators, options: FeedOptions = {}): Promise<FetchResult> {
   if (!source.feedUrl) throw new FeedError('No feed URL configured', false);
+  if (isRedditListing(source.feedUrl)) return fetchReddit(source, previous);
   if (!source.extraFeedUrls?.length) return fetchOne(source.feedUrl, source.name, source.category, previous, options);
   const urls = [source.feedUrl, ...source.extraFeedUrls];
   const results = await Promise.allSettled(urls.map((url) => fetchOne(url, source.name, source.category, undefined, options)));
@@ -205,6 +213,33 @@ function retryAfterMs(res: Response): number | undefined {
   if (!raw) return undefined;
   const ms = /^\d+$/.test(raw.trim()) ? Number(raw) * 1000 : Date.parse(raw) - Date.now();
   return Number.isFinite(ms) && ms > 0 ? ms : undefined;
+}
+
+async function fetchReddit(source: Source, previous?: Validators): Promise<FetchResult> {
+  let res: Response;
+  try {
+    res = await fetch(source.feedUrl!, {
+      headers: { 'user-agent': USER_AGENT, accept: 'application/json', ...(previous?.etag ? { 'if-none-match': previous.etag } : {}) },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new FeedError(err instanceof Error ? err.message : String(err), true);
+  }
+  if (res.status === 304 && previous?.etag) return { items: null, ...previous };
+  if (!res.ok) throw new FeedError(`HTTP ${res.status}`, res.status === 408 || res.status >= 500, res.status === 429 || res.status === 503 ? retryAfterMs(res) : undefined);
+  let json: unknown;
+  try {
+    const body = await decodeFeed(res);
+    if (body.length > 400_000) throw new Error('too large');
+    json = JSON.parse(body);
+  } catch {
+    throw new FeedError('Not a Reddit listing', false);
+  }
+  try {
+    return { items: parseRedditListing(json, source.name, source.minScore ?? 50, source.category), etag: res.headers.get('etag') ?? undefined };
+  } catch (err) {
+    throw new FeedError(err instanceof Error ? err.message : String(err), false);
+  }
 }
 
 async function fetchOne(url: string, sourceName: string, category?: string, previous?: Validators, options: FeedOptions = {}): Promise<FetchResult> {
