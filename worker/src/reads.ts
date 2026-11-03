@@ -14,6 +14,8 @@ const headers = {
   'content-type': 'application/json; charset=utf-8',
   'cache-control': `public, max-age=${READS_MAX_AGE}, stale-while-revalidate=${READS_STALE}`,
 };
+// A source removal must also bypass edge copies left by earlier deployments. Caller query strings still cannot bust it.
+const sourceRevision = (list: Source[]) => JSON.stringify(list.map((s) => s.name));
 
 // The list joined from the stored per-source text, for when the ready-made copy has not been written yet. Returns
 // null when nothing is stored in the current format.
@@ -45,7 +47,7 @@ export async function serveReadsJson(
       body = text;
     }
     return new Response(body, { headers });
-  });
+  }, sourceRevision(list));
 }
 
 const NOT_READY = () => new Response('Feed not ready yet. Try again in a few minutes.', { status: 503, headers: { 'retry-after': '300' } });
@@ -74,7 +76,7 @@ export async function serveRss(
     return new Response(renderRss(newest, env.SITE_URL, now), {
       headers: { 'content-type': 'application/rss+xml; charset=utf-8', 'cache-control': `public, max-age=${READS_MAX_AGE}` },
     });
-  });
+  }, sourceRevision(list));
   return res ?? NOT_READY();
 }
 
@@ -110,6 +112,6 @@ export async function serveFilteredRss(
     return new Response(renderRss(mine, env.SITE_URL, now, channel), {
       headers: { 'content-type': 'application/rss+xml; charset=utf-8', 'cache-control': `public, max-age=${READS_MAX_AGE}` },
     });
-  });
+  }, sourceRevision(list));
   return res ?? NOT_READY();
 }

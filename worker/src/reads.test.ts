@@ -32,6 +32,7 @@ function fakeEdge() {
     put: async (r: Request, res: Response) => void map.set(r.url, res),
   };
 }
+const cachedPaths = (edge: ReturnType<typeof fakeEdge>) => [...edge.map.keys()].map((key) => new URL(key).pathname).sort();
 
 const waits: Promise<unknown>[] = [];
 const ctx = { waitUntil: (p: Promise<unknown>) => void waits.push(p) };
@@ -65,6 +66,17 @@ test('an edge copy is answered without touching KV', async () => {
   const again = await serveReadsJson(req(), { FEEDS: kv }, ctx, edge);
   assert.deepEqual(await again!.json(), reads);
   assert.equal(calls.get, before);
+});
+
+test('a changed source list bypasses the edge copy from the previous deployment', async () => {
+  const { kv, store } = fakeKv({ [READS_KEY]: JSON.stringify({ ...reads, sources: [{ source: 'A' }, { source: 'B' }] }) });
+  const edge = fakeEdge();
+  await serveReadsJson(req(), { FEEDS: kv }, ctx, edge, 'full', list);
+  await Promise.all(waits);
+  const current = { ...reads, sources: [{ source: 'A' }] };
+  store.set(READS_KEY, JSON.stringify(current));
+  const res = await serveReadsJson(req(), { FEEDS: kv }, ctx, edge, 'full', [list[0]]);
+  assert.deepEqual(await res!.json(), current);
 });
 
 test('without the ready-made body it is joined from the stored text once, and saved for the next visitor', async () => {
@@ -114,23 +126,23 @@ test('HEAD is answered from the edge copy but never stores one, and other method
   assert.equal(calls.get, before + 1, 'a POST is not answered from it');
 });
 
-test('the edge copy is kept under the path alone: a query string neither misses it nor makes another one', async () => {
+test('caller query strings neither bypass the edge copy nor make another one', async () => {
   const { kv, calls } = fakeKv({ [READS_KEY]: JSON.stringify(reads), [HEAD_KEY]: JSON.stringify(reads) });
   const edge = fakeEdge();
   await serveReadsJson(req(), { FEEDS: kv }, ctx, edge);
   await Promise.all(waits);
   const before = calls.get;
-  for (const query of ['?x=1', '?x=2', '?cache=bust&y=3', '?']) {
+  for (const query of ['?x=1', '?x=2', '?cache=bust&y=3', '?revision=other', '?']) {
     const res = await serveReadsJson(new Request(`https://site.example/reads.json${query}`), { FEEDS: kv }, ctx, edge);
     assert.deepEqual(await res!.json(), reads);
   }
   await Promise.all(waits);
   assert.equal(calls.get, before, 'none of them read KV');
-  assert.deepEqual([...edge.map.keys()], ['https://site.example/reads.json']);
+  assert.deepEqual(cachedPaths(edge), ['/reads.json']);
   // The head copy is a different path, so it is not served the full list.
   await serveReadsJson(new Request('https://site.example/reads-head.json?x=1'), { FEEDS: kv }, ctx, edge, 'head');
   await Promise.all(waits);
-  assert.deepEqual([...edge.map.keys()].sort(), ['https://site.example/reads-head.json', 'https://site.example/reads.json']);
+  assert.deepEqual(cachedPaths(edge), ['/reads-head.json', '/reads.json']);
 });
 
 const rssReq = (query = '', method = 'GET') => new Request(`https://site.example/reads.xml${query}`, { method });
@@ -145,7 +157,7 @@ test('/reads.xml is rendered from the head copy and kept at the edge under its p
   assert.equal(first.status, 200);
   assert.equal(first.headers.get('content-type'), 'application/rss+xml; charset=utf-8');
   assert.match(await first.text(), /<title>A: t<\/title>/);
-  assert.deepEqual([...edge.map.keys()], ['https://site.example/reads.xml']);
+  assert.deepEqual(cachedPaths(edge), ['/reads.xml']);
   const before = calls.get;
   for (const query of ['', '?x=1', '?x=2&y=3']) assert.equal((await serveRss(rssReq(query), rssEnv(kv), ctx, list, edge, async () => null, NOW_DATE)).status, 200);
   assert.equal(calls.get, before, 'none of them read KV');
@@ -189,5 +201,5 @@ test('a topic feed and a blog feed hold only their own posts, newest first, and 
     assert.equal(res.status, 404);
   }
   assert.equal(calls.get, before);
-  assert.deepEqual([...edge.map.keys()].sort(), ['https://site.example/reads/blog/b.xml', 'https://site.example/reads/topic/ai-and-ml.xml', 'https://site.example/reads/topic/other.xml', 'https://site.example/reads/topic/security.xml']);
+  assert.deepEqual(cachedPaths(edge), ['/reads/blog/b.xml', '/reads/topic/ai-and-ml.xml', '/reads/topic/other.xml', '/reads/topic/security.xml']);
 });
