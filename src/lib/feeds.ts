@@ -22,6 +22,9 @@ export interface Source {
   minScore?: number;
   // Posts of this source are never summarised, and its site is not added to the summary allow-list.
   noSummary?: boolean;
+  // Keep at most this many posts of the source (default MAX_ITEMS_PER_SOURCE in worker/src/store.ts). Every run decodes and
+  // rewrites all stored posts, so a source whose posts are replaced daily (Reddit) is kept short.
+  maxStored?: number;
 }
 
 export interface FeedItem {
@@ -217,12 +220,12 @@ function retryAfterMs(res: Response): number | undefined {
 
 // One GET with the checks every feed shares: a network failure, "not modified" and an error status. Returns the response
 // to read, or the "not modified" result when the validators still match.
-async function request(url: string, accept: string, previous?: Validators): Promise<Response | FetchResult> {
+async function request(url: string, accept: string, previous?: Validators, userAgent = USER_AGENT): Promise<Response | FetchResult> {
   let res: Response;
   try {
     res = await fetch(url, {
       headers: {
-        'user-agent': USER_AGENT,
+        'user-agent': userAgent,
         accept,
         ...(previous?.etag ? { 'if-none-match': previous.etag } : {}),
         ...(previous?.lastModified ? { 'if-modified-since': previous.lastModified } : {}),
@@ -240,9 +243,12 @@ async function request(url: string, accept: string, previous?: Validators): Prom
 }
 
 export const REDDIT_MAX_CHARS = 400_000;
+// Reddit's API rules ask for "<platform>:<app ID>:<version> (by /u/<username>)" and throttle generic agents. No Reddit
+// username is known here, so the contact is the site address; add "(by /u/<name>)" if Reddit asks for it.
+export const REDDIT_USER_AGENT = 'cloudflare-worker:com.chan179.aster:v1 (+https://aster.chan179.com)';
 
 async function fetchReddit(source: Source, previous?: Validators): Promise<FetchResult> {
-  const res = await request(source.feedUrl!, 'application/json', previous);
+  const res = await request(source.feedUrl!, 'application/json', previous, REDDIT_USER_AGENT);
   if (!(res instanceof Response)) return res;
   const body = await decodeFeed(res);
   if (body.length > REDDIT_MAX_CHARS) throw new FeedError('Reddit listing too large', false);
@@ -251,7 +257,7 @@ async function fetchReddit(source: Source, previous?: Validators): Promise<Fetch
     json = JSON.parse(body);
   } catch {
     // Reddit answers a blocked address with an HTML page and a 200.
-    throw new FeedError('Reddit sent a page, not a listing (blocked?)', true);
+    throw new FeedError('Reddit sent a page, not a listing (blocked?)', false);
   }
   try {
     return { items: parseRedditListing(json, source.name, source.minScore ?? 50, source.category), etag: res.headers.get('etag') ?? undefined };

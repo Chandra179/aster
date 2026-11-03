@@ -1,6 +1,6 @@
 # Architecture
 
-Aster (repo `aster`, served at <https://aster.chan179.com>) aggregates posts from ~47 engineering and research blogs into one fast, filterable reading list. It runs entirely on the **Cloudflare free plan**: one Worker, one KV namespace, one D1 database and the Workers AI binding. Most design decisions follow from that plan's limits (10 ms CPU per invocation, 1,000 KV writes/day, 50 subrequests, 10,000 AI neurons/day).
+Aster (repo `aster`, served at <https://aster.chan179.com>) aggregates posts from ~63 engineering and research blogs and Reddit communities into one fast, filterable reading list. It runs entirely on the **Cloudflare free plan**: one Worker, one KV namespace, one D1 database and the Workers AI binding. Most design decisions follow from that plan's limits (10 ms CPU per invocation, 1,000 KV writes/day, 50 subrequests, 10,000 AI neurons/day).
 
 ## 1. System overview
 
@@ -181,11 +181,17 @@ The News and Environment views group posts by what they are about, not by shared
 
 ## 9. Known limits and trade-offs
 
-- Throughput: one source per 5 minutes means a full refresh of 47 sources takes ~235 minutes; adding sources lengthens it. Adaptive refresh times let quiet blogs use fewer slots, so more sources fit before some go stale.
-- CPU headroom shrinks with every source. A run decodes the whole aggregate, rebuilds both published lists and encodes all three KV values, and that work grows with the number of stored posts, not with the one feed it reads. In a local benchmark (Node, 50 posts per source) going from 34 to 47 sources took that part from about 10 ms to about 16 ms on a slow shared machine, against a 10 ms limit; the absolute figures are not production's, but the ratio is. Watch the Worker's CPU time and any "Could not be read in time" errors in `/reads.json` after adding sources. Feeds that list hundreds of items (arXiv) are cut to 100,000 characters after the body is downloaded and decoded; a multi-MB body costs a few ms of decoding on top.
+- Throughput: one source per 5 minutes means a full refresh of 63 sources takes ~315 minutes; adding sources lengthens it. Adaptive refresh times let quiet blogs use fewer slots, so more sources fit before some go stale.
+- CPU headroom shrinks with every source. A run decodes the whole aggregate, rebuilds both published lists and encodes all three KV values, and that work grows with the number of stored posts, not with the one feed it reads. In a local benchmark (Node, 50 posts per source) going from 34 to 47 sources took that part from about 10 ms to about 16 ms on a slow shared machine, against a 10 ms limit; the absolute figures are not production's, but the ratio is. The 16 Reddit sources (47 to 63) are capped at 15 stored posts each (`maxStored`) to add as little as possible to this. Watch the Worker's CPU time and any "Could not be read in time" errors in `/reads.json` after adding sources. Feeds that list hundreds of items (arXiv) are cut to 100,000 characters after the body is downloaded and decoded; a multi-MB body costs a few ms of decoding on top.
 - The aggregate lives in a single KV value, so archive size is bounded (50 posts/source, 25 MiB KV value limit) and each write rewrites it.
 - Topic accuracy is measured on 134 hand-labelled posts from 24 sources (`npm run eval:rules`: main topic right 81%, exact set 57%, rules only, so posts the rules cannot decide fall back to the source label here, where the live AI stage would decide). Many of the 43 newest labels were chosen from posts the rules got wrong, so the score is somewhat optimistic until more posts are labelled. Sub-topics have no labels, and a linear classifier trained on the stored embeddings is untried.
 - `index.astro` concentrates UI state and logic in one script; `src/lib` holds the testable parts.
 - News Trending's grouping settings were set on one day of labelled news (`scripts/stories-now.ts`) and should be re-checked on another. Wire copy counts as several outlets.
 - Last-write-wins sync by client clock; clock skew can reorder edits across devices.
 - The summary model is small and summaries are cached permanently per link.
+
+## 10. Reddit sources and trust labels
+
+- A source whose `feedUrl` is a Reddit `top.json?t=day&raw_json=1` listing is read by `src/lib/reddit.ts` (up to 400,000 characters, link posts at or above `minScore`; images, videos, galleries, crossposts and Reddit pages are skipped). `raw_json=1` stops Reddit escaping `&`, `<` and `>`. Requests carry `REDDIT_USER_AGENT`, since Reddit asks for a unique, descriptive agent and its API rules require OAuth2; plain `.json` is undocumented and may be refused (403/429) from Cloudflare addresses, which shows as a failing source and is not retried before the cache time.
+- `trust` on a source (`state`, `community`, `promotional`, see `src/lib/trust.ts`) is display only: a label on its posts, and a note on a News story with no edited outlet. A personal feed is never labelled. The same link from several sources is listed once, under the most trusted source.
+

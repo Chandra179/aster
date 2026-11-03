@@ -38,7 +38,7 @@ export const RSS_ITEMS = 50;
 // Bump when fetching, parsing or the topic rules change (caps, summary length, the word lists and source labels in
 // categories.ts and sources.json): cached sources from an older version are fetched again instead of waiting out the
 // cache time, and the posts they kept are sorted into topics again.
-export const CACHE_VERSION = 11;
+export const CACHE_VERSION = 12;
 // A source that fetched fine, or failed for good (404, 406, bad body), is cached for 6 hours; one that failed for a
 // transient reason is tried again after an hour. Every retry costs KV writes, and the free plan allows 1,000 a day.
 export const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -85,10 +85,10 @@ const asResult = (r: FeedItem[] | FetchResult): FetchResult => (Array.isArray(r)
 const MAX_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
 
 // Posts a feed no longer lists stay in the archive. A post seen again takes the fresh copy.
-function mergeItems(old: StoredItem[], fresh: StoredItem[]): StoredItem[] {
+function mergeItems(old: StoredItem[], fresh: StoredItem[], keep = MAX_ITEMS_PER_SOURCE): StoredItem[] {
   const byLink = new Map(old.map((i) => [i.link, i]));
   for (const i of fresh) byLink.set(i.link, i);
-  return [...byLink.values()].sort(newestFirst).slice(0, MAX_ITEMS_PER_SOURCE);
+  return [...byLink.values()].sort(newestFirst).slice(0, keep);
 }
 
 // A kept post the feed no longer lists is sorted into topics again from its stored title and summary (its tags were not
@@ -282,6 +282,7 @@ export async function runIngest(
           const picked = aiTopics.get(item.link);
           return picked ? { ...base, categories: withSubtopics(picked, { tags: [], title: item.title, summary: item.summary }), by: 'ai' as const } : base;
         }),
+        source.maxStored,
       );
       return { meta: { name: source.name, feedUrl: feedKey(source), version: CACHE_VERSION, fetched: fresh.length, ok: true, checkedAt, count: items.length, ttlMs: refreshAfterMs(items, fresh.some((i) => !oldLinks.has(i.link))), etag: outcome.value.etag, lastModified: outcome.value.lastModified }, posts: writePosts(items) };
     }

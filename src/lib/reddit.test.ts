@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fetchFeedConditional, FeedError, type Source } from './feeds.ts';
 import { isRedditListing, parseRedditListing } from './reddit.ts';
-import { trustOf } from './trust.ts';
 
 const post = (over: Record<string, unknown> = {}) => ({
   data: { title: 'A Kubernetes outage postmortem', url: 'https://example.com/a', permalink: '/r/devops/x', created_utc: 1_700_000_000, score: 120, num_comments: 9, is_self: false, stickied: false, over_18: false, ...over },
@@ -27,12 +26,6 @@ test('keeps link posts above the score, linking to the article', () => {
 
 test('a body that is not a listing is an error', () => {
   assert.throws(() => parseRedditListing({ error: 403 }, 'r/x', 1));
-});
-
-test('trust tiers: only known ones count', () => {
-  assert.equal(trustOf('state'), 'state');
-  assert.equal(trustOf('toString'), undefined);
-  assert.equal(trustOf(undefined), undefined);
 });
 
 test('images, videos, galleries, crossposts and Reddit pages are not articles', () => {
@@ -81,7 +74,13 @@ test('not modified, a block, a rate limit and an HTML page each end the read as 
   const limited = await withFetch(() => new Response('slow', { status: 429, headers: { 'retry-after': '120' } }), () => fetchFeedConditional(source)).catch((e) => e);
   assert.ok(limited instanceof FeedError && limited.message === 'HTTP 429' && limited.retryAfterMs === 120_000);
   const html = await withFetch(() => new Response('<html>blocked</html>'), () => fetchFeedConditional(source)).catch((e) => e);
-  assert.ok(html instanceof FeedError && /blocked/.test(html.message));
+  assert.ok(html instanceof FeedError && /blocked/.test(html.message) && !html.retryable);
   const huge = await withFetch(() => new Response(' '.repeat(400_001)), () => fetchFeedConditional(source)).catch((e) => e);
   assert.ok(huge instanceof FeedError && /too large/.test(huge.message));
+});
+
+test('Reddit is asked with its own User-Agent', async () => {
+  let seen = '';
+  await withFetch((_url, init) => { seen = String((init?.headers as Record<string, string>)['user-agent']); return Response.json(listing(post())); }, () => fetchFeedConditional(source));
+  assert.match(seen, /^cloudflare-worker:com\.chan179\.aster:v\d+ /);
 });

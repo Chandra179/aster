@@ -6,7 +6,7 @@ import newsSources from '../data/news-sources.json';
 import envSources from '../data/environment-sources.json';
 import inventionSources from '../data/invention-sources.json';
 import { allowedHosts } from '../lib/summary-hosts.ts';
-import { TRUST_TIERS, trustOf } from '../lib/trust.ts';
+import { buildTrustMap } from '../lib/trust.ts';
 
 // Logos and categories come from the build, so they show even before the Worker's stored feed includes them.
 const sourceMeta = Object.fromEntries(
@@ -14,11 +14,7 @@ const sourceMeta = Object.fromEntries(
 );
 
 // Which sources get a reliability label (trust.ts), by feed name and by outlet so a News post finds it either way.
-const trustMeta: Record<string, string> = {};
-for (const s of [...sources, ...newsSources, ...envSources, ...inventionSources] as { name: string; outlet?: string; trust?: string }[]) {
-  const t = trustOf(s.trust);
-  if (t) for (const k of [s.name, s.outlet]) if (k) trustMeta[k] = t;
-}
+const trustMeta = buildTrustMap([...sources, ...newsSources, ...envSources, ...inventionSources]);
 
 // The news outlets for the Sources list (an outlet's feeds count as one), known at build time so the list needs no request.
 // The Environment view's outlets (environment-sources.json) are listed after the news ones; `research` outlets (journals, agencies) are never counted as covering a story.
@@ -188,7 +184,7 @@ const tabBtn =
   </dialog>
   <script type="application/json" id="summary-hosts" set:html={JSON.stringify(summaryHosts)} />
   <script type="application/json" id="news-outlets" set:html={JSON.stringify(outletMeta).replace(/</g, "\\u003c")} />
-  <script type="application/json" id="trust-meta" set:html={JSON.stringify({ sources: trustMeta, tiers: TRUST_TIERS }).replace(/</g, "\\u003c")} />
+  <script type="application/json" id="trust-meta" set:html={JSON.stringify(trustMeta).replace(/</g, "\\u003c")} />
   <script type="application/json" id="source-meta" set:html={JSON.stringify(sourceMeta).replace(/</g, "\\u003c")} />
 </BaseLayout>
 
@@ -212,6 +208,7 @@ const tabBtn =
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
   import { hostAllowed } from '../lib/summary-hosts.ts';
   import { envTopics } from '../lib/environment-topics.ts';
+  import { dedupeByLink, storyTrustNote, tierOfPost, TRUST_TIERS, type TrustMap } from '../lib/trust.ts';
   import { ago, inSection, ENV_SECTIONS, LANES, laneOf, NEW_WITHIN_MS, NEWS_SECTIONS, newsTrends, sectionsOf, storyCards, type Lane, type NewsItem, type StoryCard } from '../lib/news.ts';
 
   interface Item { source: string; title: string; link: string; date: string; summary: string; categories?: string[] }
@@ -777,7 +774,7 @@ const tabBtn =
       for (const b of panel.bullets) ul.append(el('li', '', b));
       box.append(head, ul);
       const n = panel.outlets.length;
-      box.append(el('p', 'mt-2 text-[12px] text-zinc-600 dark:text-zinc-400', `From the titles and descriptions of ${panel.total > n ? `${n} of ${panel.total} outlets` : `${n} outlet${n === 1 ? '' : 's'}`}${n ? `: ${panel.outlets.join(', ')}` : ''}. Written ${ago(Date.now(), panel.madeAt)}.`));
+      box.append(el('p', 'mt-2 text-[12px] text-zinc-600 dark:text-zinc-400', `From the titles and descriptions of ${panel.total > n ? `${n} of ${panel.total} outlets` : `${n} outlet${n === 1 ? '' : 's'}`}${n ? `: ${panel.outlets.map((o) => { const t = tierOfPost(trustMap, o, []); return t ? `${o} (${TRUST_TIERS[t].label.toLowerCase()})` : o; }).join(', ')}` : ''}. Written ${ago(Date.now(), panel.madeAt)}.`));
       box.append(panelButton('data-story-hide', 'Hide summary'));
       return box;
     }
@@ -1109,7 +1106,7 @@ const tabBtn =
     sortEl.setAttribute('aria-label', `Sorted ${label.toLowerCase()} first (tap to reverse)`);
   }
 
-  const trustData: { sources: Record<string, string>; tiers: Record<string, { label: string; help: string }> } = JSON.parse($('trust-meta').textContent ?? '{}');
+  const trustMap: TrustMap = JSON.parse($('trust-meta').textContent ?? '{}');
 
   function renderItem(item: Item) {
     const followed = followedWord(item);
@@ -1125,7 +1122,8 @@ const tabBtn =
     const name = el('span', 'font-semibold text-zinc-900 dark:text-zinc-100');
     setMarked(name, item.source);
     meta1.append(logoEl(item.source), name, el('span', '', when));
-    const tier = myNames.includes(item.source) ? undefined : trustData.tiers?.[trustData.sources?.[item.source] ?? ''];
+    const tierKey = tierOfPost(trustMap, item.source, myNames);
+    const tier = tierKey && TRUST_TIERS[tierKey];
     if (tier) {
       const badge = el('span', 'shrink-0 rounded bg-zinc-100 px-1.5 text-xs font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300', tier.label);
       badge.title = tier.help;
@@ -1423,9 +1421,11 @@ const tabBtn =
     logos.append(...c.outlets.slice(0, 4).map((o) => logoEl(o, 'h-5 w-5')));
     who.append(logos, el('span', 'tabular-nums', `${c.outlets.length} outlets`));
     if (now - c.latestAt < NEW_WITHIN_MS) who.append(el('span', 'rounded bg-indigo-50 px-1.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300', 'NEW'));
+    const trustNote = storyTrustNote(c.outlets, trustMap);
     btn.append(
       el('span', 'line-clamp-2 text-[15px] font-semibold leading-snug text-zinc-900 dark:text-zinc-100', c.headline),
       who,
+      ...(trustNote ? [el('span', 'text-xs font-semibold text-amber-800 dark:text-amber-300', trustNote)] : []),
       el('span', 'text-xs text-zinc-600 dark:text-zinc-400', `Started ${ago(now, c.firstAt)} · updated ${ago(now, c.latestAt)}`),
     );
     btn.addEventListener('click', () => {
@@ -1890,6 +1890,7 @@ const tabBtn =
       .map((i) => [Date.parse(i.date) || 0, i] as const)
       .sort((a, b) => b[0] - a[0])
       .map(([, i]) => i);
+    allItems = dedupeByLink(allItems, trustMap);
     fullIndex = null;
     sourceInfos = [...curatedInfos, ...mineInfos];
     byLink.clear();

@@ -536,3 +536,11 @@ test('state stored before the wait existed uses the default', async () => {
   await runIngest(envWith(kv), one, fetcher, after(CACHE_TTL_MS));
   assert.equal(calls, 2);
 });
+
+test('a source with maxStored keeps only that many of its newest posts', async () => {
+  const { kv } = fakeKv();
+  const short: Source[] = [{ name: 'R', siteUrl: 'https://r.example', feedUrl: 'https://r.example/feed', maxStored: 3 }];
+  const fetcher = async () => Array.from({ length: 10 }, (_, n) => item('R', `post${n}`, `2026-10-${10 + n}T00:00:00Z`));
+  const state = await runIngest(envWith(kv), short, fetcher, T0);
+  assert.deepEqual(state.posts().map((p) => p.title), ['post9', 'post8', 'post7']);
+});
