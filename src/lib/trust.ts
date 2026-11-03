@@ -1,8 +1,7 @@
-// How far a source can be taken at its word, shown as a small label on its posts. A source with no tier is an edited outlet
-// (a newsroom or a company's own blog) and gets no label. Nothing is hidden or reordered by it: it only tells the reader.
+// Optional source disclosures shown as small labels on posts. A source without a configured tier gets no label;
+// that alone says nothing about its editorial or peer-review process.
 export const TRUST_TIERS = {
   state: { label: 'State media', help: 'Run or funded by a government, so it may carry an official line.' },
-  community: { label: 'Community', help: 'Posted or voted on by users, or not peer reviewed. Nobody edited it.' },
   promotional: { label: 'Promotional', help: 'Often rewrites press releases or argues a cause; check the claim at its source.' },
 } as const;
 
@@ -35,10 +34,9 @@ export function storyTrustNote(outlets: string[], map: TrustMap): string {
   return `No edited outlet: ${[...new Set(tiers as Trust[])].map((t) => TRUST_TIERS[t].label.toLowerCase()).join(', ')} only`;
 }
 
-const RANK: Record<Trust, number> = { promotional: 1, state: 1, community: 2 };
-const rank = (map: TrustMap, source: string) => (Object.hasOwn(map, source) ? RANK[map[source]] : 0);
+const rank = (map: TrustMap, source: string) => (Object.hasOwn(map, source) ? 1 : 0);
 
-// The same article under several sources (two subreddits, or Hacker News and a blog) is listed once, under the source that
+// The same article under several sources is listed once, under the source that
 // is the most trusted; a tie keeps the first. The order of the rest is unchanged.
 export function dedupeByLink<T extends { link: string; source: string }>(items: T[], map: TrustMap): T[] {
   const best = new Map<string, T>();

@@ -7,7 +7,6 @@ import inventionSources from '../data/invention-sources.json' with { type: 'json
 import { buildTrustMap, dedupeByLink, storyTrustNote, tierOfPost, trustOf } from './trust.ts';
 
 const map = buildTrustMap([
-  { name: 'Hacker News', trust: 'community' },
   { name: 'Xinhua', outlet: 'Xinhua Agency', trust: 'state' },
   { name: 'Earth.Org', trust: 'promotional' },
   { name: 'BBC', trust: 'nonsense' },
@@ -15,14 +14,14 @@ const map = buildTrustMap([
 ]);
 
 test('a tier is kept by feed name and by outlet; unknown or missing tiers are dropped', () => {
-  assert.deepEqual(map, { 'Hacker News': 'community', Xinhua: 'state', 'Xinhua Agency': 'state', 'Earth.Org': 'promotional' });
+  assert.deepEqual(map, { Xinhua: 'state', 'Xinhua Agency': 'state', 'Earth.Org': 'promotional' });
   assert.equal(trustOf('toString'), undefined);
 });
 
 test('a post is labelled by its source, but never when it comes from a personal feed', () => {
-  assert.equal(tierOfPost(map, 'Hacker News', []), 'community');
-  assert.equal(tierOfPost(map, 'Hacker News', ['Hacker News']), undefined);
-  assert.equal(tierOfPost(map, 'Hacker News', new Set(['Hacker News'])), undefined);
+  assert.equal(tierOfPost(map, 'Xinhua', []), 'state');
+  assert.equal(tierOfPost(map, 'Xinhua', ['Xinhua']), undefined);
+  assert.equal(tierOfPost(map, 'Xinhua', new Set(['Xinhua'])), undefined);
   assert.equal(tierOfPost(map, 'Go', []), undefined);
   assert.equal(tierOfPost(map, 'constructor', []), undefined);
 });
@@ -36,13 +35,12 @@ test('a story with no edited outlet says so; one edited outlet silences the note
 
 test('the same article under several sources is listed once, under the most trusted one', () => {
   const items = [
-    { link: 'https://a/1', source: 'r/programming' },
-    { link: 'https://a/2', source: 'r/rust' },
+    { link: 'https://a/1', source: 'Xinhua' },
+    { link: 'https://a/2', source: 'Earth.Org' },
     { link: 'https://a/1', source: 'Go' },
-    { link: 'https://a/2', source: 'r/golang' },
+    { link: 'https://a/2', source: 'Xinhua Agency' },
   ];
-  const m = buildTrustMap([{ name: 'r/programming', trust: 'community' }, { name: 'r/rust', trust: 'community' }, { name: 'r/golang', trust: 'community' }]);
-  assert.deepEqual(dedupeByLink(items, m), [{ link: 'https://a/2', source: 'r/rust' }, { link: 'https://a/1', source: 'Go' }]);
+  assert.deepEqual(dedupeByLink(items, map), [{ link: 'https://a/2', source: 'Earth.Org' }, { link: 'https://a/1', source: 'Go' }]);
 });
 
 test('every tier written in a source file is a real one', () => {
