@@ -191,6 +191,8 @@ export async function runIngest(
   const prev = parseAggregate(text);
   const attempt = readAttempt(await env.FEEDS.get(ATTEMPT_KEY, 'json'));
   const withFeeds = sources.filter((s) => s.feedUrl);
+  const sourceNames = sources.map((s) => s.name);
+  const sourcesChanged = JSON.stringify(prev?.header.sourceNames) !== JSON.stringify(sourceNames);
   const checkedAt = now.toISOString();
   const lines = new Map(prev?.lines ?? []);
   // Stored state in the old format (one JSON object, too big to read in the free CPU time) is not read: start over,
@@ -221,7 +223,7 @@ export async function runIngest(
     .sort((a, b) => age(a) - age(b))
     .slice(0, SOURCES_PER_RUN);
 
-  if (prev && picks.length === 0 && !crashed.length && !hold && withFeeds.every((s) => lines.has(s.name))) return result(prev.header.aiUsage);
+  if (prev && picks.length === 0 && !crashed.length && !hold && !sourcesChanged && withFeeds.every((s) => lines.has(s.name))) return result(prev.header.aiUsage);
 
   // Reads that may still be unfinished stay in the note: if this run dies too, a later one still knows about them.
   // Before this, each note named only the latest read, so two feeds that each ran out of time in turn were never recorded.
@@ -320,11 +322,11 @@ export async function runIngest(
   // The finished /reads.json and /reads-head.json bodies, so a visitor's request can send them as they are. They are
   // written before the state: if this run dies in between, the next one reads the same source again and loses nothing.
   // A repeated failure with the same message changes only the check time, which the page does not show.
-  if (!holdNext && (changed.size > 0 || hold)) {
+  if (!holdNext && (changed.size > 0 || hold || sourcesChanged)) {
     const published = publishedTexts(sources, lines);
     await env.FEEDS.put(READS_KEY, published.full);
     await env.FEEDS.put(HEAD_KEY, published.head);
   }
-  await env.FEEDS.put(KEY, serializeAggregate({ ...(aiUsage ? { aiUsage } : {}), ...(holdNext ? { hold: true } : {}) }, ordered));
+  await env.FEEDS.put(KEY, serializeAggregate({ sourceNames, ...(aiUsage ? { aiUsage } : {}), ...(holdNext ? { hold: true } : {}) }, ordered));
   return result(aiUsage);
 }

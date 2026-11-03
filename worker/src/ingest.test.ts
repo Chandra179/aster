@@ -72,6 +72,42 @@ test('runs work through every source once, then stop while the cache is fresh', 
   assert.equal(writes(), 12, 'no KV write once every source is cached');
 });
 
+test('removing a source republishes both lists even when no feed is due', async () => {
+  const { kv, store, writes } = fakeKv();
+  const original = sources.slice(0, 2);
+  for (let run = 0; run < original.length; run++) {
+    await runIngest(envWith(kv), original, async (s) => [item(s.name, 'post', T0.toISOString())], after(run * MIN));
+  }
+  const before = writes();
+  const kept = [sources[0]];
+  const noFetch = async (): Promise<FeedItem[]> => assert.fail('fresh feeds must not be fetched');
+  await runIngest(envWith(kv), kept, noFetch, after(2 * MIN));
+  for (const key of [READS_KEY, HEAD_KEY]) {
+    const body = JSON.parse(store.get(key)!);
+    assert.deepEqual(body.sources.map((s: { source: string }) => s.source), ['A']);
+    assert.deepEqual(body.items.map((i: { source: string }) => i.source), ['A']);
+  }
+  assert.deepEqual([...parseAggregate(store.get(KEY)!)!.lines.keys()], ['A']);
+  assert.equal(writes() - before, 3, 'the two lists and state are updated once');
+  await runIngest(envWith(kv), kept, noFetch, after(3 * MIN));
+  assert.equal(writes() - before, 3, 'an unchanged source list adds no idle writes');
+});
+
+test('legacy state republishes stale lists after removed sources were already pruned', async () => {
+  const { kv, store } = fakeKv();
+  const original = sources.slice(0, 2);
+  for (let run = 0; run < original.length; run++) {
+    await runIngest(envWith(kv), original, async (s) => [item(s.name, 'post', T0.toISOString())], after(run * MIN));
+  }
+  const stored = parseAggregate(store.get(KEY)!)!;
+  // Older code could prune B from the aggregate without rebuilding either published list.
+  store.set(KEY, serializeAggregate({}, [stored.lines.get('A')!]));
+  await runIngest(envWith(kv), [sources[0]], async () => assert.fail('no feed is due'), after(2 * MIN));
+  for (const key of [READS_KEY, HEAD_KEY]) {
+    assert.deepEqual(JSON.parse(store.get(key)!).sources.map((s: { source: string }) => s.source), ['A']);
+  }
+});
+
 test('a source is fetched again once its 6 hour cache expires, oldest first', async () => {
   const { kv } = fakeKv();
   const calls: string[] = [];

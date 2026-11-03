@@ -56,6 +56,8 @@ export interface Reads {
 }
 
 export interface Header {
+  // The source list used to build the published copies. Missing on older state, which must be republished once.
+  sourceNames?: string[];
   // Estimated tokens sent to the AI stage today, to stay under the free daily allowance.
   aiUsage?: { day: string; tokens: number };
   // The state was started over (its old format was too big to read) and the list the page gets is not replaced
