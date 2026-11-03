@@ -215,40 +215,15 @@ function retryAfterMs(res: Response): number | undefined {
   return Number.isFinite(ms) && ms > 0 ? ms : undefined;
 }
 
-async function fetchReddit(source: Source, previous?: Validators): Promise<FetchResult> {
-  let res: Response;
-  try {
-    res = await fetch(source.feedUrl!, {
-      headers: { 'user-agent': USER_AGENT, accept: 'application/json', ...(previous?.etag ? { 'if-none-match': previous.etag } : {}) },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-  } catch (err) {
-    throw new FeedError(err instanceof Error ? err.message : String(err), true);
-  }
-  if (res.status === 304 && previous?.etag) return { items: null, ...previous };
-  if (!res.ok) throw new FeedError(`HTTP ${res.status}`, res.status === 408 || res.status >= 500, res.status === 429 || res.status === 503 ? retryAfterMs(res) : undefined);
-  let json: unknown;
-  try {
-    const body = await decodeFeed(res);
-    if (body.length > 400_000) throw new Error('too large');
-    json = JSON.parse(body);
-  } catch {
-    throw new FeedError('Not a Reddit listing', false);
-  }
-  try {
-    return { items: parseRedditListing(json, source.name, source.minScore ?? 50, source.category), etag: res.headers.get('etag') ?? undefined };
-  } catch (err) {
-    throw new FeedError(err instanceof Error ? err.message : String(err), false);
-  }
-}
-
-async function fetchOne(url: string, sourceName: string, category?: string, previous?: Validators, options: FeedOptions = {}): Promise<FetchResult> {
+// One GET with the checks every feed shares: a network failure, "not modified" and an error status. Returns the response
+// to read, or the "not modified" result when the validators still match.
+async function request(url: string, accept: string, previous?: Validators): Promise<Response | FetchResult> {
   let res: Response;
   try {
     res = await fetch(url, {
       headers: {
         'user-agent': USER_AGENT,
-        accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
+        accept,
         ...(previous?.etag ? { 'if-none-match': previous.etag } : {}),
         ...(previous?.lastModified ? { 'if-modified-since': previous.lastModified } : {}),
       },
@@ -261,6 +236,33 @@ async function fetchOne(url: string, sourceName: string, category?: string, prev
   if (!res.ok) {
     throw new FeedError(`HTTP ${res.status}`, res.status === 408 || res.status >= 500, res.status === 429 || res.status === 503 ? retryAfterMs(res) : undefined);
   }
+  return res;
+}
+
+export const REDDIT_MAX_CHARS = 400_000;
+
+async function fetchReddit(source: Source, previous?: Validators): Promise<FetchResult> {
+  const res = await request(source.feedUrl!, 'application/json', previous);
+  if (!(res instanceof Response)) return res;
+  const body = await decodeFeed(res);
+  if (body.length > REDDIT_MAX_CHARS) throw new FeedError('Reddit listing too large', false);
+  let json: unknown;
+  try {
+    json = JSON.parse(body);
+  } catch {
+    // Reddit answers a blocked address with an HTML page and a 200.
+    throw new FeedError('Reddit sent a page, not a listing (blocked?)', true);
+  }
+  try {
+    return { items: parseRedditListing(json, source.name, source.minScore ?? 50, source.category), etag: res.headers.get('etag') ?? undefined };
+  } catch (err) {
+    throw new FeedError(err instanceof Error ? err.message : String(err), false);
+  }
+}
+
+async function fetchOne(url: string, sourceName: string, category?: string, previous?: Validators, options: FeedOptions = {}): Promise<FetchResult> {
+  const res = await request(url, 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*', previous);
+  if (!(res instanceof Response)) return res;
   const items = parseFeed(limitFeedText(await decodeFeed(res), options.maxChars), sourceName, category, options);
   return { items, etag: res.headers.get('etag') ?? undefined, lastModified: res.headers.get('last-modified') ?? undefined };
 }

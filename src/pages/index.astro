@@ -1125,7 +1125,7 @@ const tabBtn =
     const name = el('span', 'font-semibold text-zinc-900 dark:text-zinc-100');
     setMarked(name, item.source);
     meta1.append(logoEl(item.source), name, el('span', '', when));
-    const tier = trustData.tiers?.[trustData.sources?.[item.source] ?? ''];
+    const tier = myNames.includes(item.source) ? undefined : trustData.tiers?.[trustData.sources?.[item.source] ?? ''];
     if (tier) {
       const badge = el('span', 'shrink-0 rounded bg-zinc-100 px-1.5 text-xs font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300', tier.label);
       badge.title = tier.help;
