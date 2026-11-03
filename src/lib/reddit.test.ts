@@ -84,3 +84,12 @@ test('Reddit is asked with its own User-Agent', async () => {
   await withFetch((_url, init) => { seen = String((init?.headers as Record<string, string>)['user-agent']); return Response.json(listing(post())); }, () => fetchFeedConditional(source));
   assert.match(seen, /^cloudflare-worker:com\.chan179\.aster:v\d+ /);
 });
+
+test('a Reddit RSS feed is read like any feed, with the Reddit User-Agent', async () => {
+  let seen = '';
+  const atom = '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>r/x</title><entry><title>Hello</title><link href="https://www.reddit.com/r/x/comments/1/hello/"/><updated>2026-11-01T00:00:00+00:00</updated><content type="html">&lt;p&gt;hi&lt;/p&gt;</content></entry></feed>';
+  const rss: Source = { name: 'r/x', siteUrl: 'https://www.reddit.com/r/x/', feedUrl: 'https://www.reddit.com/r/x/top/.rss?t=day' };
+  const res = await withFetch((_url, init) => { seen = String((init?.headers as Record<string, string>)['user-agent']); return new Response(atom); }, () => fetchFeedConditional(rss));
+  assert.equal(res.items?.length, 1);
+  assert.match(seen, /^cloudflare-worker:/);
+});

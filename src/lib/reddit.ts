@@ -6,10 +6,17 @@ import { isHttpUrl } from './url.ts';
 // score and whether it links out, so a source can keep only link posts above a score. raw_json=1 is needed: without it Reddit
 // escapes & < > in titles and addresses (&amp;). Reddit may refuse a Cloudflare IP (403 or 429);
 // that shows as a failing source in the Sources list like any other bad feed.
+export const isRedditHost = (url: string): boolean => {
+  try {
+    return /(^|\.)reddit\.com$/.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+};
+
 export const isRedditListing = (url: string): boolean => {
   try {
-    const u = new URL(url);
-    return /(^|\.)reddit\.com$/.test(u.hostname) && u.pathname.endsWith('.json');
+    return isRedditHost(url) && new URL(url).pathname.endsWith('.json');
   } catch {
     return false;
   }

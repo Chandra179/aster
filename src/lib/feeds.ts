@@ -1,7 +1,7 @@
 import { XMLParser } from 'fast-xml-parser';
 import { categorize, withSubtopics, type CategoryBy } from './categories.ts';
 import { isHttpUrl } from './url.ts';
-import { isRedditListing, parseRedditListing } from './reddit.ts';
+import { isRedditHost, isRedditListing, parseRedditListing } from './reddit.ts';
 
 export interface Source {
   name: string;
@@ -200,7 +200,7 @@ export const feedKey = (source: Source) => [source.feedUrl, ...(source.extraFeed
 export async function fetchFeedConditional(source: Source, previous?: Validators, options: FeedOptions = {}): Promise<FetchResult> {
   if (!source.feedUrl) throw new FeedError('No feed URL configured', false);
   if (isRedditListing(source.feedUrl)) return fetchReddit(source, previous);
-  if (!source.extraFeedUrls?.length) return fetchOne(source.feedUrl, source.name, source.category, previous, options);
+  if (!source.extraFeedUrls?.length) return fetchOne(source.feedUrl, source.name, source.category, previous, options, isRedditHost(source.feedUrl) ? REDDIT_USER_AGENT : USER_AGENT);
   const urls = [source.feedUrl, ...source.extraFeedUrls];
   const results = await Promise.allSettled(urls.map((url) => fetchOne(url, source.name, source.category, undefined, options)));
   const fulfilled = results.filter((r): r is PromiseFulfilledResult<FetchResult> => r.status === 'fulfilled');
@@ -266,8 +266,8 @@ async function fetchReddit(source: Source, previous?: Validators): Promise<Fetch
   }
 }
 
-async function fetchOne(url: string, sourceName: string, category?: string, previous?: Validators, options: FeedOptions = {}): Promise<FetchResult> {
-  const res = await request(url, 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*', previous);
+async function fetchOne(url: string, sourceName: string, category?: string, previous?: Validators, options: FeedOptions = {}, userAgent = USER_AGENT): Promise<FetchResult> {
+  const res = await request(url, 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*', previous, userAgent);
   if (!(res instanceof Response)) return res;
   const items = parseFeed(limitFeedText(await decodeFeed(res), options.maxChars), sourceName, category, options);
   return { items, etag: res.headers.get('etag') ?? undefined, lastModified: res.headers.get('last-modified') ?? undefined };
