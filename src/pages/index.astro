@@ -109,12 +109,30 @@ const tabBtn =
   <div id="news-bar" hidden class="mt-3">
     <p id="news-note" class="mt-2 text-sm text-zinc-600 empty:hidden dark:text-zinc-400"></p>
     <ul id="news-stories" aria-label="Top stories" class="thin-scroll mt-2 flex snap-x gap-3 overflow-x-auto pb-2 empty:hidden"></ul>
-    <div id="news-state-box" hidden class="mt-3 flex items-center justify-between gap-3 py-1 pl-0.5 pr-1 text-sm text-zinc-600 dark:text-zinc-400">
-      <span id="news-state-text" role="status"></span>
-      <button id="story-sum" type="button" class="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 text-sm font-semibold text-zinc-900 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-800"></button>
+    <div id="news-state-box" hidden class="mt-3 flex flex-wrap items-center justify-between gap-3 py-1 pl-0.5 pr-1 text-sm text-zinc-600 dark:text-zinc-400">
+      <span id="news-state-text" role="status" class="min-w-0 flex-1 basis-full sm:basis-auto"></span>
+      <div class="flex shrink-0 items-center gap-2">
+        <button id="story-compare" type="button" aria-haspopup="dialog" aria-controls="coverage-dialog" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-900 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-800">Compare coverage</button>
+        <button id="story-sum" type="button" class="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 text-sm font-semibold text-zinc-900 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-800"></button>
+      </div>
     </div>
     <div id="story-panel" hidden></div>
   </div>
+
+  <dialog id="coverage-dialog" aria-labelledby="coverage-title" aria-describedby="coverage-headline coverage-note" class="m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-6xl overflow-y-auto rounded-2xl bg-white p-0 text-zinc-900 backdrop:bg-black/50 dark:bg-zinc-950 dark:text-zinc-100">
+    <div class="flex items-center justify-between gap-4 border-b border-zinc-200 px-4 py-3 sm:px-6 dark:border-zinc-800">
+      <h2 id="coverage-title" class="text-lg font-semibold">Compare coverage</h2>
+      <button id="coverage-close" type="button" autofocus aria-label="Close coverage comparison" class={iconBtn}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="p-4 sm:p-6">
+      <p id="coverage-headline" class="text-lg font-semibold leading-snug [overflow-wrap:anywhere]"></p>
+      <p id="coverage-note" class="mt-2 text-sm text-zinc-600 dark:text-zinc-400">Headlines and feed descriptions</p>
+      <p id="coverage-count" role="status" class="mt-1 text-sm text-zinc-600 dark:text-zinc-400"></p>
+      <div id="coverage-cards" class="mt-5 grid min-w-0 gap-4"></div>
+    </div>
+  </dialog>
 
   <p id="reads-status" class="mt-4 whitespace-pre-line rounded-xl bg-zinc-50 px-4 py-10 text-center text-zinc-600 empty:hidden dark:bg-zinc-900 dark:text-zinc-400" role="status">Loading posts…</p>
   <div id="search-empty" hidden class="mt-4 rounded-xl bg-zinc-50 px-4 py-10 text-center dark:bg-zinc-900">
@@ -204,6 +222,7 @@ const tabBtn =
   import { isWordKey, MAX_WORDS, mutedWords, normalizeWord, setWordMuted, wordFinder, wordKey, wordMatcher, type WordKind } from '../lib/muted-words.ts';
   import { applyMutePending, loadMuted, loadMutePending, MUTE_PENDING_KEY, MUTED_KEY, recordMute, saveMuted, saveMutePending, toggleMuted } from '../lib/muted.ts';
   import { decodeVector } from '../lib/stories.ts';
+  import { newestOutlets, pickOutlets, type CoveragePost } from '../lib/story-coverage.ts';
   import { FOLLOW_TOPIC, matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
   import { hostAllowed } from '../lib/summary-hosts.ts';
@@ -234,6 +253,9 @@ const tabBtn =
   const newsStateBox = $('news-state-box');
   const storySum = $('story-sum');
   const storyPanelEl = $('story-panel');
+  const storyCompare = $<HTMLButtonElement>('story-compare');
+  const coverageDialog = $<HTMLDialogElement>('coverage-dialog');
+  const coverageCards = $('coverage-cards');
   const sourceBar = $('source-bar');
   const sourceChips = $('source-chips');
   const sourceMore = $<HTMLButtonElement>('source-more');
@@ -491,7 +513,7 @@ const tabBtn =
   let chipsFadedFor: string | null = null;
   let categories: string[] = [];
 
-  const el = (tag: string, className = '', text = '') => {
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => {
     const node = document.createElement(tag);
     if (className) node.className = className;
     if (text) node.textContent = text;
@@ -1051,9 +1073,91 @@ const tabBtn =
   }
 
   // A news post under the section and the outlets that are picked.
-  const newsPasses = (i: NewsPost) => laneOf(i) === newsLane && inSection(i, newsSection) && (!selected.size || selected.has(i.source));
+  const newsPasses = (i: NewsPost) => !noSources && laneOf(i) === newsLane && inSection(i, newsSection) && (!selected.size || selected.has(i.source));
   // The posts of a story that the list shows: the same ones, so the strip, its bar and the list never disagree.
   const storyPosts = (c: StoryCard) => c.links.flatMap((l) => { const p = newsByLink.get(l); return p && newsPasses(p) ? [p] : []; });
+
+  // Comparison uses only the already-loaded story posts. Its choices live for this opening of the dialog, not in storage.
+  let coveragePosts: CoveragePost[] = [];
+  let coverageOutlets: string[] = [];
+  let coverageFrom = '';
+  const coverageIdentity = (c: StoryCard) => `${newsLane}:${storyKey(c)}`;
+  const coverageCandidates = (c: StoryCard) => newestOutlets(storyPosts(c).map((p) => ({ ...p, outlet: p.source })));
+
+  function renderCoverageCards() {
+    $('coverage-count').textContent = `Comparing ${coverageOutlets.length} of ${coveragePosts.length} outlets`;
+    coverageCards.classList.toggle('lg:grid-cols-3', coverageOutlets.length === 3);
+    coverageCards.classList.toggle('lg:grid-cols-2', coverageOutlets.length === 2);
+    const options = [...coveragePosts].sort((a, b) => a.outlet.localeCompare(b.outlet));
+    coverageCards.replaceChildren(...coverageOutlets.map((outlet, slot) => {
+      const post = coveragePosts.find((p) => p.outlet === outlet)!;
+      const card = el('article', 'flex min-w-0 flex-col rounded-xl border border-zinc-200 p-4 dark:border-zinc-800');
+      card.dataset.outlet = outlet;
+      const label = el('label', 'text-sm font-medium', `Outlet ${slot + 1}`);
+      const select = el('select', 'mt-2 min-h-11 w-full min-w-0 rounded-lg border border-zinc-300 bg-white px-2 text-base text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100');
+      select.id = `coverage-outlet-${slot}`;
+      label.htmlFor = select.id;
+      for (const p of options) {
+        const option = el('option', '', p.outlet);
+        option.value = p.outlet;
+        option.selected = p.outlet === outlet;
+        option.disabled = p.outlet !== outlet && coverageOutlets.includes(p.outlet);
+        select.append(option);
+      }
+      select.addEventListener('change', () => {
+        if (!coveragePosts.some((p) => p.outlet === select.value) || coverageOutlets.some((o, i) => i !== slot && o === select.value)) return;
+        coverageOutlets[slot] = select.value;
+        renderCoverageCards();
+        $<HTMLSelectElement>(select.id).focus();
+      });
+      const meta = el('p', 'mt-4 flex flex-wrap items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400');
+      const time = el('time', '', ago(Date.now(), Date.parse(post.date)));
+      time.dateTime = post.date;
+      time.title = new Date(post.date).toLocaleString();
+      meta.append(logoEl(outlet, 'h-5 w-5'), el('span', 'font-semibold text-zinc-900 dark:text-zinc-100', outlet), time);
+      const heading = el('h3', 'mt-3 text-lg font-semibold leading-snug [overflow-wrap:anywhere]', post.title);
+      const description = el('p', 'mt-3 text-[15px] leading-relaxed text-zinc-600 [overflow-wrap:anywhere] dark:text-zinc-400', post.summary.trim() ? post.summary : 'No feed description available');
+      description.dataset.coverageDescription = '';
+      const link = el('a', 'mt-auto pt-5 text-sm font-semibold', 'Read original article');
+      link.href = post.link;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.setAttribute('aria-label', `Read original article from ${outlet}`);
+      const open = (e: MouseEvent) => {
+        if (e.type === 'click' || e.button === 1) setReadLink(post.link, true);
+      };
+      link.addEventListener('click', open);
+      link.addEventListener('auxclick', open);
+      card.append(label, select, meta, heading, description, link);
+      return card;
+    }));
+  }
+
+  storyCompare.addEventListener('click', () => {
+    const picked = newsCards.find((c) => c.id === newsStory);
+    if (!picked || !newsOn || view === 'saved') return;
+    coveragePosts = coverageCandidates(picked);
+    if (coveragePosts.length < 2) return;
+    coverageOutlets = pickOutlets(coveragePosts, 3).map((p) => p.outlet);
+    coverageFrom = coverageIdentity(picked);
+    $('coverage-headline').textContent = picked.headline;
+    renderCoverageCards();
+    coverageDialog.showModal();
+  });
+  $('coverage-close').addEventListener('click', () => coverageDialog.close());
+  coverageDialog.addEventListener('click', (e) => {
+    if (e.target === coverageDialog) {
+      const box = coverageDialog.getBoundingClientRect();
+      if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) coverageDialog.close();
+    }
+  });
+  coverageDialog.addEventListener('close', () => {
+    if (coverageDialog.open) return;
+    coveragePosts = [];
+    coverageOutlets = [];
+    coverageFrom = '';
+    coverageCards.replaceChildren();
+  });
 
   // The news posts under the section, outlets and story that are picked.
   function newsMatches(): Item[] {
@@ -1439,11 +1543,18 @@ const tabBtn =
 
   function renderNewsBar() {
     newsBar.hidden = !newsOn || view === 'saved';
-    if (newsBar.hidden) return;
+    if (newsBar.hidden) {
+      if (coverageDialog.open) coverageDialog.close();
+      return;
+    }
     const cards = newsCards.filter((c) => storyPosts(c).length);
     newsNote.textContent = !newsVectors ? '' : cards.length ? 'Top stories: 2 or more outlets covered the same thing in the last 2 days.' : 'No story has been covered by 2 or more outlets yet.';
     newsStoriesEl.replaceChildren(...cards.map(newsStoryCard));
     const picked = newsCards.find((c) => c.id === newsStory);
+    const candidates = picked ? coverageCandidates(picked) : [];
+    storyCompare.disabled = candidates.length < 2;
+    storyCompare.title = storyCompare.disabled ? 'Choose at least two outlets to compare coverage' : 'Compare headlines and feed descriptions';
+    if (coverageDialog.open && (!picked || coverageIdentity(picked) !== coverageFrom || candidates.map((p) => p.link).join('\n') !== coveragePosts.map((p) => p.link).join('\n'))) coverageDialog.close();
     newsStateBox.hidden = !picked;
     if (picked) {
       const shown = storyPosts(picked);
@@ -1730,14 +1841,17 @@ const tabBtn =
   });
   // Opening a post (click, Enter or middle-click) marks it read; the row is updated in place so the
   // list does not jump. The check button toggles it and the bookmark saves it for later.
-  function setRead(li: HTMLElement, done: boolean) {
-    const link = li.dataset.link!;
+  function setReadLink(link: string, done: boolean) {
     if (done) markRead(read, link);
     else markUnread(read, link);
     persist();
     track([link], done);
-    applyRowState(li);
+    const li = [...list.querySelectorAll<HTMLElement>(':scope > li[data-link]')].find((row) => row.dataset.link === link);
+    if (li) applyRowState(li);
     updateCounts();
+  }
+  function setRead(li: HTMLElement, done: boolean) {
+    setReadLink(li.dataset.link!, done);
   }
   function toggleSaved(li: HTMLElement) {
     const link = li.dataset.link!;

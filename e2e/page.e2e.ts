@@ -8,6 +8,7 @@
 //
 // Playwright is not a dependency of the project (its browsers are large). The test uses the copy that is installed on the
 // machine and skips itself when there is none; set REQUIRE_BROWSER=1 to fail instead (CI).
+// BROWSER_EXECUTABLE_PATH optionally selects an existing Chromium executable instead of Playwright's bundled browser.
 
 import assert from 'node:assert/strict';
 import { createReadStream, existsSync, statSync } from 'node:fs';
@@ -101,6 +102,39 @@ function storyVectors(now: number): Record<string, string> {
   return vectors;
 }
 
+// A larger story for outlet swapping, plus two-outlet stories in the other lanes. Every lane has unrelated posts so its
+// same-story vectors stand out from the background; the text is deliberately literal, including negation and markup.
+function coveragePosts(now: number): Post[] {
+  const article = (source: string, lane: string, n: number, summary: string): Post => ({
+    source, lane, section: lane === 'news' ? 'World' : 'Global',
+    title: lane === 'news' ? `Port strike report ${n}: workers do not accept the proposed automation deal` : lane === 'environment' ? 'Wildfire closes forest roads' : 'New battery design powers a prototype vehicle',
+    link: `https://coverage.example/${lane}/${n}`, date: new Date(now - n * HOUR).toISOString(), summary,
+  });
+  const reports = [
+    article('BBC News', 'news', 1, 'Officials report 40 ships. The union does not accept the deal…'),
+    article('The Guardian', 'news', 2, 'Officials report 50 ships. <img src=x onerror=alert(1)>'),
+    article('CNBC', 'news', 3, ''),
+    article('Al Jazeera', 'news', 4, 'Dock workers seek pensions protection and retraining funds before automation arrives.'),
+    article('BBC News', 'news', 5, 'This is the older report and must not replace the latest article.'),
+    article('Mongabay', 'environment', 1, 'Wildfire has closed roads through the forest.'),
+    article('Carbon Brief', 'environment', 2, 'Firefighters say the wildfire has not reached nearby homes.'),
+    article('New Atlas', 'invention', 1, 'The battery prototype powers a vehicle for 40 minutes.'),
+    article('Interesting Engineering', 'invention', 2, 'The prototype battery is not yet available for sale.'),
+  ];
+  const background = [...fillerNews(now), ...fillerNews(now).map((p) => ({ ...p, source: `${p.source} extra`, link: `${p.link}/extra` }))];
+  return reports.concat(['news', 'environment', 'invention'].flatMap((lane) => background.map((p) => ({
+    ...p, lane, section: lane === 'news' ? 'World' : 'Global', title: `Unrelated ${lane} climate research ${p.title}`, link: `${p.link}/${lane}`,
+  }))));
+}
+
+function coverageVectors(now: number): Record<string, string> {
+  let seed = 17;
+  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32 - 0.5);
+  const own = () => Array.from({ length: 48 }, random);
+  const shared = Object.fromEntries(['news', 'environment', 'invention'].map((lane) => [lane, own()]));
+  return Object.fromEntries(coveragePosts(now).map((p) => [p.link, encodeVector(p.link.startsWith('https://coverage.example/') ? shared[p.lane!]! : own())]));
+}
+
 // ---- the local site ----------------------------------------------------------------------------------------------------
 
 interface Behaviour {
@@ -113,6 +147,7 @@ interface Behaviour {
   summaryReply: { status: number; body: unknown };
   // The story tests: more news posts with vectors, what /api/story-summary answers to a look and to a press, and what it was asked.
   stories: boolean;
+  coverage: boolean;
   storyRequests: string[];
   storyLookup: { status: number; body: unknown };
   storyMake: { status: number; body: unknown };
@@ -127,6 +162,7 @@ const defaults = (): Behaviour => ({
   summaryRequests: [],
   summaryReply: { status: 200, body: { bullets: ['First point', 'Second point'], cached: false } },
   stories: false,
+  coverage: false,
   storyRequests: [],
   storyLookup: { status: 200, body: { cached: false } },
   storyMake: { status: 200, body: STORY_MADE },
@@ -167,8 +203,8 @@ function startSite(behaviour: Behaviour): Promise<Server> {
     }
     if (path === '/api/feeds') return reply(res, behaviour.signedIn ? 200 : 401, behaviour.signedIn ? { feeds: [], items: [] } : { error: 'Sign in first' });
     if (path === '/api/news-status') return reply(res, 200, { on: true });
-    if (path === '/api/news') return reply(res, 200, { items: behaviour.stories ? [...newsPosts(now), ...fillerNews(now)] : newsPosts(now), feeds: [] });
-    if (path === '/api/news-vectors') return reply(res, 200, { vectors: behaviour.stories ? storyVectors(now) : {} });
+    if (path === '/api/news') return reply(res, 200, { items: behaviour.coverage ? coveragePosts(now) : behaviour.stories ? [...newsPosts(now), ...fillerNews(now)] : newsPosts(now), feeds: [] });
+    if (path === '/api/news-vectors') return reply(res, 200, { vectors: behaviour.coverage ? coverageVectors(now) : behaviour.stories ? storyVectors(now) : {} });
     if (path === '/api/story-summary' && req.method === 'POST') {
       const body = await readBody(req);
       behaviour.storyRequests.push(body);
@@ -211,7 +247,7 @@ describe('page script', { skip }, () => {
   before(async () => {
     server = await startSite(behaviour);
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    browser = await playwright.chromium.launch({ args: ['--no-sandbox'] });
+    browser = await playwright.chromium.launch({ args: ['--no-sandbox'], ...(process.env.BROWSER_EXECUTABLE_PATH ? { executablePath: process.env.BROWSER_EXECUTABLE_PATH } : {}) });
   });
   after(async () => {
     await browser?.close();
@@ -558,6 +594,138 @@ describe('page script', { skip }, () => {
     await opened.page.locator('#story-sum').waitFor();
     return opened;
   }
+
+  async function openCoverageStory(lane = 'news') {
+    const opened = await open('/', { coverage: true });
+    await waitForRows(opened.page, 20);
+    await opened.page.click(`button[data-lane="${lane}"]`);
+    await opened.page.locator('#news-stories li button').first().waitFor();
+    await opened.page.locator('#news-stories li button').first().click();
+    await opened.page.locator('#story-compare').waitFor();
+    return opened;
+  }
+
+  const coverageChoices = (page: any): Promise<string[]> => page.locator('#coverage-cards select').evaluateAll((selects: HTMLSelectElement[]) => selects.map((s) => s.value));
+
+  it('comparison shows original feed text, lets anonymous readers swap unique outlets, and sends no data requests', async () => {
+    const { page, context, problems } = await openCoverageStory();
+    const requests: string[] = [];
+    page.on('request', (req: any) => {
+      const path = new URL(req.url()).pathname;
+      if (path.startsWith('/api/') || path.startsWith('/reads.')) requests.push(path);
+    });
+    const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+    await page.click('#story-compare');
+    await page.locator('#coverage-dialog[open]').waitFor();
+    assert.equal(await page.locator('#coverage-count').innerText(), 'Comparing 3 of 4 outlets');
+    assert.equal(new Set(await coverageChoices(page)).size, 3);
+    assert.equal(await page.locator('#coverage-note').innerText(), 'Headlines and feed descriptions');
+    const names = ['Al Jazeera', 'BBC News', 'CNBC', 'The Guardian'];
+    for (const name of names) {
+      if (!(await coverageChoices(page)).includes(name)) await page.locator('#coverage-cards select').first().selectOption(name);
+      const card = page.locator('#coverage-cards article').filter({ has: page.locator(`select option:checked[value="${name}"]`) });
+      const expected = coveragePosts(Date.now()).find((p) => p.source === name)!;
+      assert.equal(await card.locator('h3').textContent(), expected.title);
+      assert.equal(await card.locator('[data-coverage-description]').textContent(), expected.summary || 'No feed description available');
+      assert.equal(await card.locator('a').getAttribute('href'), expected.link);
+      assert.equal(await card.locator('a').getAttribute('target'), '_blank');
+      assert.ok(await card.locator('time').getAttribute('datetime'));
+      assert.equal(await card.locator('img[src="x"]').count(), 0, 'feed markup remains literal text');
+      const optionNames = await card.locator('option').allTextContents();
+      assert.deepEqual(optionNames, names);
+      const selected = await coverageChoices(page);
+      const disabled = await card.locator('option:disabled').allTextContents();
+      assert.deepEqual(disabled.sort(), selected.filter((n) => n !== name).sort());
+    }
+    assert.deepEqual(requests, []);
+    assert.deepEqual(behaviour.storyRequests, []);
+    assert.deepEqual(behaviour.summaryRequests, []);
+    assert.equal(await page.evaluate(() => JSON.stringify({ ...localStorage })), stored);
+    assert.equal(await page.locator('#coverage-cards').innerText().then((s: string) => /agreement|conflict|bias score/i.test(s)), false);
+    await page.keyboard.press('Escape');
+    await page.locator('#coverage-dialog').waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'story-compare');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('comparison keeps manual choices on redraw, resets on reopening, and closes on story navigation', async () => {
+    const { page, context, problems } = await openCoverageStory();
+    await page.click('#story-compare');
+    const initial = await coverageChoices(page);
+    const omitted = ['Al Jazeera', 'BBC News', 'CNBC', 'The Guardian'].find((n) => !initial.includes(n))!;
+    await page.locator('#coverage-cards select').first().selectOption(omitted);
+    const changed = await coverageChoices(page);
+    await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'reads:read:v1' })));
+    assert.deepEqual(await coverageChoices(page), changed);
+    await page.click('#coverage-close');
+    await page.click('#story-compare');
+    assert.deepEqual(await coverageChoices(page), initial);
+    await page.goBack();
+    await page.locator('#coverage-dialog').waitFor({ state: 'hidden' });
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  for (const lane of ['environment', 'invention']) it(`comparison supports two-outlet ${lane} stories and stacks cards on phones`, async () => {
+    const { page, context, problems } = await openCoverageStory(lane);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.click('#story-compare');
+    assert.equal(await page.locator('#coverage-count').innerText(), 'Comparing 2 of 2 outlets');
+    const cards = page.locator('#coverage-cards > article');
+    assert.equal(await cards.count(), 2);
+    const desktop = await cards.evaluateAll((els: HTMLElement[]) => els.map((e) => ({ x: e.getBoundingClientRect().x, y: e.getBoundingClientRect().y })));
+    assert.equal(desktop[0].y, desktop[1].y);
+    assert.ok(desktop[1].x > desktop[0].x);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobile = await cards.evaluateAll((els: HTMLElement[]) => els.map((e) => ({ x: e.getBoundingClientRect().x, y: e.getBoundingClientRect().y })));
+    assert.equal(mobile[0].x, mobile[1].x);
+    assert.ok(mobile[1].y > mobile[0].y);
+    assert.equal(await page.locator('#coverage-dialog').evaluate((d: HTMLElement) => d.scrollWidth <= d.clientWidth), true);
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => !!document.activeElement?.closest('#coverage-dialog')), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'story-compare');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('comparison respects outlet filters and needs at least two eligible outlets', async () => {
+    const { page, context, problems } = await openCoverageStory();
+    await page.click('button[data-source="BBC News"]');
+    await page.locator('#news-stories li button').first().click();
+    assert.equal(await page.locator('#story-compare').isDisabled(), true);
+    await page.click('button[data-source="The Guardian"]');
+    await page.locator('#news-stories li button').first().click();
+    assert.equal(await page.locator('#story-compare').isDisabled(), false);
+    await page.click('#story-compare');
+    assert.equal(await page.locator('#coverage-count').innerText(), 'Comparing 2 of 2 outlets');
+    assert.deepEqual((await coverageChoices(page)).sort(), ['BBC News', 'The Guardian']);
+    await page.keyboard.press('Escape');
+    await page.fill('#search', 'does not exist');
+    await page.getByText('No posts match “does not exist”').waitFor();
+    await page.click('#story-compare');
+    assert.equal(await page.locator('#coverage-count').innerText(), 'Comparing 2 of 2 outlets', 'search does not remove coverage from the story');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('opening an original article from comparison uses the normal read state', async () => {
+    const { page, context, problems } = await openCoverageStory();
+    await context.route('https://coverage.example/**', (route: any) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>Original article</p>' }));
+    await page.click('#story-compare');
+    const link = page.locator('#coverage-cards a').first();
+    const href = await link.getAttribute('href');
+    const popup = context.waitForEvent('page');
+    await link.click();
+    await (await popup).close();
+    assert.equal(await page.evaluate((l: string) => !!JSON.parse(localStorage.getItem('reads:read:v1') || '{}')[l], href), true);
+    await page.keyboard.press('Escape');
+    const row = rows(page).filter({ has: page.locator(`a[href="${href}"]`) });
+    assert.equal(await row.locator('[data-toggle]').getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
 
   it('a story that already has a summary shows it at once, for free, and Hide and Summary toggle it', async () => {
     const cached = { bullets: ['Cached point one', 'Cached point two'], outlets: ['BBC News', 'The Guardian'], madeAt: Date.now() - 2 * HOUR, cached: true };
