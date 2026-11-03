@@ -47,9 +47,5 @@
   { "name": "JMLR", "siteUrl": "https://www.jmlr.org/", "feedUrl": "https://www.jmlr.org/jmlr.xml", "logo": "/logos/jmlr.svg", "kind": "Research", "category": "AI and ML" },
   { "name": "MIT Technology Review", "siteUrl": "https://www.technologyreview.com/topic/artificial-intelligence/", "feedUrl": "https://www.technologyreview.com/topic/artificial-intelligence/feed", "logo": "/logos/mittr.svg", "kind": "Research", "category": "AI and ML" },
   { "name": "arXiv cs.SE", "siteUrl": "https://arxiv.org/list/cs.SE/recent", "feedUrl": "https://rss.arxiv.org/rss/cs.SE", "logo": "/logos/arxiv.svg", "logoColor": "#B31B1B", "kind": "Research", "category": "Languages", "trust": "community", "noSummary": true, "maxStored": 20 },
-  { "name": "Hacker News", "siteUrl": "https://news.ycombinator.com/", "feedUrl": "https://hnrss.org/best?points=200&count=30", "logo": "/logos/hackernews.svg", "logoColor": "#FF6600", "trust": "community", "noSummary": true, "maxStored": 30 },
-  { "name": "Lobsters", "siteUrl": "https://lobste.rs/", "feedUrl": "https://lobste.rs/rss", "maxStored": 25, "trust": "community", "noSummary": true },
-  { "name": "Lemmy · programming", "siteUrl": "https://programming.dev/c/programming", "feedUrl": "https://programming.dev/feeds/c/programming.xml?sort=TopDay", "maxStored": 15, "trust": "community", "noSummary": true },
-  { "name": "Lemmy · technology", "siteUrl": "https://lemmy.world/c/technology", "feedUrl": "https://lemmy.world/feeds/c/technology.xml?sort=TopDay", "maxStored": 15, "trust": "community", "noSummary": true },
-  { "name": "Lemmy · rust", "siteUrl": "https://programming.dev/c/rust", "feedUrl": "https://programming.dev/feeds/c/rust.xml?sort=TopDay", "maxStored": 15, "trust": "community", "noSummary": true }
+  { "name": "Hacker News", "siteUrl": "https://news.ycombinator.com/", "feedUrl": "https://hnrss.org/best?points=200&count=30", "logo": "/logos/hackernews.svg", "logoColor": "#FF6600", "trust": "community", "noSummary": true, "maxStored": 30 }
 ]
