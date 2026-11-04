@@ -79,6 +79,23 @@ test('the feed lists yesterday\'s Tech posts that match followed words, and noth
   for (const out of ['Trusted types', 'Rust today', 'Rust last week', 'Rust paper']) assert.doesNotMatch(xml, new RegExp(out));
 });
 
+test('every post of a followed blog is listed, with a note that it is a followed blog', { skip }, async () => {
+  const posts = [
+    { source: 'Eng', title: 'Nothing about words', link: 'https://e.example/9', date: '2026-11-03T08:00:00Z', summary: '' },
+    { source: 'Other', title: 'Not followed', link: 'https://o.example/9', date: '2026-11-03T08:00:00Z', summary: '' },
+  ];
+  const { db, env, insertSession } = setup(posts);
+  await insertSession('u1', '__tok');
+  db.exec("INSERT INTO muted_sources (user_id, source, muted, updated_at) VALUES ('u1', 'fblog:Eng', 1, 1)");
+  const body = (await (await call(env, 'GET', '__Host-session=__tok')).json()) as { blogs: string[] };
+  assert.deepEqual(body.blogs, ['Eng']);
+  const { url } = (await (await call(env, 'POST', '__Host-session=__tok', { news: false })).json()) as { url: string };
+  const xml = await (await feed(env, url.split('/').pop()!.replace('.xml', ''))).text();
+  assert.match(xml, /Nothing about words/);
+  assert.match(xml, /a blog you follow/);
+  assert.doesNotMatch(xml, /Not followed/);
+});
+
 test('the digest lists lane posts, a few outlets at a time, and shows no item when empty', { skip }, async () => {
   const { db, env, insertSession } = setup();
   await insertSession('u1', 'tok1');

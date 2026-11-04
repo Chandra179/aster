@@ -6,8 +6,13 @@ export const WORD_PREFIX = 'word:';
 export const FOLLOW_PREFIX = 'follow:';
 const PREFIX: Record<WordKind, string> = { word: WORD_PREFIX, follow: FOLLOW_PREFIX };
 
-// Whether a name in the muted set is a word entry and not a blog. A blog with such a name cannot be muted.
-export const isWordKey = (name: string): boolean => name.startsWith(WORD_PREFIX) || name.startsWith(FOLLOW_PREFIX);
+// A followed blog is kept in the same set as `fblog:<name>`, for the same reason: it syncs with no new table and can never be a blog's name.
+export const FOLLOW_BLOG_PREFIX = 'fblog:';
+// The most blogs a visitor may follow. With the words and the muted blogs they share the 200 entries the server keeps.
+export const MAX_FOLLOWED_BLOGS = 30;
+
+// Whether a name in the set is a word or a followed blog entry and not a blog's own name (a blog with such a name cannot be muted).
+export const isWordKey = (name: string): boolean => name.startsWith(WORD_PREFIX) || name.startsWith(FOLLOW_PREFIX) || name.startsWith(FOLLOW_BLOG_PREFIX);
 export const MAX_WORD_LENGTH = 40;
 // The most words a visitor may keep, muted and followed together. They share the 200 entries the server keeps with the muted
 // blogs, so the words stop well short of it.
@@ -38,6 +43,17 @@ export function setWordMuted(muted: ReadonlySet<string>, raw: string, on: boolea
   const next = new Set(muted);
   if (on) next.add(wordKey(word, kind));
   else next.delete(wordKey(word, kind));
+  return next;
+}
+
+// The blogs followed in a set, in the order they were added.
+export const followedBlogs = (muted: ReadonlySet<string>): string[] => [...muted].filter((n) => n.startsWith(FOLLOW_BLOG_PREFIX)).map((n) => n.slice(FOLLOW_BLOG_PREFIX.length));
+
+// The set with the blog followed (or not, when `on` is false). The input is left alone.
+export function setBlogFollowed(muted: ReadonlySet<string>, name: string, on: boolean): Set<string> {
+  const next = new Set(muted);
+  if (on) next.add(FOLLOW_BLOG_PREFIX + name);
+  else next.delete(FOLLOW_BLOG_PREFIX + name);
   return next;
 }
 

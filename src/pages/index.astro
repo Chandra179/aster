@@ -87,6 +87,7 @@ const tabBtn =
   <p id="search-info" role="status" class="mt-3 text-sm text-zinc-600 empty:hidden dark:text-zinc-400"></p>
 
   <div id="category-bar" class="mt-3">
+    <p id="follow-summary" hidden class="mt-3 text-sm text-zinc-600 dark:text-zinc-400"></p>
     <div id="category-chips" class="chips-fade -mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" role="group" aria-label="Filter by category"></div>
   </div>
 
@@ -205,7 +206,7 @@ const tabBtn =
   import { parentOf, TOPICS } from '../lib/categories.ts';
   import { blogFeedPath, topicFeedPath } from '../lib/feed-slug.ts';
   import { keyAction, moveIndex } from '../lib/keys.ts';
-  import { isWordKey, MAX_WORDS, mutedWords, normalizeWord, setWordMuted, wordFinder, wordKey, wordMatcher, type WordKind } from '../lib/muted-words.ts';
+  import { followedBlogs, isWordKey, MAX_FOLLOWED_BLOGS, MAX_WORDS, mutedWords, normalizeWord, setBlogFollowed, setWordMuted, wordFinder, wordKey, wordMatcher, type WordKind } from '../lib/muted-words.ts';
   import { applyMutePending, loadMuted, loadMutePending, MUTE_PENDING_KEY, MUTED_KEY, recordMute, saveMuted, saveMutePending, toggleMuted } from '../lib/muted.ts';
   import { decodeVector } from '../lib/stories.ts';
   import { afterLabel, buildTimeline, growthPoints, momentum, RISING_WINDOW_MS, spanLabel, type Momentum } from '../lib/story-timeline.ts';
@@ -293,8 +294,11 @@ const tabBtn =
   let findFollowed = wordFinder(mutedWords(muted, 'follow'));
   // The answer per post, since the topic filters ask for every post on every redraw. Tech posts only, like muted words.
   const followedCache = new Map<string, string | null>();
+  // The blogs the visitor follows: every post of one is followed, whatever it says.
+  let followedSources = new Set(followedBlogs(muted));
   const followedWord = (i: { source: string; title: string; summary: string; link: string }): string | null => {
     if (countryOf.has(i.source)) return null;
+    if (followedSources.has(i.source)) return i.source;
     let word = followedCache.get(i.link);
     if (word === undefined) followedCache.set(i.link, (word = findFollowed(i)));
     return word;
@@ -302,6 +306,7 @@ const tabBtn =
   const refreshWords = () => {
     hasMutedWord = wordMatcher(mutedWords(muted));
     findFollowed = wordFinder(mutedWords(muted, 'follow'));
+    followedSources = new Set(followedBlogs(muted));
     followedCache.clear();
   };
   const persist = () => saveRead(store, read);
@@ -1191,6 +1196,24 @@ const tabBtn =
     const label = view === 'saved' ? (newest ? 'Recently saved' : 'Oldest saved') : newest ? 'Newest' : 'Oldest';
     sortEl.innerHTML = `${iconSvg(newest ? 'arrowDown' : 'arrowUp', 18)}${label}`;
     sortEl.setAttribute('aria-label', `Sorted ${label.toLowerCase()} first (tap to reverse)`);
+    updateFollowing();
+  }
+
+  // The unread posts of what the visitor follows: a count on the Following chip, and while that chip is chosen a line with the count
+  // for each followed word or blog. Unread, not new since the last visit, so it follows the read state that already syncs.
+  function updateFollowing() {
+    const chip = categoryChips.querySelector<HTMLElement>(`[data-category="${FOLLOW_TOPIC}"]`);
+    const summary = $('follow-summary');
+    const counts = new Map<string, number>();
+    if (chip || followedSources.size) for (const i of allItems) {
+      const w = followedWord(i);
+      if (w && !isRead(read, i.link)) counts.set(w, (counts.get(w) ?? 0) + 1);
+    }
+    const total = [...counts.values()].reduce((a, b) => a + b, 0);
+    if (chip) chip.textContent = total ? `${FOLLOW_TOPIC} ${total}` : FOLLOW_TOPIC;
+    const show = !!chip && chosen.has(FOLLOW_TOPIC) && !newsOn && view !== 'saved';
+    summary.hidden = !show;
+    summary.textContent = !show ? '' : total ? `Unread: ${[...counts].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).map(([w, n]) => `${w} ${n}`).join(' · ')}` : 'Nothing unread from what you follow.';
   }
 
   const trustMap: TrustMap = JSON.parse($('trust-meta').textContent ?? '{}');
@@ -1251,7 +1274,7 @@ const tabBtn =
 
   // One line of the Sources list: logo, name (and country for news), then how long ago its last post came, or why it is not
   // read. A source with no post for a month is shown in amber as quiet, a feed that cannot be read as unavailable.
-  interface SourceLine { name: string; country?: string; bad?: string; at?: number; note?: string; muted?: boolean; canMute?: boolean }
+  interface SourceLine { name: string; country?: string; bad?: string; at?: number; note?: string; muted?: boolean; canMute?: boolean; followed?: boolean }
   const DAY_MS = 24 * 60 * 60 * 1000;
   const sinceText = (at: number) => (Date.now() - at >= 60 * DAY_MS ? `${Math.round((Date.now() - at) / (30 * DAY_MS))} mo ago` : ago(Date.now(), at));
   function sourceRow(r: SourceLine) {
@@ -1274,7 +1297,23 @@ const tabBtn =
       right.append(r.note ?? '');
     }
     li.append(logoEl(r.name, 'h-5 w-5'), name, right);
-    // Only a blog can be muted; the News outlets keep their own lists.
+    // Only a blog can be followed or muted; the News outlets keep their own lists.
+    if (r.canMute && !r.muted) {
+      const f = el('button', 'min-h-10 shrink-0 rounded-lg px-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800', r.followed ? 'Following' : 'Follow');
+      f.setAttribute('type', 'button');
+      f.setAttribute('aria-pressed', String(!!r.followed));
+      f.setAttribute('aria-label', `${r.followed ? 'Stop following' : 'Follow'} ${r.name}`);
+      f.addEventListener('click', () => {
+        if (!r.followed && followedBlogs(muted).length >= MAX_FOLLOWED_BLOGS) { f.textContent = `At most ${MAX_FOLLOWED_BLOGS}`; return; }
+        muted = setBlogFollowed(muted, r.name, !r.followed);
+        saveMuted(store, muted);
+        trackMute(`fblog:${r.name}`, !r.followed);
+        refreshWords();
+        rebuildAll();
+        render();
+      });
+      li.append(f);
+    }
     if (r.canMute) {
       const btn = el('button', 'min-h-10 shrink-0 rounded-lg px-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800', r.muted ? 'Unmute' : 'Mute');
       btn.setAttribute('type', 'button');
@@ -1365,7 +1404,7 @@ const tabBtn =
     if (!sourceInfos.length) return;
     const latest = new Map<string, number>();
     for (const i of allItems) latest.set(i.source, Math.max(latest.get(i.source) ?? 0, Date.parse(i.date) || 0));
-    const tech: SourceLine[] = sourceInfos.map((s) => ({ name: s.source, bad: s.ok ? undefined : (s.error ?? 'unknown error'), at: latest.get(s.source) || undefined, note: muted.has(s.source) ? 'Muted' : s.ok ? 'No posts yet' : undefined, muted: muted.has(s.source), canMute: !isWordKey(s.source) }));
+    const tech: SourceLine[] = sourceInfos.map((s) => ({ name: s.source, bad: s.ok ? undefined : (s.error ?? 'unknown error'), at: latest.get(s.source) || undefined, note: muted.has(s.source) ? 'Muted' : s.ok ? 'No posts yet' : undefined, muted: muted.has(s.source), canMute: !isWordKey(s.source), followed: followedSources.has(s.source) }));
     sourceGroups = [['Tech', tech]];
     if (newsAvailable) sourceGroups.push(['News', newsLines('news')], ...(hasEnvironment ? ([['Environment', newsLines('environment')]] as [string, SourceLine[]][]) : []), ...(hasInvention ? ([['Invention', newsLines('invention')]] as [string, SourceLine[]][]) : []));
     const problems = sourceGroups.flatMap(([, rows]) => rows).filter((r) => r.bad).length;
