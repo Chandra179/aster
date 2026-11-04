@@ -30,10 +30,6 @@ retried after an hour. A feed that supports it is asked with `If-None-Match` / `
 
 A signed-in reader makes a private RSS feed at `/my-digest`: `/digest/<token>.xml`, one item for the last whole day (or week) with the posts that match the words they follow, and for a daily digest up to five posts from each News, Environment or Invention lane they choose. It needs migration `0015_digests.sql` (`make deploy` applies it) and `/digest/*` in `assets.run_worker_first`. Nothing is stored beyond the settings row and the token. A reset makes a new token, and the old address may keep answering from the edge for five minutes.
 
-## Research briefing (optional, needs sign-in and `SUMMARY` on)
-
-`/briefing` shows three themes from last week's research posts (the sources marked `kind: Research`). A signed-in reader presses a button to write it once for the week; it is stored in D1 (migration `0016_research_briefing.sql`) and everyone can then read it. Writing uses one unit of the daily summary allowance (`SUMMARY_PER_USER_DAY`, `SUMMARY_SITE_DAY`), and nothing writes it on a timer.
-
 ## Sign in with Google (optional)
 
 Signed-in readers keep their read/unread posts across devices. It stays off, and the sign-in button stays

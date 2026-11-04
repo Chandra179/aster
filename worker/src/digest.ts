@@ -6,7 +6,6 @@ import { readsFromAggregate } from './reads.ts';
 import { newestFirst } from './store.ts';
 import type { Source } from '../../src/lib/feeds.ts';
 import { DEFAULT_SETTINGS, LANE_POSTS, WORD_POSTS, digestPeriod, lanesOf, parseSettings, pickSpread, type DigestSettings } from '../../src/lib/digest.ts';
-import { storedBriefing } from './briefing.ts';
 import { FOLLOW_BLOG_PREFIX, FOLLOW_PREFIX, wordFinder } from '../../src/lib/muted-words.ts';
 
 export const DIGEST_PREFIX = '/digest/';
@@ -22,10 +21,9 @@ interface Row {
   news: number;
   environment: number;
   invention: number;
-  briefing: number;
 }
 
-const settingsOf = (r: Row): DigestSettings => ({ cadence: r.cadence === 'weekly' ? 'weekly' : 'daily', words: !!r.words, news: !!r.news, environment: !!r.environment, invention: !!r.invention, briefing: !!r.briefing });
+const settingsOf = (r: Row): DigestSettings => ({ cadence: r.cadence === 'weekly' ? 'weekly' : 'daily', words: !!r.words, news: !!r.news, environment: !!r.environment, invention: !!r.invention });
 
 async function followedWords(db: D1Database, userId: string): Promise<string[]> {
   const rows = (await db.prepare("SELECT source FROM muted_sources WHERE user_id = ?1 AND muted = 1 AND source LIKE 'follow:%' ORDER BY source").bind(userId).all<{ source: string }>()).results;
@@ -62,13 +60,13 @@ export async function handleDigest(request: Request, env: Env, now: number = Dat
     const reset = (body as { reset?: unknown } | null)?.reset === true;
     if (!row) {
       await db
-        .prepare('INSERT INTO digests (user_id, token, cadence, words, news, environment, invention, briefing, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)')
-        .bind(user.id, randomToken(16), next.cadence, +next.words, +next.news, +next.environment, +next.invention, +next.briefing, now)
+        .prepare('INSERT INTO digests (user_id, token, cadence, words, news, environment, invention, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)')
+        .bind(user.id, randomToken(16), next.cadence, +next.words, +next.news, +next.environment, +next.invention, now)
         .run();
     } else {
       await db
-        .prepare('UPDATE digests SET token = ?2, cadence = ?3, words = ?4, news = ?5, environment = ?6, invention = ?7, briefing = ?8, updated_at = ?9 WHERE user_id = ?1')
-        .bind(user.id, reset ? randomToken(16) : row.token, next.cadence, +next.words, +next.news, +next.environment, +next.invention, +next.briefing, now)
+        .prepare('UPDATE digests SET token = ?2, cadence = ?3, words = ?4, news = ?5, environment = ?6, invention = ?7, updated_at = ?8 WHERE user_id = ?1')
+        .bind(user.id, reset ? randomToken(16) : row.token, next.cadence, +next.words, +next.news, +next.environment, +next.invention, now)
         .run();
     }
   } else if (request.method !== 'GET') {
@@ -145,17 +143,6 @@ export async function serveDigest(
           .all<Entry>()
       ).results;
       sections.push(section(LANE_TITLES[lane], pickSpread(rows, LANE_POSTS)));
-    }
-
-    if (settings.briefing && settings.cadence === 'weekly') {
-      const themes = await storedBriefing(db, period.key, env);
-      if (themes) {
-        sections.push(
-          `<h3>Research briefing</h3>${themes
-            .map((t) => `<p><b>${escapeXml(t.name)}</b><br>${escapeXml(t.text)}</p><ul>${t.posts.map((p) => `<li><a href="${escapeXml(p.link)}">${escapeXml(p.title)}</a> <small>${escapeXml(p.source)}</small></li>`).join('')}</ul>`)
-            .join('')}<p><small>Written by an AI model from the titles and descriptions of the week's research posts.</small></p>`,
-        );
-      }
     }
 
     const body = sections.filter(Boolean).join('');

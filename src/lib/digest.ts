@@ -8,11 +8,9 @@ export interface DigestSettings {
   news: boolean;
   environment: boolean;
   invention: boolean;
-  // The weekly research briefing, in a weekly digest only (it is written once a week).
-  briefing: boolean;
 }
 
-export const DEFAULT_SETTINGS: DigestSettings = { cadence: 'daily', words: true, news: true, environment: false, invention: false, briefing: false };
+export const DEFAULT_SETTINGS: DigestSettings = { cadence: 'daily', words: true, news: true, environment: false, invention: false };
 
 // The most posts a section lists, and how many matching posts of followed words one item lists.
 export const WORD_POSTS = 15;
@@ -57,7 +55,7 @@ export function parseSettings(body: unknown, current: DigestSettings = DEFAULT_S
     if (b.cadence !== 'daily' && b.cadence !== 'weekly') return null;
     next.cadence = b.cadence;
   }
-  for (const k of ['words', 'news', 'environment', 'invention', 'briefing'] as const) {
+  for (const k of ['words', 'news', 'environment', 'invention'] as const) {
     if (b[k] === undefined) continue;
     if (typeof b[k] !== 'boolean') return null;
     next[k] = b[k] as boolean;

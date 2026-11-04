@@ -31,9 +31,8 @@ const btn = 'inline-flex min-h-11 items-center rounded-xl border border-zinc-300
       <div class={row}><span id="l-words" class="flex-1">Posts from what you follow</span><button id="t-words" type="button" role="switch" aria-labelledby="l-words" class={toggle}></button></div>
       <div class={row}><span id="l-news" class="flex-1">News</span><button id="t-news" type="button" role="switch" aria-labelledby="l-news" class={toggle}></button></div>
       <div class={row}><span id="l-environment" class="flex-1">Environment</span><button id="t-environment" type="button" role="switch" aria-labelledby="l-environment" class={toggle}></button></div>
-      <div class={row}><span id="l-invention" class="flex-1">Invention</span><button id="t-invention" type="button" role="switch" aria-labelledby="l-invention" class={toggle}></button></div>
-      <div class={`${row} border-b`}><span id="l-briefing" class="flex-1">Weekly research briefing</span><button id="t-briefing" type="button" role="switch" aria-labelledby="l-briefing" class={toggle}></button></div>
-      <p id="lane-note" class="pt-2 text-sm text-zinc-600 dark:text-zinc-400">Each lane lists up to 5 posts, taking one outlet at a time. A weekly digest has no lanes, because the site keeps only four days of news. The research briefing is in a weekly digest only, and only once someone has <a href="/briefing" class="underline underline-offset-2">written it</a> for the week.</p>
+      <div class={`${row} border-b`}><span id="l-invention" class="flex-1">Invention</span><button id="t-invention" type="button" role="switch" aria-labelledby="l-invention" class={toggle}></button></div>
+      <p id="lane-note" class="pt-2 text-sm text-zinc-600 dark:text-zinc-400">Each lane lists up to 5 posts, taking one outlet at a time. A weekly digest has no lanes, because the site keeps only four days of news.</p>
     </section>
 
     <section aria-labelledby="h-where" class="flex flex-col gap-2">
@@ -52,7 +51,7 @@ const btn = 'inline-flex min-h-11 items-center rounded-xl border border-zinc-300
 </BaseLayout>
 
 <script>
-  interface Settings { cadence: 'daily' | 'weekly'; words: boolean; news: boolean; environment: boolean; invention: boolean; briefing: boolean }
+  interface Settings { cadence: 'daily' | 'weekly'; words: boolean; news: boolean; environment: boolean; invention: boolean }
   interface Reply { settings: Settings; url: string | null; words: string[]; blogs?: string[] }
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   let settings: Settings;
@@ -73,10 +72,10 @@ const btn = 'inline-flex min-h-11 items-center rounded-xl border border-zinc-300
     const weekly = settings.cadence === 'weekly';
     $('c-daily').setAttribute('aria-pressed', String(!weekly));
     $('c-weekly').setAttribute('aria-pressed', String(weekly));
-    for (const k of ['words', 'news', 'environment', 'invention', 'briefing'] as const) {
+    for (const k of ['words', 'news', 'environment', 'invention'] as const) {
       const t = $<HTMLButtonElement>(`t-${k}`);
       t.setAttribute('aria-checked', String(settings[k]));
-      t.disabled = busy || (weekly ? k !== 'words' && k !== 'briefing' : k === 'briefing');
+      t.disabled = busy || (weekly && k !== 'words');
     }
     $<HTMLButtonElement>('create').hidden = url !== null;
     $('link').hidden = url === null;
@@ -115,7 +114,7 @@ const btn = 'inline-flex min-h-11 items-center rounded-xl border border-zinc-300
     $('panel').hidden = false;
     $('c-daily').addEventListener('click', () => void change({ cadence: 'daily' }));
     $('c-weekly').addEventListener('click', () => void change({ cadence: 'weekly' }));
-    for (const k of ['words', 'news', 'environment', 'invention', 'briefing'] as const) $(`t-${k}`).addEventListener('click', () => void change({ [k]: !settings[k] }));
+    for (const k of ['words', 'news', 'environment', 'invention'] as const) $(`t-${k}`).addEventListener('click', () => void change({ [k]: !settings[k] }));
     $('create').addEventListener('click', async () => {
       busy = true; draw();
       const next = await call('POST', settings);

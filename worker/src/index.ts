@@ -16,7 +16,6 @@ import { runIngest, type Env } from './ingest.ts';
 import { handleStorySummary } from './story-summary.ts';
 import { allowedHosts, handleSummary } from './summary.ts';
 import { evaluate, type Label } from './ai-eval.ts';
-import { handleBriefing } from './briefing.ts';
 import { DIGEST_PREFIX, handleDigest, serveDigest } from './digest.ts';
 import { LANE_FEED_PATHS, NEWS_CRON, runNews, serveLaneRss, serveNews } from './news.ts';
 import labels from '../eval/labels.json';
@@ -59,7 +58,6 @@ export default {
     if (pathname === '/auth/callback') return handleCallback(request, env);
     if (pathname === '/auth/logout') return handleLogout(request, env);
     if (pathname === '/api/digest') return handleDigest(request, env);
-    if (pathname === '/api/briefing') return handleBriefing(request, env, sources);
     if (pathname === '/api/state') {
       if (request.method === 'GET') return handleGetState(request, env);
       if (request.method === 'POST') return handlePostState(request, env);
