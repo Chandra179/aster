@@ -1,0 +1,86 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const btn = 'inline-flex min-h-11 items-center rounded-xl border border-zinc-900 bg-zinc-900 px-4 text-sm font-semibold text-white hover:bg-zinc-700 disabled:opacity-60 dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300';
+---
+
+<BaseLayout title="Research briefing" description="Three themes from the last week of research posts, written once a week.">
+  <h1 class="text-3xl font-semibold tracking-tight">This week in research</h1>
+  <p id="week" class="mt-1 text-sm text-zinc-600 dark:text-zinc-400"></p>
+  <p class="mt-2 max-w-prose text-zinc-600 dark:text-zinc-400">Three themes from the research posts of the last whole week (Monday to Sunday, UTC), written once for everyone by an AI model from the titles and descriptions. Check the sources before you rely on it.</p>
+
+  <p id="msg" role="status" class="mt-6 rounded-xl bg-zinc-50 px-4 py-8 text-center text-zinc-600 empty:hidden dark:bg-zinc-900 dark:text-zinc-400">Loading…</p>
+  <ol id="themes" class="mt-6 flex flex-col gap-6 empty:hidden"></ol>
+  <div id="make" hidden class="mt-6 flex flex-col items-start gap-2">
+    <button id="make-btn" type="button" class={btn}>Write this week’s briefing</button>
+    <p id="make-msg" role="status" class="text-sm text-zinc-600 dark:text-zinc-400"></p>
+    <p class="text-sm text-zinc-600 dark:text-zinc-400">Nobody has written it yet. Writing it needs you to be signed in and uses one of your daily AI summaries.</p>
+  </div>
+</BaseLayout>
+
+<script>
+  import { isHttpUrl } from '../lib/url.ts';
+
+  interface Theme { name: string; text: string; posts: { source: string; title: string; link: string }[] }
+  interface Reply { week?: string; themes?: Theme[] | null; making?: boolean; error?: string }
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const el = (tag: string, cls: string, text?: string) => Object.assign(document.createElement(tag), { className: cls, ...(text !== undefined ? { textContent: text } : {}) });
+
+  const WHY: Record<string, string> = {
+    signin: 'Sign in to write it.',
+    off: 'The briefing is not switched on.',
+    few: 'There are not enough research posts from last week to write one.',
+    limit: 'You have used your daily AI summaries. Try again tomorrow.',
+    'site-limit': 'The site has used its daily AI allowance. Try again tomorrow.',
+    unreadable: 'The model’s answer could not be checked against the posts, so nothing was saved. Try again.',
+    failed: 'The AI service did not answer. Try again.',
+  };
+
+  function draw(r: Reply) {
+    if (r.week) $('week').textContent = r.week;
+    const themes = r.themes ?? [];
+    $('themes').replaceChildren(...themes.map((t) => {
+      const li = el('li', 'flex flex-col gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-800');
+      const links = el('ul', 'flex flex-col gap-1');
+      for (const p of t.posts) {
+        const item = el('li', 'text-sm');
+        if (isHttpUrl(p.link)) {
+          const a = Object.assign(el('a', 'underline underline-offset-2', p.title), { href: p.link, target: '_blank', rel: 'noopener noreferrer' });
+          item.append(a, el('span', 'text-zinc-600 dark:text-zinc-400', ` · ${p.source}`));
+        } else item.append(p.title);
+        links.append(item);
+      }
+      li.append(el('h2', 'text-lg font-semibold', t.name), el('p', 'text-[15px] leading-relaxed', t.text), links);
+      return li;
+    }));
+    $('msg').textContent = r.making ? 'Someone is writing this week’s briefing now. Check back in a minute.' : themes.length ? '' : '';
+    $('make').hidden = themes.length > 0 || !!r.making;
+  }
+
+  async function load() {
+    try {
+      const res = await fetch('/api/briefing');
+      if (!res.ok) { $('msg').textContent = 'The briefing is not available right now.'; return; }
+      draw((await res.json()) as Reply);
+    } catch {
+      $('msg').textContent = 'The briefing is not available right now.';
+    }
+  }
+
+  $('make-btn').addEventListener('click', async () => {
+    const button = $<HTMLButtonElement>('make-btn');
+    button.disabled = true;
+    $('make-msg').textContent = 'Writing… this can take a few seconds.';
+    try {
+      const res = await fetch('/api/briefing', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      const body = (await res.json().catch(() => ({}))) as Reply;
+      if (res.ok) { $('make-msg').textContent = ''; draw(body); }
+      else if (body.error === 'signin') $('make-msg').replaceChildren(WHY.signin!, ' ', Object.assign(el('a', 'underline underline-offset-2', 'Sign in'), { href: '/auth/login' }));
+      else $('make-msg').textContent = WHY[body.error ?? ''] ?? 'Could not write it. Try again.';
+    } catch {
+      $('make-msg').textContent = 'Could not write it. Try again.';
+    }
+    button.disabled = false;
+  });
+  void load();
+</script>

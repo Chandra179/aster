@@ -122,3 +122,20 @@ test('a malformed or unknown address is a 404 that is not stored', { skip }, asy
     assert.equal(res.headers.get('cache-control'), 'no-store');
   }
 });
+
+test('a weekly digest with the briefing on carries the stored briefing; a daily one does not', { skip }, async () => {
+  const { db, env, insertSession } = setup();
+  await insertSession('u1', '__tok');
+  const themes = [{ name: 'Long context', text: 'Posts report faster attention.', posts: [{ source: 'Paper', title: 'Sparse attention', link: 'https://r.example/1' }] }];
+  db.prepare("INSERT INTO briefings (week_key, themes, model, created_at) VALUES ('w-2026-10-26', ?, '@cf/meta/llama-3.2-3b-instruct|b1', 1)").run(JSON.stringify(themes));
+  const saved = (await (await call(env, 'POST', '__Host-session=__tok', { cadence: 'weekly', words: false, briefing: true })).json()) as { url: string; settings: { briefing: boolean } };
+  assert.equal(saved.settings.briefing, true);
+  const token = saved.url.split('/').pop()!.replace('.xml', '');
+  const xml = await (await feed(env, token)).text();
+  assert.match(xml, /Research briefing/);
+  assert.match(xml, /Long context/);
+  assert.match(xml, /Sparse attention/);
+  assert.match(xml, /w-2026-10-26/);
+  await call(env, 'POST', '__Host-session=__tok', { cadence: 'daily' });
+  assert.doesNotMatch(await (await feed(env, token)).text(), /Research briefing/);
+});
