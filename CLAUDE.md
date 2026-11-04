@@ -21,6 +21,7 @@ npm run eval:rules            # score the word-rule topic classifier on worker/e
 There is no linter. TypeScript runs directly under Node (`--experimental-strip-types`): use `.ts` extensions in relative imports and no TS-only runtime features (enums, parameter properties). Tests are picked up by the glob in the `test` script (`*.test.ts` under `src/` and `worker/src/`).
 
 Scripts that use the same code as the site against real data:
+- `/tuning` (page, `src/pages/tuning.astro`, logic in `src/lib/stories-tuning.ts`): the same scoring in the browser: load saved copies of `/api/news` and `/api/news-vectors` (or today's from the site), move Z_LINK / NEIGHBOURS / Z_AVG, and see which labelled cases in `worker/eval/news-stories.json` change against the settings in `stories.ts`. Public, read-only, saves nothing (no owner login exists, so it cannot write labels).
 - `scripts/stories-now.ts news.json news-vectors.json [--lane environment] [--now latest] [--pairs] [--sweep] [--z-link N --neighbours N --z-avg N]`: News or Environment stories, for tuning on saved copies of `/api/news` and `/api/news-vectors`; `--pairs` and `--sweep` score `worker/eval/news-stories.json` (logic in `src/lib/stories-eval.ts`).
 
 ## Architecture (the parts that span files)
