@@ -53,7 +53,7 @@ worker/
   eval/labels.json       hand-labelled posts for scoring the topic method; eval/score.ts scores the rules on them (`npm run eval:rules`)
 scripts/                 stories-now.ts: prints the News or Environment stories with the site's own code, from saved copies of the endpoints
   wrangler.jsonc, README.md
-migrations/              D1 schema 0001..0013
+migrations/              D1 schema 0001..0014
 docs/ai-classification-design.md
 public/                  logos, favicon, _headers (cache + security headers)
 ```
@@ -156,7 +156,6 @@ The News and Environment views group posts by what they are about, not by shared
 | `summary_usage` (0004) | per-day counters (`user_id='*'` = site total), shared by post/story summaries |
 | `muted_sources` (0012) | per account, the blogs (and `word:` entries for muted words) muted in the Sources sheet, with the time of the last change so the newest wins between devices |
 | `story_summaries`, `story_summary_links` (0010) | one AI summary per story with the posts it was written from, and a link → summary index; deleted after 3 days |
-| `coverage_analysis`, `coverage_usage` (0013) | unused: the "What should I read next?" feature was removed; the tables are left in place and can be dropped by a later migration |
 | `feed_usage` (0006) | per-day count of feed fetches users started (`user_id='*'` = site total), see §3.4 |
 | `news_feeds` (0005) | read state per news feed: checked_at, ok/error, ttl, retry_at, validators |
 | `news_posts` (0005, 0007) | one row per news post of the last 4 days: outlet, section, title, summary, date, embedding (base64) and its model, and `embed_failed_at` (when the model last failed to embed it) |
