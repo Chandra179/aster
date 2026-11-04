@@ -1,7 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 import { categorize, withSubtopics, type CategoryBy } from './categories.ts';
 import { isHttpUrl } from './url.ts';
-import { isRedditHost, isRedditListing, parseRedditListing } from './reddit.ts';
 
 export interface Source {
   name: string;
@@ -18,12 +17,10 @@ export interface Source {
   kind?: string;
   // How far to trust what the source publishes, shown as a label on its posts (see trust.ts). Unset means an edited outlet.
   trust?: string;
-  // A Reddit listing (.json) keeps only posts scoring at least this much. Default 50.
-  minScore?: number;
   // Posts of this source are never summarised, and its site is not added to the summary allow-list.
   noSummary?: boolean;
   // Keep at most this many posts of the source (default MAX_ITEMS_PER_SOURCE in worker/src/store.ts). Every run decodes and
-  // rewrites all stored posts, so a source whose posts are replaced daily (Reddit) is kept short.
+  // rewrites all stored posts, so a source whose posts are replaced daily is kept short.
   maxStored?: number;
 }
 
@@ -199,8 +196,7 @@ export const feedKey = (source: Source) => [source.feedUrl, ...(source.extraFeed
 // all, since one set of validators cannot describe several feeds.
 export async function fetchFeedConditional(source: Source, previous?: Validators, options: FeedOptions = {}): Promise<FetchResult> {
   if (!source.feedUrl) throw new FeedError('No feed URL configured', false);
-  if (isRedditListing(source.feedUrl)) return fetchReddit(source, previous);
-  if (!source.extraFeedUrls?.length) return fetchOne(source.feedUrl, source.name, source.category, previous, options, isRedditHost(source.feedUrl) ? REDDIT_USER_AGENT : USER_AGENT);
+  if (!source.extraFeedUrls?.length) return fetchOne(source.feedUrl, source.name, source.category, previous, options);
   const urls = [source.feedUrl, ...source.extraFeedUrls];
   const results = await Promise.allSettled(urls.map((url) => fetchOne(url, source.name, source.category, undefined, options)));
   const fulfilled = results.filter((r): r is PromiseFulfilledResult<FetchResult> => r.status === 'fulfilled');
@@ -220,12 +216,12 @@ function retryAfterMs(res: Response): number | undefined {
 
 // One GET with the checks every feed shares: a network failure, "not modified" and an error status. Returns the response
 // to read, or the "not modified" result when the validators still match.
-async function request(url: string, accept: string, previous?: Validators, userAgent = USER_AGENT): Promise<Response | FetchResult> {
+async function request(url: string, accept: string, previous?: Validators): Promise<Response | FetchResult> {
   let res: Response;
   try {
     res = await fetch(url, {
       headers: {
-        'user-agent': userAgent,
+        'user-agent': USER_AGENT,
         accept,
         ...(previous?.etag ? { 'if-none-match': previous.etag } : {}),
         ...(previous?.lastModified ? { 'if-modified-since': previous.lastModified } : {}),
@@ -242,32 +238,8 @@ async function request(url: string, accept: string, previous?: Validators, userA
   return res;
 }
 
-const REDDIT_MAX_CHARS = 400_000;
-// Reddit's API rules ask for "<platform>:<app ID>:<version> (by /u/<username>)" and throttle generic agents. No Reddit
-// username is known here, so the contact is the site address; add "(by /u/<name>)" if Reddit asks for it.
-const REDDIT_USER_AGENT = 'cloudflare-worker:com.chan179.aster:v1 (+https://aster.chan179.com)';
-
-async function fetchReddit(source: Source, previous?: Validators): Promise<FetchResult> {
-  const res = await request(source.feedUrl!, 'application/json', previous, REDDIT_USER_AGENT);
-  if (!(res instanceof Response)) return res;
-  const body = await decodeFeed(res);
-  if (body.length > REDDIT_MAX_CHARS) throw new FeedError('Reddit listing too large', false);
-  let json: unknown;
-  try {
-    json = JSON.parse(body);
-  } catch {
-    // Reddit answers a blocked address with an HTML page and a 200.
-    throw new FeedError('Reddit sent a page, not a listing (blocked?)', false);
-  }
-  try {
-    return { items: parseRedditListing(json, source.name, source.minScore ?? 50, source.category), etag: res.headers.get('etag') ?? undefined };
-  } catch (err) {
-    throw new FeedError(err instanceof Error ? err.message : String(err), false);
-  }
-}
-
-async function fetchOne(url: string, sourceName: string, category?: string, previous?: Validators, options: FeedOptions = {}, userAgent = USER_AGENT): Promise<FetchResult> {
-  const res = await request(url, 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*', previous, userAgent);
+async function fetchOne(url: string, sourceName: string, category?: string, previous?: Validators, options: FeedOptions = {}): Promise<FetchResult> {
+  const res = await request(url, 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*', previous);
   if (!(res instanceof Response)) return res;
   const items = parseFeed(limitFeedText(await decodeFeed(res), options.maxChars), sourceName, category, options);
   return { items, etag: res.headers.get('etag') ?? undefined, lastModified: res.headers.get('last-modified') ?? undefined };
