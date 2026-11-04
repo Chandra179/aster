@@ -148,6 +148,9 @@ interface Behaviour {
   // The story tests: more news posts with vectors, what /api/story-summary answers to a look and to a press, and what it was asked.
   stories: boolean;
   coverage: boolean;
+  coverageRequests: string[];
+  coverageLookup: { status: number; body: unknown };
+  coverageMake: { status: number; body: unknown } | null;
   storyRequests: string[];
   storyLookup: { status: number; body: unknown };
   storyMake: { status: number; body: unknown };
@@ -163,6 +166,9 @@ const defaults = (): Behaviour => ({
   summaryReply: { status: 200, body: { bullets: ['First point', 'Second point'], cached: false } },
   stories: false,
   coverage: false,
+  coverageRequests: [],
+  coverageLookup: { status: 200, body: { cached: false } },
+  coverageMake: null,
   storyRequests: [],
   storyLookup: { status: 200, body: { cached: false } },
   storyMake: { status: 200, body: STORY_MADE },
@@ -205,6 +211,22 @@ function startSite(behaviour: Behaviour): Promise<Server> {
     if (path === '/api/news-status') return reply(res, 200, { on: true });
     if (path === '/api/news') return reply(res, 200, { items: behaviour.coverage ? coveragePosts(now) : behaviour.stories ? [...newsPosts(now), ...fillerNews(now)] : newsPosts(now), feeds: [] });
     if (path === '/api/news-vectors') return reply(res, 200, { vectors: behaviour.coverage ? coverageVectors(now) : behaviour.stories ? storyVectors(now) : {} });
+    if (path === '/api/story-coverage' && req.method === 'POST') {
+      const text = await readBody(req);
+      behaviour.coverageRequests.push(text);
+      const body = JSON.parse(text) as { links: string[]; baseline: string; make: boolean };
+      if (!body.make) return reply(res, behaviour.coverageLookup.status, behaviour.coverageLookup.body);
+      if (behaviour.coverageMake) return reply(res, behaviour.coverageMake.status, behaviour.coverageMake.body);
+      const posts = coveragePosts(now);
+      const sources = [body.baseline, ...body.links.filter((l) => l !== body.baseline)].map((link) => {
+        const p = posts.find((p) => p.link === link)!;
+        return { link, outlet: p.source, title: p.title, summary: p.summary, date: p.date };
+      });
+      return reply(res, 200, { analysis: { sources, total: sources.length, madeAt: now, insights: {
+        additions: [{ source: 1, field: 'summary', focus: 'Response' }],
+        differences: [{ source: 0, field: 'summary', focus: 'Impact' }, { source: 1, field: 'summary', focus: 'Attributed claim' }],
+      } }, cached: false });
+    }
     if (path === '/api/story-summary' && req.method === 'POST') {
       const body = await readBody(req);
       behaviour.storyRequests.push(body);
@@ -595,8 +617,8 @@ describe('page script', { skip }, () => {
     return opened;
   }
 
-  async function openCoverageStory(lane = 'news') {
-    const opened = await open('/', { coverage: true });
+  async function openCoverageStory(lane = 'news', overrides: Partial<Behaviour> = {}, ignore: RegExp[] = []) {
+    const opened = await open('/', { coverage: true, ...overrides }, ignore);
     await waitForRows(opened.page, 20);
     await opened.page.click(`button[data-lane="${lane}"]`);
     await opened.page.locator('#news-stories li button').first().waitFor();
@@ -606,8 +628,13 @@ describe('page script', { skip }, () => {
   }
 
   const coverageChoices = (page: any): Promise<string[]> => page.locator('#coverage-cards select').evaluateAll((selects: HTMLSelectElement[]) => selects.map((s) => s.value));
+  const showCoverageOriginals = async (page: any) => {
+    if (!(await page.locator('#coverage-originals').evaluate((el: HTMLDetailsElement) => el.open))) {
+      await page.locator('#coverage-originals > summary').click();
+    }
+  };
 
-  it('comparison shows original feed text, lets anonymous readers swap unique outlets, and sends no data requests', async () => {
+  it('exploration preserves original feed text and outlet choices; opening only looks up saved insights', async () => {
     const { page, context, problems } = await openCoverageStory();
     const requests: string[] = [];
     page.on('request', (req: any) => {
@@ -617,16 +644,19 @@ describe('page script', { skip }, () => {
     const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));
     await page.click('#story-compare');
     await page.locator('#coverage-dialog[open]').waitFor();
-    assert.equal(await page.locator('#coverage-count').innerText(), 'Comparing 3 of 4 outlets');
+    assert.match(await page.locator('#coverage-purpose').innerText(), /Find another article that adds useful details/);
+    assert.equal(await page.locator('#coverage-originals').evaluate((el: HTMLDetailsElement) => el.open), false, 'the complete report browser is secondary to choosing a useful read');
+    await showCoverageOriginals(page);
+    assert.equal(await page.locator('#coverage-count').innerText(), 'Showing 3 of 4 publishers');
     assert.equal(new Set(await coverageChoices(page)).size, 3);
-    assert.equal(await page.locator('#coverage-note').innerText(), 'Headlines and feed descriptions');
+    assert.match(await page.locator('#coverage-note').innerText(), /headlines and short previews/);
     const names = ['Al Jazeera', 'BBC News', 'CNBC', 'The Guardian'];
     for (const name of names) {
       if (!(await coverageChoices(page)).includes(name)) await page.locator('#coverage-cards select').first().selectOption(name);
       const card = page.locator('#coverage-cards article').filter({ has: page.locator(`select option:checked[value="${name}"]`) });
       const expected = coveragePosts(Date.now()).find((p) => p.source === name)!;
       assert.equal(await card.locator('h3').textContent(), expected.title);
-      assert.equal(await card.locator('[data-coverage-description]').textContent(), expected.summary || 'No feed description available');
+      assert.equal(await card.locator('[data-coverage-description]').textContent(), expected.summary || 'This publisher has not supplied a preview.');
       assert.equal(await card.locator('a').getAttribute('href'), expected.link);
       assert.equal(await card.locator('a').getAttribute('target'), '_blank');
       assert.ok(await card.locator('time').getAttribute('datetime'));
@@ -637,7 +667,8 @@ describe('page script', { skip }, () => {
       const disabled = await card.locator('option:disabled').allTextContents();
       assert.deepEqual(disabled.sort(), selected.filter((n) => n !== name).sort());
     }
-    assert.deepEqual(requests, []);
+    assert.deepEqual(requests, ['/api/story-coverage']);
+    assert.ok(behaviour.coverageRequests.every((r) => JSON.parse(r).make === false));
     assert.deepEqual(behaviour.storyRequests, []);
     assert.deepEqual(behaviour.summaryRequests, []);
     assert.equal(await page.evaluate(() => JSON.stringify({ ...localStorage })), stored);
@@ -652,6 +683,7 @@ describe('page script', { skip }, () => {
   it('comparison keeps manual choices on redraw, resets on reopening, and closes on story navigation', async () => {
     const { page, context, problems } = await openCoverageStory();
     await page.click('#story-compare');
+    await showCoverageOriginals(page);
     const initial = await coverageChoices(page);
     const omitted = ['Al Jazeera', 'BBC News', 'CNBC', 'The Guardian'].find((n) => !initial.includes(n))!;
     await page.locator('#coverage-cards select').first().selectOption(omitted);
@@ -667,11 +699,132 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
+  it('signed-in readers explicitly request both insight types with a reference, citations and intact original text', async () => {
+    const { page, context, problems } = await openCoverageStory('news', { signedIn: true });
+    await page.click('#story-compare');
+    await page.locator('#coverage-generate').waitFor();
+    assert.equal(behaviour.coverageRequests.length, 1);
+    assert.equal(JSON.parse(behaviour.coverageRequests[0]!).make, false);
+    const reference = await page.locator('#coverage-reference a').first().getAttribute('href');
+    await page.click('#coverage-generate');
+    await page.locator('#coverage-insights h3').first().waitFor();
+    assert.deepEqual(await page.locator('#coverage-insights h3').allTextContents(), ['What else can I learn?', 'What does each report focus on?']);
+    const focusCard = page.locator('#coverage-insights section').nth(1).locator('article').first();
+    assert.match(await focusCard.locator('h4').innerText(), /This preview highlights/);
+    assert.equal(await focusCard.locator('[data-coverage-evidence]').isVisible(), false, 'the comparison explains the focus before offering the supporting wording');
+    await focusCard.locator('summary').click();
+    assert.equal(await focusCard.locator('[data-coverage-evidence]').isVisible(), true);
+    assert.ok(await page.locator('#coverage-insights section').first().getByRole('link', { name: /Read article from/ }).count() >= 1);
+    const made = JSON.parse(behaviour.coverageRequests[1]!);
+    assert.equal(made.make, true);
+    assert.equal(made.baseline, reference);
+    assert.ok(made.links.includes(reference));
+    assert.deepEqual(Object.keys(made).sort(), ['baseline', 'links', 'make']);
+    assert.equal(await page.locator('#coverage-generate').count(), 0);
+    assert.ok(await page.locator('[data-coverage-evidence]').count() >= 3);
+    const texts = await page.locator('[data-coverage-evidence]').allTextContents();
+    assert.ok(texts.every((t: string) => coveragePosts(Date.now()).some((p) => p.summary === t)));
+    assert.equal(await page.locator('#coverage-insights img[src="x"]').count(), 0);
+    for (const date of await page.locator('#coverage-insights time').evaluateAll((els: HTMLTimeElement[]) => els.map((e) => e.dateTime))) assert.ok(Number.isFinite(Date.parse(date)));
+    assert.equal(await page.locator('#coverage-reference a').first().getAttribute('href'), reference, 'swapping original cards does not change the reference');
+    await context.route('https://coverage.example/**', (route: any) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>Original article</p>' }));
+    const recommendation = page.locator('#coverage-insights section').first().getByRole('link', { name: /Read article from/ }).first();
+    const recommendedLink = await recommendation.getAttribute('href');
+    const original = context.waitForEvent('page');
+    await recommendation.click();
+    await (await original).close();
+    assert.equal(await page.evaluate((link: string) => !!JSON.parse(localStorage.getItem('reads:read:v1') || '{}')[link], recommendedLink), true, 'reading a suggested article updates read state');
+    assert.equal(await page.locator('#coverage-dialog').evaluate((el: HTMLDialogElement) => el.open), true, 'the guide stays open after following a suggestion');
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.locator('#coverage-dialog').evaluate((d: HTMLElement) => d.scrollWidth <= d.clientWidth), true, 'insights fit a phone screen');
+    await page.locator('#coverage-insights').evaluate((el: HTMLElement) => el.scrollIntoView({ block: 'start' }));
+    const dialogBounds = await page.locator('#coverage-dialog').boundingBox();
+    const closeBounds = await page.locator('#coverage-close').boundingBox();
+    assert.ok(closeBounds && dialogBounds && closeBounds.y >= dialogBounds.y && closeBounds.y + closeBounds.height <= dialogBounds.y + dialogBounds.height, 'the close button remains in view while scrolling insights');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('anonymous readers see shared saved insights without creating new ones', async () => {
+    const p = coveragePosts(Date.now()).filter((p) => p.link.startsWith('https://coverage.example/news/')).slice(0, 2);
+    const analysis = { sources: p.map((p) => ({ ...p, outlet: p.source })), total: 2, madeAt: Date.now(), insights: {
+      additions: [{ source: 1, field: 'summary', focus: 'Response' }], differences: [],
+    } };
+    const { page, context, problems } = await openCoverageStory('news', { coverageLookup: { status: 200, body: { analysis, cached: true } } });
+    await page.click('#story-compare');
+    await page.locator('[data-coverage-evidence]').waitFor();
+    assert.equal(await page.locator('[data-coverage-evidence]').textContent(), p[1]!.summary);
+    assert.equal(await page.locator('#coverage-insights img[src="x"]').count(), 0);
+    assert.equal(await page.locator('#coverage-generate').count(), 0);
+    assert.ok(behaviour.coverageRequests.every((r) => !JSON.parse(r).make));
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('anonymous cache misses offer sign-in without spending AI; originals remain accessible', async () => {
+    const { page, context, problems } = await openCoverageStory();
+    await page.click('#story-compare');
+    await page.locator('#coverage-action a').waitFor();
+    assert.match(await page.locator('#coverage-action a').getAttribute('href'), /^\/auth\/login\?next=/);
+    assert.equal(await page.locator('#coverage-generate').count(), 0);
+    assert.ok(await page.locator('#coverage-cards a').count() >= 2);
+    assert.equal(behaviour.coverageRequests.length, 1);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  for (const failure of [
+    { status: 429, body: { error: 'coverage-limit' }, message: /daily allowance/ },
+    { status: 503, body: { error: 'off' }, message: /currently unavailable/ },
+    { status: 202, body: { pending: true }, message: /already in progress/ },
+    { status: 200, body: { analysis: { sources: [], total: 0, madeAt: Date.now(), insights: { additions: [], differences: [], reason: 'sparse' } } }, message: /do not show enough different detail/ },
+  ]) it(`coverage keeps originals usable for ${failure.status} fallback responses`, async () => {
+    const { page, context, problems } = await openCoverageStory('news', { coverageLookup: failure }, [/console error:.*(?:429|503)/]);
+    await page.click('#story-compare');
+    await page.waitForFunction(() => !document.querySelector('#coverage-action')!.textContent!.includes('Looking for'));
+    assert.match(await page.locator('#coverage-dialog').innerText(), failure.message);
+    await showCoverageOriginals(page);
+    assert.ok(await page.locator('#coverage-cards a').count() >= 2);
+    if (failure.status === 202) {
+      assert.equal(await page.locator('#coverage-generate').textContent(), 'Check again');
+      behaviour.coverageLookup = { status: 200, body: { cached: false } };
+      await page.click('#coverage-generate');
+      await page.locator('#coverage-action a').waitFor();
+      assert.ok(behaviour.coverageRequests.every((r) => !JSON.parse(r).make), 'checking a pending public result never creates an analysis');
+    }
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('a coverage response arriving after closing the dialog cannot repopulate it', async () => {
+    const { page, context, problems } = await openCoverageStory('news', { signedIn: true });
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => { finish = resolve; });
+    let started!: () => void;
+    const pending = new Promise<void>((resolve) => { started = resolve; });
+    await context.route('**/api/story-coverage', async (route: any) => {
+      started();
+      await gate;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{"cached":false}' });
+    });
+    await page.click('#story-compare');
+    await pending;
+    await page.keyboard.press('Escape');
+    await page.locator('#coverage-dialog').waitFor({ state: 'hidden' });
+    finish();
+    await page.waitForLoadState('networkidle');
+    assert.equal(await page.locator('#coverage-action').textContent(), '');
+    assert.equal(await page.locator('#coverage-insights').textContent(), '');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
   for (const lane of ['environment', 'invention']) it(`comparison supports two-outlet ${lane} stories and stacks cards on phones`, async () => {
     const { page, context, problems } = await openCoverageStory(lane);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.click('#story-compare');
-    assert.equal(await page.locator('#coverage-count').innerText(), 'Comparing 2 of 2 outlets');
+    await showCoverageOriginals(page);
+    assert.equal(await page.locator('#coverage-count').innerText(), 'Showing 2 of 2 publishers');
     const cards = page.locator('#coverage-cards > article');
     assert.equal(await cards.count(), 2);
     const desktop = await cards.evaluateAll((els: HTMLElement[]) => els.map((e) => ({ x: e.getBoundingClientRect().x, y: e.getBoundingClientRect().y })));
@@ -699,13 +852,15 @@ describe('page script', { skip }, () => {
     await page.locator('#news-stories li button').first().click();
     assert.equal(await page.locator('#story-compare').isDisabled(), false);
     await page.click('#story-compare');
-    assert.equal(await page.locator('#coverage-count').innerText(), 'Comparing 2 of 2 outlets');
+    await showCoverageOriginals(page);
+    assert.equal(await page.locator('#coverage-count').innerText(), 'Showing 2 of 2 publishers');
     assert.deepEqual((await coverageChoices(page)).sort(), ['BBC News', 'The Guardian']);
     await page.keyboard.press('Escape');
     await page.fill('#search', 'does not exist');
     await page.getByText('No posts match “does not exist”').waitFor();
     await page.click('#story-compare');
-    assert.equal(await page.locator('#coverage-count').innerText(), 'Comparing 2 of 2 outlets', 'search does not remove coverage from the story');
+    await showCoverageOriginals(page);
+    assert.equal(await page.locator('#coverage-count').innerText(), 'Showing 2 of 2 publishers', 'search does not remove coverage from the story');
     assert.deepEqual(problems, []);
     await context.close();
   });
@@ -714,6 +869,7 @@ describe('page script', { skip }, () => {
     const { page, context, problems } = await openCoverageStory();
     await context.route('https://coverage.example/**', (route: any) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>Original article</p>' }));
     await page.click('#story-compare');
+    await showCoverageOriginals(page);
     const link = page.locator('#coverage-cards a').first();
     const href = await link.getAttribute('href');
     const popup = context.waitForEvent('page');
