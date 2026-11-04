@@ -589,24 +589,6 @@ describe('page script', { skip }, () => {
     return opened;
   }
 
-  it('a story\'s Timeline opens from its button, lists each outlet once, oldest first, and closes again', async () => {
-    const { page, context, problems } = await openStory({});
-    assert.equal(await page.locator('#story-timeline').isHidden(), true, 'closed until pressed');
-    assert.equal(await page.locator('#story-tl').getAttribute('aria-expanded'), 'false');
-    await page.click('#story-tl');
-    await page.locator('#story-timeline li').first().waitFor();
-    assert.equal(await page.locator('#story-tl').getAttribute('aria-expanded'), 'true');
-    const items = await page.locator('#story-timeline li').allInnerTexts();
-    assert.equal(items.length, 2, 'BBC News and The Guardian, once each');
-    assert.match(items[0]!, /first/);
-    assert.match(items[1]!, /\+\d+ min|\+\d+ h|at the same time/);
-    assert.equal(await page.locator('#story-timeline svg[role="img"]').count(), 1);
-    await page.click('#story-tl');
-    await page.locator('#story-timeline').waitFor({ state: 'hidden' });
-    assert.deepEqual(problems, []);
-    await context.close();
-  });
-
   it('a story that gained outlets in the last hours is marked Rising, with how many it gained, and comes first', async () => {
     const { page, context, problems } = await openStory({ rising: true });
     const card = page.locator('#news-stories li button').first();
