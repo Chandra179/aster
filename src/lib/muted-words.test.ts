@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wordFinder, mutedWords, normalizeWord, setWordMuted, wordKey, wordMatcher } from './muted-words.ts';
+import { isWordKey, scrollReadOn, SCROLL_READ_KEY, wordFinder, mutedWords, normalizeWord, setWordMuted, wordKey, wordMatcher } from './muted-words.ts';
 
 const post = (title: string, summary = '') => ({ title, summary });
 
@@ -55,4 +55,12 @@ test('the finder says which followed word a post holds', () => {
   assert.equal(find(post('x', 'on machine  learning')), 'machine learning');
   assert.equal(find(post('Postgresql tips')), null);
   assert.equal(wordFinder([])(post('anything')), null);
+});
+
+test('the scroll-to-read setting lives in the muted set but is neither a blog nor a word', () => {
+  assert.equal(scrollReadOn(new Set(['Stripe'])), false);
+  assert.equal(scrollReadOn(new Set(['Stripe', SCROLL_READ_KEY])), true);
+  assert.equal(isWordKey(SCROLL_READ_KEY), true);
+  assert.deepEqual(mutedWords(new Set([SCROLL_READ_KEY])), []);
+  assert.deepEqual(mutedWords(new Set([SCROLL_READ_KEY]), 'follow'), []);
 });

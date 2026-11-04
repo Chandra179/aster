@@ -68,6 +68,11 @@ const tabBtn =
             <span id="open-sources-note" class="ml-auto text-xs font-normal text-amber-800 empty:hidden dark:text-amber-400"></span>
           </button>
           <button id="mark-all" type="button" class={menuItem}></button>
+          <button id="scroll-read" type="button" role="switch" aria-checked="false" class={menuItem}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg>
+            Mark read when scrolled past
+            <span id="scroll-read-state" class="ml-auto text-xs font-semibold text-zinc-600 dark:text-zinc-400"></span>
+          </button>
           <a id="rss-link" href="/reads.xml" class={`${menuItem} no-underline`}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
             RSS feed
@@ -203,7 +208,8 @@ const tabBtn =
   import { parentOf, TOPICS } from '../lib/categories.ts';
   import { blogFeedPath, topicFeedPath } from '../lib/feed-slug.ts';
   import { keyAction, moveIndex } from '../lib/keys.ts';
-  import { isWordKey, MAX_WORDS, mutedWords, normalizeWord, setWordMuted, wordFinder, wordKey, wordMatcher, type WordKind } from '../lib/muted-words.ts';
+  import { crossedTop } from '../lib/scroll-read.ts';
+  import { isWordKey, MAX_WORDS, mutedWords, normalizeWord, scrollReadOn, SCROLL_READ_KEY, setWordMuted, wordFinder, wordKey, wordMatcher, type WordKind } from '../lib/muted-words.ts';
   import { applyMutePending, loadMuted, loadMutePending, MUTE_PENDING_KEY, MUTED_KEY, recordMute, saveMuted, saveMutePending, toggleMuted } from '../lib/muted.ts';
   import { decodeVector } from '../lib/stories.ts';
   import { firstReports, growthPoints, momentum, RISING_WINDOW_MS, type Momentum } from '../lib/story-momentum.ts';
@@ -295,7 +301,10 @@ const tabBtn =
     if (word === undefined) followedCache.set(i.link, (word = findFollowed(i)));
     return word;
   };
+  // Where the page was last scrolled to, for the Mark read when scrolled past setting.
+  let lastScrollY = window.scrollY;
   const refreshWords = () => {
+    drawScrollRead();
     hasMutedWord = wordMatcher(mutedWords(muted));
     findFollowed = wordFinder(mutedWords(muted, 'follow'));
     followedCache.clear();
@@ -1370,6 +1379,8 @@ const tabBtn =
       fadeChips();
     }
     renderNewsBar();
+    lastScrollY = window.scrollY;
+    drawScrollRead();
     buildSourceRail();
     syncUrl();
   }
@@ -1754,6 +1765,45 @@ const tabBtn =
   sheet.addEventListener('click', (e) => {
     if (e.target === sheet) sheet.close();
   });
+
+  // Mark read when scrolled past (a setting, off by default, synced in the muted set as `pref:scroll-read`). A row counts when it left the
+  // top of the screen during a scroll down; rows already above it (a reload part-way down, a redraw) and scrolling up never mark.
+  // It changes the row in place through setReadLink, never render(), so the list does not jump even in the Unread tab.
+  function drawScrollRead() {
+    const on = scrollReadOn(muted);
+    $('scroll-read').setAttribute('aria-checked', String(on));
+    $('scroll-read-state').textContent = on ? 'On' : 'Off';
+  }
+  $('scroll-read').addEventListener('click', () => {
+    muted = toggleMuted(muted, SCROLL_READ_KEY);
+    saveMuted(store, muted);
+    trackMute(SCROLL_READ_KEY, muted.has(SCROLL_READ_KEY));
+    drawScrollRead();
+    lastScrollY = window.scrollY;
+  });
+  function sweepScrolled() {
+    const y = window.scrollY;
+    const delta = y - lastScrollY;
+    lastScrollY = y;
+    if (delta <= 0 || !scrollReadOn(muted) || view === 'saved' || document.visibilityState === 'hidden' || document.querySelector('dialog[open]')) return;
+    for (const li of list.querySelectorAll<HTMLElement>(':scope > li[data-link]')) {
+      const link = li.dataset.link!;
+      if (!isRead(read, link) && crossedTop(li.getBoundingClientRect().bottom, delta)) setReadLink(link, true);
+    }
+  }
+  let scrollQueued = false;
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (scrollQueued) return;
+      scrollQueued = true;
+      requestAnimationFrame(() => {
+        scrollQueued = false;
+        sweepScrolled();
+      });
+    },
+    { passive: true },
+  );
 
   // Acts on every post in the current tab and filters, across all pages.
   markAllBtn.addEventListener('click', () => {

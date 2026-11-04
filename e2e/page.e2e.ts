@@ -246,6 +246,87 @@ describe('page script', { skip }, () => {
   const waitForRows = (page: any, count: number) => page.waitForFunction((n: number) => document.querySelectorAll('#reads-list > li[data-link]').length === n, count);
   const pressed = (page: any, selector: string) => page.locator(selector).first().getAttribute('aria-pressed');
 
+  const readCount = (page: any) => page.locator('#reads-list > li[data-link] [data-toggle][aria-pressed="true"]').count();
+  // Scrolls down in steps, as a reader would, so that each step is a scroll event.
+  const scrollDown = async (page: any, total: number) => {
+    for (let y = 0; y < total; y += 150) {
+      await page.evaluate((to: number) => window.scrollTo(0, to), Math.min(y + 150, total));
+      await page.waitForTimeout(40);
+    }
+    await page.waitForTimeout(150);
+  };
+  const switchScrollRead = async (page: any) => {
+    await page.click('#more');
+    await page.click('#scroll-read');
+    await page.keyboard.press('Escape');
+  };
+
+  it('scrolling past posts does nothing until Mark read when scrolled past is switched on', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    assert.equal(await page.locator('#scroll-read').getAttribute('aria-checked'), 'false');
+    await scrollDown(page, 1200);
+    assert.equal(await readCount(page), 0);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('with it on, posts that left the top while scrolling down are marked read, those still showing are not, and scrolling up marks none', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    await switchScrollRead(page);
+    assert.equal(await page.locator('#scroll-read').getAttribute('aria-checked'), 'true');
+    await scrollDown(page, 1200);
+    const marked = await readCount(page);
+    assert.ok(marked > 0, 'rows above the top are read');
+    const flags: { read: boolean; bottom: number }[] = await rows(page).evaluateAll((lis: HTMLElement[]) =>
+      lis.map((li) => ({ read: li.querySelector('[data-toggle]')!.getAttribute('aria-pressed') === 'true', bottom: li.getBoundingClientRect().bottom })),
+    );
+    assert.ok(flags.filter((f) => f.bottom <= 0).every((f) => f.read), 'every row above the top is read');
+    assert.ok(flags.filter((f) => f.bottom > 0).every((f) => !f.read), 'rows still on screen are not');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(200);
+    assert.equal(await readCount(page), marked, 'scrolling up marked nothing new');
+    await page.reload();
+    await waitForRows(page, 20);
+    assert.equal(await page.locator('#scroll-read').getAttribute('aria-checked'), 'true', 'the setting is kept');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('in the Unread tab, marking on scroll leaves the rows where they are', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    await switchScrollRead(page);
+    await page.click('#tab-unread');
+    await waitForRows(page, 20);
+    await scrollDown(page, 900);
+    assert.equal(await rows(page).count(), 20, 'no row was removed');
+    assert.ok((await readCount(page)) > 0);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('the setting syncs: signed in it is sent as pref:scroll-read, and another device that has it starts with it on', async () => {
+    const { page, context, problems } = await open('/', { signedIn: true });
+    await waitForRows(page, 20);
+    await switchScrollRead(page);
+    await page.waitForTimeout(1500);
+    const sent = (behaviour.stateBodies.map((b) => JSON.parse(b)) as { mutes?: { source: string; muted: boolean }[] }[]).flatMap((b) => b.mutes ?? []);
+    assert.equal(sent.filter((m) => m.source === 'pref:scroll-read' && m.muted).length, 1);
+    await context.close();
+    const other = await open('/', { signedIn: true, serverMuted: ['pref:scroll-read'] });
+    await waitForRows(other.page, 20);
+    await other.page.waitForFunction(() => document.getElementById('scroll-read')!.getAttribute('aria-checked') === 'true');
+    // It is not listed as a muted blog or word.
+    await other.page.click('#more');
+    await other.page.click('#open-sources');
+    assert.doesNotMatch(await other.page.locator('#sources-sheet').innerText(), /pref:|scroll-read/);
+    assert.deepEqual(problems, []);
+    assert.deepEqual(other.problems, []);
+    await other.context.close();
+  });
+
   it('draws the first page of posts and the topic chips without errors', async () => {
     const { page, context, problems } = await open('/');
     await waitForRows(page, 20);
