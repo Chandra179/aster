@@ -261,7 +261,7 @@ describe('page script', { skip }, () => {
     await page.keyboard.press('Escape');
   };
 
-  it('scrolling past posts does nothing until Mark read when scrolled past is switched on', async () => {
+  it('scrolling past posts does nothing until Mark read on scroll is switched on', async () => {
     const { page, context, problems } = await open('/');
     await waitForRows(page, 20);
     assert.equal(await page.locator('#scroll-read').getAttribute('aria-checked'), 'false');
