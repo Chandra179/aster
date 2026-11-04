@@ -190,8 +190,7 @@ The News and Environment views group posts by what they are about, not by shared
 - Last-write-wins sync by client clock; clock skew can reorder edits across devices.
 - The summary model is small and summaries are cached permanently per link.
 
-## 10. Reddit sources and trust labels
+## 10. Trust labels
 
-- The Reddit sources were removed: Reddit returned 403 to the Worker for the `.json` listing and for `.rss`. The reader below is kept for use with OAuth, which needs Reddit's approval. A source whose `feedUrl` is a Reddit `top.json?t=day&raw_json=1` listing is read by `src/lib/reddit.ts` (up to 400,000 characters, link posts at or above `minScore`; images, videos, galleries, crossposts and Reddit pages are skipped). `raw_json=1` stops Reddit escaping `&`, `<` and `>`. Requests carry `REDDIT_USER_AGENT`, since Reddit asks for a unique, descriptive agent and its API rules require OAuth2; plain `.json` is undocumented and may be refused (403/429) from Cloudflare addresses, which shows as a failing source and is not retried before the cache time.
 - `trust` on a source (`state`, `promotional`, see `src/lib/trust.ts`) is display only: a label on its posts, and a note on a News story with no edited outlet. A personal feed is never labelled. The same link from several sources is listed once, under the most trusted source.
 
