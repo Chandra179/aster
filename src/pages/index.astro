@@ -112,35 +112,11 @@ const tabBtn =
     <div id="news-state-box" hidden class="mt-3 flex flex-wrap items-center justify-between gap-3 py-1 pl-0.5 pr-1 text-sm text-zinc-600 dark:text-zinc-400">
       <span id="news-state-text" role="status" class="min-w-0 flex-1 basis-full sm:basis-auto"></span>
       <div class="flex shrink-0 items-center gap-2">
-        <button id="story-compare" type="button" aria-haspopup="dialog" aria-controls="coverage-dialog" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-200 px-3 text-sm font-semibold text-zinc-900 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-800">What should I read next?</button>
         <button id="story-sum" type="button" class="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 text-sm font-semibold text-zinc-900 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-800"></button>
       </div>
     </div>
     <div id="story-panel" hidden></div>
   </div>
-
-  <dialog id="coverage-dialog" aria-labelledby="coverage-title" aria-describedby="coverage-purpose" class="m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-4xl overflow-y-auto rounded-2xl bg-white p-0 text-zinc-900 backdrop:bg-black/50 dark:bg-zinc-950 dark:text-zinc-100">
-    <div class="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-zinc-200 bg-white px-4 py-3 sm:px-6 dark:border-zinc-800 dark:bg-zinc-950">
-      <h2 id="coverage-title" class="text-lg font-semibold">What should I read next?</h2>
-      <button id="coverage-close" type="button" autofocus aria-label="Close reading guide" class={iconBtn}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
-      </button>
-    </div>
-    <div class="p-4 sm:p-6">
-      <p id="coverage-purpose" class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">Find another article that adds useful details, and see which parts of the story different publishers highlight.</p>
-      <p id="coverage-headline" class="mt-5 text-lg font-semibold leading-snug [overflow-wrap:anywhere]"></p>
-      <section id="coverage-reference" aria-label="Starting report" class="mt-3 rounded-xl bg-zinc-50 p-4 dark:bg-zinc-900"></section>
-      <div id="coverage-action" class="my-4 rounded-xl border border-zinc-200 p-4 empty:hidden dark:border-zinc-800"></div>
-      <div id="coverage-insights" class="mt-6" aria-live="polite" aria-atomic="true"></div>
-      <details id="coverage-originals" class="mt-6 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-        <summary class="min-h-11 cursor-pointer font-semibold">Browse the original articles</summary>
-        <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Choose a publisher below to read its headline and preview, or open the full article.</p>
-        <p id="coverage-count" role="status" class="mt-2 text-xs text-zinc-500"></p>
-        <div id="coverage-cards" class="mt-4 grid min-w-0 gap-4"></div>
-      </details>
-      <p id="coverage-note" class="mt-5 text-xs leading-relaxed text-zinc-500">Suggestions use publishers’ headlines and short previews, not full articles. AI can misread them.</p>
-    </div>
-  </dialog>
 
   <p id="reads-status" class="mt-4 whitespace-pre-line rounded-xl bg-zinc-50 px-4 py-10 text-center text-zinc-600 empty:hidden dark:bg-zinc-900 dark:text-zinc-400" role="status">Loading posts…</p>
   <div id="search-empty" hidden class="mt-4 rounded-xl bg-zinc-50 px-4 py-10 text-center dark:bg-zinc-900">
@@ -230,8 +206,6 @@ const tabBtn =
   import { isWordKey, MAX_WORDS, mutedWords, normalizeWord, setWordMuted, wordFinder, wordKey, wordMatcher, type WordKind } from '../lib/muted-words.ts';
   import { applyMutePending, loadMuted, loadMutePending, MUTE_PENDING_KEY, MUTED_KEY, recordMute, saveMuted, saveMutePending, toggleMuted } from '../lib/muted.ts';
   import { decodeVector } from '../lib/stories.ts';
-  import { newestOutlets, pickOutlets, type CoveragePost } from '../lib/story-coverage.ts';
-  import { type CoverageAnalysis, type CoverageEvidence, type CoverageFocus } from '../lib/coverage-insights.ts';
   import { FOLLOW_TOPIC, matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
   import { hostAllowed } from '../lib/summary-hosts.ts';
@@ -262,9 +236,6 @@ const tabBtn =
   const newsStateBox = $('news-state-box');
   const storySum = $('story-sum');
   const storyPanelEl = $('story-panel');
-  const storyCompare = $<HTMLButtonElement>('story-compare');
-  const coverageDialog = $<HTMLDialogElement>('coverage-dialog');
-  const coverageCards = $('coverage-cards');
   const sourceBar = $('source-bar');
   const sourceChips = $('source-chips');
   const sourceMore = $<HTMLButtonElement>('source-more');
@@ -1086,262 +1057,6 @@ const tabBtn =
   // The posts of a story that the list shows: the same ones, so the strip, its bar and the list never disagree.
   const storyPosts = (c: StoryCard) => c.links.flatMap((l) => { const p = newsByLink.get(l); return p && newsPasses(p) ? [p] : []; });
 
-  // Comparison uses only the already-loaded story posts. Its choices live for this opening of the dialog, not in storage.
-  let coveragePosts: CoveragePost[] = [];
-  let coverageOutlets: string[] = [];
-  let coverageFrom = '';
-  let coverageReference: CoveragePost | undefined;
-  let coverageAnalysis: CoverageAnalysis | undefined;
-  let coverageRequestId = 0;
-  const coverageIdentity = (c: StoryCard) => `${newsLane}:${storyKey(c)}`;
-  const coverageCandidates = (c: StoryCard) => newestOutlets(storyPosts(c).map((p) => ({ ...p, outlet: p.source })));
-
-  // All source text is rendered literally. The model returns field selectors, never prose or URLs.
-  function coverageSourceLink(post: CoveragePost, label = post.outlet) {
-    const link = el('a', 'font-semibold underline underline-offset-2', label);
-    link.href = post.link;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.addEventListener('click', () => setReadLink(post.link, true));
-    link.addEventListener('auxclick', (e) => { if (e.button === 1) setReadLink(post.link, true); });
-    return link;
-  }
-
-  // Explain the reader benefit of a focus label without inventing facts beyond the selected source text.
-  const coverageFocusCopy: Record<CoverageFocus, { read: string; subject: string }> = {
-    Impact: { read: 'Read about the effects', subject: 'how people or places are affected' },
-    Cost: { read: 'Read about the costs', subject: 'costs and money' },
-    Response: { read: 'Read how people are responding', subject: 'how people are responding' },
-    Timing: { read: 'Read about the timing', subject: 'when things happen' },
-    Implementation: { read: 'Read how it will work', subject: 'how plans will be carried out' },
-    Evidence: { read: 'Read about the evidence', subject: 'evidence and findings' },
-    Background: { read: 'Read the background', subject: 'background and context' },
-    'Attributed claim': { read: 'Read what someone says', subject: 'what a person or organisation says' },
-  };
-
-  function coverageArticleLink(post: CoveragePost, label = 'Read article') {
-    const link = coverageSourceLink(post, label);
-    link.className = 'mt-3 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4';
-    link.setAttribute('aria-label', `Read article from ${post.outlet} (opens in a new tab)`);
-    link.title = 'Opens in a new tab';
-    return link;
-  }
-
-  function coverageTime(post: CoveragePost) {
-    const time = el('time', 'text-xs text-zinc-500', ago(Date.now(), Date.parse(post.date)));
-    time.dateTime = post.date;
-    time.title = new Date(post.date).toLocaleString();
-    return time;
-  }
-
-  function renderCoverageReference() {
-    const box = $('coverage-reference');
-    box.replaceChildren();
-    const post = coverageAnalysis?.sources[0] ?? coverageReference;
-    if (!post) return;
-    const meta = el('p', 'flex flex-wrap gap-2 text-sm text-zinc-600 dark:text-zinc-400');
-    meta.append(coverageSourceLink(post), coverageTime(post));
-    box.append(el('h3', 'mb-2 text-sm font-semibold', 'Starting report'), meta);
-    if (post.title !== $('coverage-headline').textContent) box.append(el('p', 'mt-2 font-semibold [overflow-wrap:anywhere]', post.title));
-    box.append(el('p', 'mt-3 text-[15px] leading-relaxed [overflow-wrap:anywhere]', post.summary || 'This publisher has not supplied a preview.'),
-      coverageArticleLink(post, 'Read starting article'),
-      el('p', 'mt-1 text-xs leading-relaxed text-zinc-500', 'The suggestions below look for details beyond this headline and preview.'));
-  }
-
-  function renderCoverageInsights() {
-    const box = $('coverage-insights');
-    box.replaceChildren();
-    renderCoverageReference();
-    if (!coverageAnalysis) return;
-    const { sources, total, insights } = coverageAnalysis;
-    if (!insights.additions.length && !insights.differences.length) {
-      const text = insights.reason === 'unrelated' ? 'These articles may be about different events, so we have not compared them. You can browse the original articles below.'
-        : insights.reason === 'unavailable' ? 'We could not suggest another read from these previews. You can browse the original articles below.'
-        : 'These short previews do not show enough different detail to suggest another read. You can browse the original articles below.';
-      box.append(el('p', 'rounded-xl bg-zinc-50 p-4 text-sm dark:bg-zinc-900', text));
-      return;
-    }
-    const section = (kind: 'additions' | 'differences', title: string, help: string, entries: CoverageEvidence[], fallback: string) => {
-      const group = el('section', 'mb-7');
-      group.append(el('h3', 'text-lg font-semibold', title), el('p', 'mt-1 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400', entries.length ? help : fallback));
-      const grid = el('div', 'mt-3 grid gap-3 sm:grid-cols-2');
-      for (const entry of entries) {
-        const post = sources[entry.source];
-        const copy = coverageFocusCopy[entry.focus];
-        if (!post || !copy) continue;
-        const card = el('article', 'flex min-w-0 flex-col rounded-xl border border-zinc-200 p-4 dark:border-zinc-800');
-        const meta = el('p', 'flex flex-wrap items-center gap-2 text-sm');
-        meta.append(coverageSourceLink(post), coverageTime(post));
-        const quote = el('blockquote', 'mt-2 border-l-2 border-zinc-300 pl-3 text-sm leading-relaxed [overflow-wrap:anywhere] dark:border-zinc-700', post[entry.field]);
-        quote.dataset.coverageEvidence = '';
-        const wording = entry.field === 'title' ? 'headline' : 'preview';
-        if (kind === 'additions') {
-          card.append(el('h4', 'mb-2 text-base font-semibold', copy.read), meta,
-            el('p', 'mt-3 text-xs text-zinc-500', `From this publisher’s ${wording}:`), quote);
-        } else {
-          card.append(meta, el('h4', 'mt-3 text-base font-medium leading-relaxed', `This ${wording} highlights ${copy.subject}.`));
-          const evidence = el('details', 'mt-3');
-          evidence.append(el('summary', 'cursor-pointer py-2 text-sm underline underline-offset-4', 'See the publisher’s wording'), quote);
-          card.append(evidence);
-        }
-        const action = el('div', 'mt-auto');
-        action.append(coverageArticleLink(post));
-        card.append(action);
-        grid.append(card);
-      }
-      group.append(grid);
-      box.append(group);
-    };
-    section('additions', 'What else can I learn?', 'These previews include details beyond the starting report’s headline and preview. Pick what you want to learn more about.', insights.additions, 'No clear extra detail was found in the other previews.');
-    section('differences', 'What does each report focus on?', 'Publishers can highlight different parts of the same story. A different focus does not mean they disagree.', insights.differences, 'The previews do not show a clear difference in focus.');
-    box.append(el('p', 'text-xs text-zinc-500', `Compared headlines and previews from ${sources.length} of ${total} publishers.`));
-  }
-
-  function coverageAction(text: string, retry = false, make = true) {
-    const box = $('coverage-action');
-    box.replaceChildren();
-    if (text) box.append(el('p', 'mb-3 text-sm text-zinc-600 dark:text-zinc-400', text));
-    if (retry) {
-      const button = el('button', 'min-h-11 rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300', make ? 'Find useful reads' : 'Check again');
-      button.type = 'button';
-      button.id = 'coverage-generate';
-      button.addEventListener('click', () => void loadCoverageInsights(make));
-      box.append(button);
-    }
-  }
-
-  async function loadCoverageInsights(make: boolean) {
-    if (!coverageReference) return;
-    const requestId = ++coverageRequestId;
-    const baseline = coverageReference.link;
-    const links = [baseline, ...coveragePosts.map((p) => p.link).filter((l) => l !== baseline)].slice(0, 30);
-    coverageAction(make ? 'Looking for extra details and different points of focus…' : 'Looking for saved reading suggestions…');
-    try {
-      const res = await fetch('/api/story-coverage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ links, baseline, make }) });
-      const body = await res.json() as { analysis?: CoverageAnalysis; pending?: boolean; error?: string };
-      // Closing, changing stories, reopening, and a newer request all invalidate this response.
-      if (requestId !== coverageRequestId || !coverageDialog.open) return;
-      if (res.ok && body.analysis) {
-        coverageAnalysis = body.analysis;
-        renderCoverageInsights();
-        coverageAction('');
-      } else if (res.status === 401) {
-        coverageAction('Sign in to find useful reads. You can browse the original articles below without signing in.');
-        const signIn = el('a', 'inline-flex min-h-11 items-center font-semibold underline', 'Sign in with Google');
-        signIn.href = `/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`;
-        $('coverage-action').append(signIn);
-      } else if (res.status === 202) {
-        coverageAction('A comparison is already in progress. Check again shortly, or browse the original articles below.', true, false);
-      } else if (res.status === 429) {
-        coverageAction(body.error === 'limit' ? 'Your daily AI allowance is used up. You can still browse the original articles below.' : 'The daily allowance for new reading suggestions is used up. You can still browse the original articles below.');
-      } else if (res.status === 503 || res.status === 422) {
-        coverageAction(res.status === 503 ? 'Reading suggestions are currently unavailable. You can browse the original articles below.' : 'These articles have changed or left the feed. Refresh the page to see the latest reports.');
-      } else if (res.ok) {
-        const me = await getMe();
-        if (requestId !== coverageRequestId || !coverageDialog.open) return;
-        if (me.user) {
-          coverageAction('Find reports with extra details and see what each publisher highlights. This uses one of your daily AI requests; saved suggestions are free to view.', true);
-        } else if (me.authEnabled) {
-          coverageAction('Sign in to find useful reads. Saved suggestions are free for everyone to view.');
-          const signIn = el('a', 'inline-flex min-h-11 items-center font-semibold underline', 'Sign in to find useful reads');
-          signIn.href = `/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`;
-          $('coverage-action').append(signIn);
-        } else {
-          coverageAction('New reading suggestions are unavailable while sign-in is off. You can browse the original articles below.');
-        }
-      } else {
-        coverageAction('Could not load reading suggestions. You can browse the original articles below.', true, false);
-      }
-    } catch {
-      if (requestId === coverageRequestId && coverageDialog.open) coverageAction('Could not load reading suggestions. You can browse the original articles below.', true, false);
-    }
-  }
-
-  function renderCoverageCards() {
-    $('coverage-count').textContent = `Showing ${coverageOutlets.length} of ${coveragePosts.length} publishers`;
-    coverageCards.classList.toggle('lg:grid-cols-3', coverageOutlets.length === 3);
-    coverageCards.classList.toggle('lg:grid-cols-2', coverageOutlets.length === 2);
-    const options = [...coveragePosts].sort((a, b) => a.outlet.localeCompare(b.outlet));
-    coverageCards.replaceChildren(...coverageOutlets.map((outlet, slot) => {
-      const post = coveragePosts.find((p) => p.outlet === outlet)!;
-      const card = el('article', 'flex min-w-0 flex-col rounded-xl border border-zinc-200 p-4 dark:border-zinc-800');
-      card.dataset.outlet = outlet;
-      const label = el('label', 'text-sm font-medium', `Choose publisher ${slot + 1}`);
-      const select = el('select', 'mt-2 min-h-11 w-full min-w-0 rounded-lg border border-zinc-300 bg-white px-2 text-base text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100');
-      select.id = `coverage-outlet-${slot}`;
-      label.htmlFor = select.id;
-      for (const p of options) {
-        const option = el('option', '', p.outlet);
-        option.value = p.outlet;
-        option.selected = p.outlet === outlet;
-        option.disabled = p.outlet !== outlet && coverageOutlets.includes(p.outlet);
-        select.append(option);
-      }
-      select.addEventListener('change', () => {
-        if (!coveragePosts.some((p) => p.outlet === select.value) || coverageOutlets.some((o, i) => i !== slot && o === select.value)) return;
-        coverageOutlets[slot] = select.value;
-        renderCoverageCards();
-        $<HTMLSelectElement>(select.id).focus();
-      });
-      const meta = el('p', 'mt-4 flex flex-wrap items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400');
-      const time = el('time', '', ago(Date.now(), Date.parse(post.date)));
-      time.dateTime = post.date;
-      time.title = new Date(post.date).toLocaleString();
-      meta.append(logoEl(outlet, 'h-5 w-5'), el('span', 'font-semibold text-zinc-900 dark:text-zinc-100', outlet), time);
-      const heading = el('h3', 'mt-3 text-lg font-semibold leading-snug [overflow-wrap:anywhere]', post.title);
-      const description = el('p', 'mt-3 text-[15px] leading-relaxed text-zinc-600 [overflow-wrap:anywhere] dark:text-zinc-400', post.summary.trim() ? post.summary : 'This publisher has not supplied a preview.');
-      description.dataset.coverageDescription = '';
-      const link = el('a', 'mt-auto pt-5 text-sm font-semibold', 'Read original article');
-      link.href = post.link;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.setAttribute('aria-label', `Read original article from ${outlet}`);
-      const open = (e: MouseEvent) => {
-        if (e.type === 'click' || e.button === 1) setReadLink(post.link, true);
-      };
-      link.addEventListener('click', open);
-      link.addEventListener('auxclick', open);
-      card.append(label, select, meta, heading, description, link);
-      return card;
-    }));
-  }
-
-  storyCompare.addEventListener('click', () => {
-    const picked = newsCards.find((c) => c.id === newsStory);
-    if (!picked || !newsOn || view === 'saved') return;
-    coveragePosts = coverageCandidates(picked);
-    if (coveragePosts.length < 2) return;
-    coverageOutlets = pickOutlets(coveragePosts, 3).map((p) => p.outlet);
-    coverageFrom = coverageIdentity(picked);
-    coverageReference = coveragePosts.find((p) => p.title === picked.headline) ?? pickOutlets(coveragePosts, 1)[0];
-    coverageAnalysis = undefined;
-    $<HTMLDetailsElement>('coverage-originals').open = false;
-    $('coverage-headline').textContent = picked.headline;
-    renderCoverageCards();
-    renderCoverageInsights();
-    coverageDialog.showModal();
-    void loadCoverageInsights(false);
-  });
-  $('coverage-close').addEventListener('click', () => coverageDialog.close());
-  coverageDialog.addEventListener('click', (e) => {
-    if (e.target === coverageDialog) {
-      const box = coverageDialog.getBoundingClientRect();
-      if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) coverageDialog.close();
-    }
-  });
-  coverageDialog.addEventListener('close', () => {
-    if (coverageDialog.open) return;
-    coveragePosts = [];
-    coverageOutlets = [];
-    coverageFrom = '';
-    coverageCards.replaceChildren();
-    coverageRequestId++;
-    coverageReference = undefined;
-    coverageAnalysis = undefined;
-    $('coverage-insights').replaceChildren();
-    $('coverage-action').replaceChildren();
-  });
-
   // The news posts under the section, outlets and story that are picked.
   function newsMatches(): Item[] {
     const story = newsStory ? newsCards.find((c) => c.id === newsStory) : undefined;
@@ -1727,17 +1442,12 @@ const tabBtn =
   function renderNewsBar() {
     newsBar.hidden = !newsOn || view === 'saved';
     if (newsBar.hidden) {
-      if (coverageDialog.open) coverageDialog.close();
       return;
     }
     const cards = newsCards.filter((c) => storyPosts(c).length);
     newsNote.textContent = !newsVectors ? '' : cards.length ? 'Top stories: 2 or more outlets covered the same thing in the last 2 days.' : 'No story has been covered by 2 or more outlets yet.';
     newsStoriesEl.replaceChildren(...cards.map(newsStoryCard));
     const picked = newsCards.find((c) => c.id === newsStory);
-    const candidates = picked ? coverageCandidates(picked) : [];
-    storyCompare.disabled = candidates.length < 2;
-    storyCompare.title = storyCompare.disabled ? 'Choose at least two publishers to find another read' : 'Find extra details and see what different reports focus on';
-    if (coverageDialog.open && (!picked || coverageIdentity(picked) !== coverageFrom || JSON.stringify(candidates) !== JSON.stringify(coveragePosts))) coverageDialog.close();
     newsStateBox.hidden = !picked;
     if (picked) {
       const shown = storyPosts(picked);

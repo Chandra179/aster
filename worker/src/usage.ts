@@ -1,7 +1,7 @@
 // Daily allowances kept in D1: one row per UTC day and user, and one row with user_id '*' for the whole site.
-// summary_usage (migration 0004) limits AI summaries and coverage analysis; coverage_usage (0013) further caps coverage's
-// share. feed_usage (0006) limits user-started feed fetches. Table names are these constants, never request data.
-export type UsageTable = 'summary_usage' | 'feed_usage' | 'coverage_usage';
+// summary_usage (migration 0004) limits AI summaries.
+// feed_usage (0006) limits user-started feed fetches. Table names are these constants, never request data.
+export type UsageTable = 'summary_usage' | 'feed_usage';
 
 export const utcDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 

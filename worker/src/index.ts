@@ -14,7 +14,6 @@ import { json, readOnlyMethod } from './http.ts';
 import { aiOn, aiStatus, ensureTopics, makeClassifier } from './ai-classify.ts';
 import { runIngest, type Env } from './ingest.ts';
 import { handleStorySummary } from './story-summary.ts';
-import { handleCoverage } from './coverage.ts';
 import { allowedHosts, handleSummary } from './summary.ts';
 import { evaluate, type Label } from './ai-eval.ts';
 import { LANE_FEED_PATHS, NEWS_CRON, runNews, serveLaneRss, serveNews } from './news.ts';
@@ -67,7 +66,6 @@ export default {
       return handleSummary(request, env, summaryHosts);
     }
 
-    if (pathname === '/api/story-coverage') return handleCoverage(request, env);
 
     // One summary for a whole News or Environment story (worker/src/story-summary.ts).
     if (pathname === '/api/story-summary') {

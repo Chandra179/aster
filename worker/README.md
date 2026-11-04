@@ -88,16 +88,6 @@ Saved posts (`Saved` tab) use `article_state.archived_at` plus a small `{ source
 
 ## Local test
 
-### What should I read next?
-
-The story dialog compares headlines and RSS excerpts for additional details and differences in emphasis. Opening it only looks for shared saved insights. Generating new insights requires sign-in and `SUMMARY=on`, uses the existing AI binding/model and shared summary quotas, and has an additional hard site ceiling of 20 attempts per day. Apply migration `0013_coverage_analysis.sql` with the migrations command below before deploying the new Worker. Original reports remain usable when insights are unavailable. See [`docs/coverage-insights.md`](../docs/coverage-insights.md) for evidence limits, caching, budgets and the outstanding live-model evaluation.
-
-```sh
-npx wrangler d1 migrations apply engineering-blog --local -c worker/wrangler.jsonc
-# During an authorized production deployment (also run by make deploy):
-npx wrangler d1 migrations apply engineering-blog --remote -c worker/wrangler.jsonc
-```
-
 ### Run locally
 
 ```sh
