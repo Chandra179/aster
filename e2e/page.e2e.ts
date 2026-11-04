@@ -89,7 +89,10 @@ function fillerNews(now: number): Post[] {
 }
 
 // BBC News and The Guardian's first posts have the same vector (one story); every other post has its own.
-function storyVectors(now: number): Record<string, string> {
+// A third outlet that joins the same story, 10 minutes ago, so the story has 3 outlets and 2 of them are new: it is rising.
+const risingPost = (now: number): Post => ({ source: 'Reuters', section: 'World', title: 'World headline reported by a third outlet', link: 'https://news.example.com/rising', date: new Date(now - 10 * 60_000).toISOString(), summary: '' });
+
+function storyVectors(now: number, rising = false): Record<string, string> {
   let seed = 7;
   const random = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -98,7 +101,7 @@ function storyVectors(now: number): Record<string, string> {
   const own = () => Array.from({ length: 16 }, random);
   const shared = own();
   const vectors: Record<string, string> = {};
-  for (const p of [...newsPosts(now), ...fillerNews(now)]) vectors[p.link] = encodeVector(p.link.endsWith('news.example.com/1') || p.link.endsWith('news.example.com/2') ? shared : own());
+  for (const p of [...newsPosts(now), ...fillerNews(now), ...(rising ? [risingPost(now)] : [])]) vectors[p.link] = encodeVector(p.link.endsWith('news.example.com/1') || p.link.endsWith('news.example.com/2') || p.link.endsWith('news.example.com/rising') ? shared : own());
   return vectors;
 }
 
@@ -114,6 +117,8 @@ interface Behaviour {
   summaryReply: { status: number; body: unknown };
   // The story tests: more news posts with vectors, what /api/story-summary answers to a look and to a press, and what it was asked.
   stories: boolean;
+  // With `stories`: a third outlet joins the shared story just now, so it is rising.
+  rising: boolean;
   storyRequests: string[];
   storyLookup: { status: number; body: unknown };
   storyMake: { status: number; body: unknown };
@@ -128,6 +133,7 @@ const defaults = (): Behaviour => ({
   summaryRequests: [],
   summaryReply: { status: 200, body: { bullets: ['First point', 'Second point'], cached: false } },
   stories: false,
+  rising: false,
   storyRequests: [],
   storyLookup: { status: 200, body: { cached: false } },
   storyMake: { status: 200, body: STORY_MADE },
@@ -168,8 +174,8 @@ function startSite(behaviour: Behaviour): Promise<Server> {
     }
     if (path === '/api/feeds') return reply(res, behaviour.signedIn ? 200 : 401, behaviour.signedIn ? { feeds: [], items: [] } : { error: 'Sign in first' });
     if (path === '/api/news-status') return reply(res, 200, { on: true });
-    if (path === '/api/news') return reply(res, 200, { items: behaviour.stories ? [...newsPosts(now), ...fillerNews(now)] : newsPosts(now), feeds: [] });
-    if (path === '/api/news-vectors') return reply(res, 200, { vectors: behaviour.stories ? storyVectors(now) : {} });
+    if (path === '/api/news') return reply(res, 200, { items: behaviour.stories ? [...newsPosts(now), ...fillerNews(now), ...(behaviour.rising ? [risingPost(now)] : [])] : newsPosts(now), feeds: [] });
+    if (path === '/api/news-vectors') return reply(res, 200, { vectors: behaviour.stories ? storyVectors(now, behaviour.rising) : {} });
     if (path === '/api/story-summary' && req.method === 'POST') {
       const body = await readBody(req);
       behaviour.storyRequests.push(body);
@@ -574,6 +580,24 @@ describe('page script', { skip }, () => {
     assert.equal(await page.locator('#story-timeline svg[role="img"]').count(), 1);
     await page.click('#story-tl');
     await page.locator('#story-timeline').waitFor({ state: 'hidden' });
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('a story that gained outlets in the last hours is marked Rising, with how many it gained, and comes first', async () => {
+    const { page, context, problems } = await openStory({ rising: true });
+    const card = page.locator('#news-stories li button').first();
+    assert.match(await card.innerText(), /Rising/);
+    assert.match(await card.innerText(), /\+3 outlets in the last 3 h · 3 in all/);
+    assert.match(await page.locator('#news-note').innerText(), /1 rising/);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('a story with two outlets and nothing before is not marked Rising', async () => {
+    const { page, context, problems } = await openStory({});
+    assert.doesNotMatch(await page.locator('#news-stories li button').first().innerText(), /Rising/);
+    assert.doesNotMatch(await page.locator('#news-note').innerText(), /rising/);
     assert.deepEqual(problems, []);
     await context.close();
   });
