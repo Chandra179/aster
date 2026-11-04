@@ -404,29 +404,6 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
-  it('following a blog adds a Following chip with its unread count and a line per followed blog, and it is sent to the server', async () => {
-    const { page, context, problems } = await open('/', { signedIn: true });
-    await page.waitForFunction(() => document.querySelectorAll('#reads-list > li[data-link]').length > 0);
-    assert.equal(await page.locator('#category-chips [data-category="Following"]').count(), 0, 'nothing followed yet');
-    await page.click('#more');
-    await page.click('#open-sources');
-    await page.click('button[aria-label="Follow OpenAI"]');
-    assert.equal(await page.locator('button[aria-label="Stop following OpenAI"]').getAttribute('aria-pressed'), 'true');
-    await page.click('#sources-close');
-    const chip = page.locator('#category-chips [data-category="Following"]');
-    await chip.waitFor();
-    assert.match(await chip.innerText(), /^Following \d+$/);
-    await chip.click();
-    await page.waitForFunction(() => [...document.querySelectorAll('#reads-list > li[data-link] h3 a')].length > 0);
-    assert.match(await page.locator('#follow-summary').innerText(), /^Unread: OpenAI \d+$/);
-    assert.match(await page.locator('#reads-list > li[data-link]').first().innerText(), /Following: OpenAI/);
-    await page.waitForTimeout(1500);
-    const sent = (behaviour.stateBodies.map((b) => JSON.parse(b)) as { mutes?: { source: string; muted: boolean }[] }[]).flatMap((b) => b.mutes ?? []);
-    assert.deepEqual(sent.map((m) => [m.source, m.muted]), [['fblog:OpenAI', true]]);
-    assert.deepEqual(problems, []);
-    await context.close();
-  });
-
   it('signed in, a blog muted on another device is left out, and muting one here is sent to the server', async () => {
     const { page, context, problems } = await open('/', { signedIn: true, serverMuted: ['OpenAI'] });
     await page.waitForFunction(() => document.querySelectorAll('#reads-list > li[data-link]').length > 0);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { followedBlogs, isWordKey, setBlogFollowed, wordFinder, mutedWords, normalizeWord, setWordMuted, wordKey, wordMatcher } from './muted-words.ts';
+import { wordFinder, mutedWords, normalizeWord, setWordMuted, wordKey, wordMatcher } from './muted-words.ts';
 
 const post = (title: string, summary = '') => ({ title, summary });
 
@@ -55,15 +55,4 @@ test('the finder says which followed word a post holds', () => {
   assert.equal(find(post('x', 'on machine  learning')), 'machine learning');
   assert.equal(find(post('Postgresql tips')), null);
   assert.equal(wordFinder([])(post('anything')), null);
-});
-
-test('a followed blog is kept in the same set, apart from words and from muted blogs', () => {
-  let set: ReadonlySet<string> = new Set(['OpenAI', 'follow:rust']);
-  set = setBlogFollowed(set, 'Netflix', true);
-  assert.deepEqual(followedBlogs(set), ['Netflix']);
-  assert.deepEqual(mutedWords(set, 'follow'), ['rust']);
-  assert.equal(isWordKey('fblog:Netflix'), true);
-  assert.equal(isWordKey('OpenAI'), false);
-  assert.deepEqual([...setBlogFollowed(set, 'Netflix', false)], ['OpenAI', 'follow:rust']);
-  assert.equal(set.has('fblog:Netflix'), true, 'the input is left alone');
 });

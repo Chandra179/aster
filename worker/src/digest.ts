@@ -6,7 +6,7 @@ import { readsFromAggregate } from './reads.ts';
 import { newestFirst } from './store.ts';
 import type { Source } from '../../src/lib/feeds.ts';
 import { DEFAULT_SETTINGS, LANE_POSTS, WORD_POSTS, digestPeriod, lanesOf, parseSettings, pickSpread, type DigestSettings } from '../../src/lib/digest.ts';
-import { FOLLOW_BLOG_PREFIX, FOLLOW_PREFIX, wordFinder } from '../../src/lib/muted-words.ts';
+import { FOLLOW_PREFIX, wordFinder } from '../../src/lib/muted-words.ts';
 
 export const DIGEST_PREFIX = '/digest/';
 // How long a digest address is kept at the edge. After a reset the old address may still answer for this long.
@@ -28,11 +28,6 @@ const settingsOf = (r: Row): DigestSettings => ({ cadence: r.cadence === 'weekly
 async function followedWords(db: D1Database, userId: string): Promise<string[]> {
   const rows = (await db.prepare("SELECT source FROM muted_sources WHERE user_id = ?1 AND muted = 1 AND source LIKE 'follow:%' ORDER BY source").bind(userId).all<{ source: string }>()).results;
   return rows.map((r) => r.source.slice(FOLLOW_PREFIX.length));
-}
-
-async function followedBlogNames(db: D1Database, userId: string): Promise<string[]> {
-  const rows = (await db.prepare("SELECT source FROM muted_sources WHERE user_id = ?1 AND muted = 1 AND source LIKE 'fblog:%' ORDER BY source").bind(userId).all<{ source: string }>()).results;
-  return rows.map((r) => r.source.slice(FOLLOW_BLOG_PREFIX.length));
 }
 
 const addressOf = (env: { SITE_URL: string }, token: string) => `${env.SITE_URL}${DIGEST_PREFIX}${token}.xml`;
@@ -74,7 +69,7 @@ export async function handleDigest(request: Request, env: Env, now: number = Dat
   }
 
   const saved = request.method === 'POST' ? await db.prepare('SELECT * FROM digests WHERE user_id = ?1').bind(user.id).first<Row>() : row;
-  return json({ settings: saved ? settingsOf(saved) : DEFAULT_SETTINGS, url: saved ? addressOf(env, saved.token) : null, words: await followedWords(db, user.id), blogs: await followedBlogNames(db, user.id) });
+  return json({ settings: saved ? settingsOf(saved) : DEFAULT_SETTINGS, url: saved ? addressOf(env, saved.token) : null, words: await followedWords(db, user.id) });
 }
 
 const escapeXml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -119,7 +114,6 @@ export async function serveDigest(
 
     if (settings.words) {
       const find = wordFinder(await followedWords(db, row.user_id));
-      const blogs = new Set(await followedBlogNames(db, row.user_id));
       const text = (await env.FEEDS.get(READS_KEY)) ?? (await readsFromAggregate(env, list));
       if (text) {
         const tech = new Set(list.filter((s) => s.kind !== 'Research' && s.kind !== 'News').map((s) => s.name));
@@ -129,7 +123,6 @@ export async function serveDigest(
           if (!(t >= period.start && t < period.end)) continue;
           const word = find(i);
           if (word) hits.push({ source: i.source, title: i.title, link: i.link, note: `matched “${word}”` });
-          else if (blogs.has(i.source)) hits.push({ source: i.source, title: i.title, link: i.link, note: 'a blog you follow' });
           if (hits.length >= WORD_POSTS) break;
         }
         sections.push(section('Following', hits));
