@@ -26,6 +26,10 @@ retried after an hour. A feed that supports it is asked with `If-None-Match` / `
 4. Check the first scheduled run in the Cloudflare dashboard (Workers, then this Worker, then Logs),
    or open `/reads.json` after about 5 minutes. All sources are filled after about (sources x 5) minutes.
 
+## Digest feed (optional, needs sign-in)
+
+A signed-in reader makes a private RSS feed at `/my-digest`: `/digest/<token>.xml`, one item for the last whole day (or week) with the posts that match the words they follow, and for a daily digest up to five posts from each News, Environment or Invention lane they choose. It needs migration `0015_digests.sql` (`make deploy` applies it) and `/digest/*` in `assets.run_worker_first`. Nothing is stored beyond the settings row and the token. A reset makes a new token, and the old address may keep answering from the edge for five minutes.
+
 ## Sign in with Google (optional)
 
 Signed-in readers keep their read/unread posts across devices. It stays off, and the sign-in button stays
