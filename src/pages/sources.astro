@@ -1,0 +1,162 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import sources from '../data/sources.json';
+import newsSources from '../data/news-sources.json';
+import envSources from '../data/environment-sources.json';
+import inventionSources from '../data/invention-sources.json';
+
+// What the page needs from each source list, written into the page at build time. Blogs are read one feed per source;
+// an outlet in News, Environment or Invention can have several feeds, so those are listed by outlet.
+const blogs = sources.map((s) => ({ name: s.name, area: s.kind === 'Research' ? 'Research' : 'Tech' }));
+const outlets = new Map<string, { name: string; area: string; feeds: string[] }>();
+for (const [area, list] of [['News', newsSources], ['Environment', envSources], ['Invention', inventionSources]] as const) {
+  for (const f of list) {
+    const key = `${area}:${f.outlet}`;
+    const o = outlets.get(key) ?? { name: f.outlet, area, feeds: [] };
+    o.feeds.push(f.name);
+    outlets.set(key, o);
+  }
+}
+const data = { blogs, outlets: [...outlets.values()] };
+const chip = 'inline-flex min-h-9 items-center gap-1.5 rounded-full border border-zinc-300 px-3.5 text-sm text-zinc-900 aria-pressed:border-zinc-900 aria-pressed:bg-zinc-900 aria-pressed:text-white dark:border-zinc-700 dark:text-zinc-100 dark:aria-pressed:border-zinc-100 dark:aria-pressed:bg-zinc-100 dark:aria-pressed:text-zinc-900';
+---
+
+<BaseLayout title="Source health" description="Which feeds Aster is reading, and which need attention.">
+  <h1 class="text-3xl font-semibold tracking-tight">Source health</h1>
+  <p class="mt-2 max-w-prose text-zinc-600 dark:text-zinc-400">Which feeds are being read, when each last posted, and which need a new address. Read-only; it updates as the feeds are read.</p>
+
+  <dl id="totals" class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4" hidden>
+    <div class="rounded-2xl border border-zinc-200 p-3 dark:border-zinc-800"><dt class="text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">Sources</dt><dd id="t-total" class="text-2xl font-semibold tabular-nums"></dd></div>
+    <div class="rounded-2xl border border-zinc-200 p-3 dark:border-zinc-800"><dt class="text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">Reading</dt><dd id="t-reading" class="text-2xl font-semibold tabular-nums text-green-700 dark:text-green-400"></dd></div>
+    <div class="rounded-2xl border border-zinc-200 p-3 dark:border-zinc-800"><dt class="text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">Quiet</dt><dd id="t-quiet" class="text-2xl font-semibold tabular-nums text-amber-800 dark:text-amber-400"></dd></div>
+    <div class="rounded-2xl border border-zinc-200 p-3 dark:border-zinc-800"><dt class="text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">Failing</dt><dd id="t-failing" class="text-2xl font-semibold tabular-nums text-red-700 dark:text-red-400"></dd></div>
+  </dl>
+
+  <div id="filters" class="mt-5 flex flex-wrap gap-1.5" hidden></div>
+  <p id="msg" role="status" class="mt-6 rounded-xl bg-zinc-50 px-4 py-8 text-center text-zinc-600 empty:hidden dark:bg-zinc-900 dark:text-zinc-400">Loading sources…</p>
+  <ul id="rows" class="mt-4 divide-y divide-zinc-200 rounded-2xl border border-zinc-200 empty:hidden dark:divide-zinc-800 dark:border-zinc-800"></ul>
+  <p class="mt-4 text-sm text-zinc-600 dark:text-zinc-400">Failing: the last read returned an error. Quiet: it reads fine but nothing new has been posted for 14 days. Not read yet: waiting its turn. Invention feed addresses are not yet confirmed, so a failure there is likely a wrong address.</p>
+
+  <script type="application/json" id="sources-data" set:html={JSON.stringify(data).replace(/</g, '\\u003c')} />
+  <script type="application/json" id="chip-class" set:html={JSON.stringify(chip)} />
+</BaseLayout>
+
+<script>
+  import { ago, counts, healthRow, rollUp, sortRows, type HealthRow, type HealthStatus } from '../lib/source-health.ts';
+
+  interface Data { blogs: { name: string; area: string }[]; outlets: { name: string; area: string; feeds: string[] }[] }
+  interface Post { source: string; date: string }
+  const json = <T,>(id: string) => JSON.parse(document.getElementById(id)!.textContent!) as T;
+  const data = json<Data>('sources-data');
+  const chipClass = json<string>('chip-class');
+  const $ = (id: string) => document.getElementById(id)!;
+
+  async function get<T>(url: string): Promise<T | null> {
+    try {
+      const res = await fetch(url);
+      return res.ok ? ((await res.json()) as T) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  const LABEL: Record<HealthStatus, string> = { failing: 'Failing', quiet: 'Quiet', waiting: 'Not read yet', reading: 'Reading' };
+  const TONE: Record<HealthStatus, string> = {
+    failing: 'text-red-700 dark:text-red-400',
+    quiet: 'text-amber-800 dark:text-amber-400',
+    waiting: 'text-zinc-600 dark:text-zinc-400',
+    reading: 'text-green-700 dark:text-green-400',
+  };
+  const DOT: Record<HealthStatus, string> = {
+    failing: 'bg-red-700 dark:bg-red-400',
+    quiet: 'border-2 border-amber-800 dark:border-amber-400',
+    waiting: 'border-2 border-zinc-500',
+    reading: 'bg-green-700 dark:bg-green-400',
+  };
+
+  function el(tag: string, cls: string, text?: string): HTMLElement {
+    const e = document.createElement(tag);
+    e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  let rows: HealthRow[] = [];
+  let area = 'All';
+  let failingOnly = false;
+
+  function line(r: HealthRow, now: number): HTMLElement {
+    const li = el('li', 'flex flex-col gap-1 px-4 py-3');
+    const top = el('div', 'flex items-center gap-2');
+    top.append(el('span', `h-2.5 w-2.5 shrink-0 rounded-full ${DOT[r.status]}`), el('span', 'min-w-0 flex-1 truncate font-semibold', r.name), el('span', `text-sm font-semibold ${TONE[r.status]}`, LABEL[r.status]));
+    const meta = el('p', 'text-sm text-zinc-600 dark:text-zinc-400', `${r.area} · read ${r.checkedAt ? ago(Date.parse(r.checkedAt), now) : 'never'} · last post ${r.lastPost === null ? "none seen" : ago(r.lastPost, now)} · ${r.posts7} in 7 days`);
+    li.append(top, meta);
+    if (r.error) li.append(el('p', 'font-mono text-xs text-zinc-600 dark:text-zinc-400', r.error));
+    if (r.unconfirmed && r.status === 'failing') li.append(el('p', 'text-xs text-amber-800 dark:text-amber-400', 'Address not confirmed'));
+    return li;
+  }
+
+  function draw() {
+    const now = Date.now();
+    const shown = rows.filter((r) => (area === 'All' || r.area === area) && (!failingOnly || r.status === 'failing'));
+    $('rows').replaceChildren(...shown.map((r) => line(r, now)));
+    $('msg').textContent = shown.length ? '' : 'No sources match.';
+    const c = counts(rows);
+    $('t-total').textContent = String(c.total);
+    $('t-reading').textContent = String(c.reading);
+    $('t-quiet').textContent = String(c.quiet);
+    $('t-failing').textContent = String(c.failing);
+    $('totals').hidden = false;
+
+    const areas = ['All', ...new Set(rows.map((r) => r.area))];
+    const chips = areas.map((a) => {
+      const b = el('button', chipClass, a) as HTMLButtonElement;
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(!failingOnly && area === a));
+      b.addEventListener('click', () => { area = a; failingOnly = false; draw(); });
+      return b;
+    });
+    const f = el('button', chipClass, `Failing ${c.failing}`) as HTMLButtonElement;
+    f.type = 'button';
+    f.setAttribute('aria-pressed', String(failingOnly));
+    f.addEventListener('click', () => { failingOnly = !failingOnly; draw(); });
+    $('filters').replaceChildren(f, ...chips);
+    $('filters').hidden = false;
+  }
+
+  async function main() {
+    const [reads, news] = await Promise.all([
+      get<{ items: Post[]; sources: { source: string; ok: boolean; error?: string; checkedAt: string | null }[] }>('/reads.json'),
+      get<{ items: Post[]; feeds?: { name: string; ok: number | null; error: string | null; checked_at: string | null }[] }>('/api/news'),
+    ]);
+    if (!reads && !news) { $('msg').textContent = "Couldn't load the sources. Try again in a moment."; return; }
+    const now = Date.now();
+    const datesBy = (items: Post[] | undefined) => {
+      const m = new Map<string, number[]>();
+      for (const i of items ?? []) (m.get(i.source) ?? m.set(i.source, []).get(i.source)!).push(Date.parse(i.date));
+      return m;
+    };
+    const blogDates = datesBy(reads?.items);
+    const newsDates = datesBy(news?.items);
+    const blogStatus = new Map((reads?.sources ?? []).map((s) => [s.source, s]));
+    const feedStatus = new Map((news?.feeds ?? []).map((f) => [f.name, f]));
+
+    const out: HealthRow[] = [];
+    if (reads) {
+      for (const b of data.blogs) {
+        const s = blogStatus.get(b.name);
+        const health = s?.checkedAt ? { ok: s.ok, error: s.error, checkedAt: s.checkedAt } : { ok: null, checkedAt: null };
+        out.push(healthRow(b.name, b.area, health, blogDates.get(b.name) ?? [], now));
+      }
+    }
+    if (news) {
+      for (const o of data.outlets) {
+        const feeds = o.feeds.flatMap((f) => feedStatus.get(f) ?? []);
+        out.push(healthRow(o.name, o.area, rollUp(o.feeds.length, feeds), newsDates.get(o.name) ?? [], now));
+      }
+    }
+    rows = sortRows(out);
+    draw();
+  }
+  void main();
+</script>
