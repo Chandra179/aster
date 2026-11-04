@@ -54,7 +54,7 @@ export function judgeCase(c: StoryCase, result: StoryResult): CaseVerdict {
   };
 }
 
-export interface Score {
+interface Score {
   // Cases that must be one story: how many came out whole, how many could be judged, and the average share of a case's posts
   // that sat together (a case split 4 + 1 is closer than one split 3 + 2).
   same: { whole: number; total: number; share: number };

@@ -2,7 +2,7 @@ import { authEnabled, getSessionUser, type AuthEnv } from './auth.ts';
 import { isHttpUrl } from '../../src/lib/url.ts';
 import { json, readTextUpTo, sameOrigin } from './http.ts';
 
-export const MAX_CHANGES = 500;
+const MAX_CHANGES = 500;
 const MAX_LINK_LENGTH = 2048;
 // 256K characters, which is what the check used to count, at up to 3 bytes each: a full batch of 500 saves is about 100 KB with
 // English titles and more with titles in other scripts, and a batch the page cannot get through would never sync.
@@ -12,7 +12,7 @@ export const MAX_MUTED = 200;
 const MAX_SOURCE_LENGTH = 100;
 const KEEP_MS = 365 * 24 * 60 * 60 * 1000;
 
-export interface Change {
+interface Change {
   link: string;
   read: boolean;
   at: number;
@@ -24,14 +24,14 @@ export interface SavedItem {
   date: string;
 }
 
-export interface SaveChange {
+interface SaveChange {
   link: string;
   saved: boolean;
   at: number;
   item?: SavedItem;
 }
 
-export interface MuteChange {
+interface MuteChange {
   source: string;
   muted: boolean;
   at: number;

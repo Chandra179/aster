@@ -1,6 +1,6 @@
 // The digest's rules, with no DOM and no Node-only APIs: which period an item covers, what the settings may hold, and how posts are picked.
 
-export type Cadence = 'daily' | 'weekly';
+type Cadence = 'daily' | 'weekly';
 
 export interface DigestSettings {
   cadence: Cadence;
@@ -20,7 +20,7 @@ const DAY = 86_400_000;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-export interface Period {
+interface Period {
   // Posts dated from `start` (included) to `end` (not included), in ms since epoch.
   start: number;
   end: number;

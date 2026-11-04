@@ -14,13 +14,13 @@ export interface AuthEnv {
   SITE_ORIGIN?: string;
 }
 
-export interface SessionUser {
+interface SessionUser {
   id: string;
   name: string | null;
   picture: string | null;
 }
 
-export class AuthError extends Error {}
+class AuthError extends Error {}
 
 // Sign-in is off until the database, client id and client secret are all configured.
 export const authEnabled = (env: AuthEnv) => Boolean(env.DB && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
@@ -29,7 +29,7 @@ export async function pkceChallenge(verifier: string): Promise<string> {
   return base64url(await sha256(verifier));
 }
 
-export function decodeJwtPayload(jwt: string): Record<string, unknown> {
+function decodeJwtPayload(jwt: string): Record<string, unknown> {
   const part = jwt.split('.')[1];
   if (!part) throw new AuthError('Malformed id_token');
   try {

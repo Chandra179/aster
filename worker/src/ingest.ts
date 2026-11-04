@@ -32,7 +32,7 @@ export const ATTEMPT_KEY = 'ingest-attempt';
 export const CRASH_ERROR = 'Could not be read in time. The feed may be too large.';
 // One source per run keeps each scheduled invocation inside the free plan's 10 ms CPU limit.
 // A 125 KB feed parses in about 5 ms in Node, so two per run is too close to the limit.
-export const SOURCES_PER_RUN = 1;
+const SOURCES_PER_RUN = 1;
 // /reads.xml is for feed readers, which only need the latest posts.
 export const RSS_ITEMS = 50;
 // Bump when fetching, parsing or the topic rules change (caps, summary length, the word lists and source labels in
@@ -47,7 +47,7 @@ export const RETRY_AFTER_MS = 60 * 60 * 1000;
 // that posts once a month is not read as often as one that posts every day. Needs MIN_POSTS_FOR_TTL different dates to judge.
 export const MIN_TTL_MS = 2 * 60 * 60 * 1000;
 export const MAX_TTL_MS = 24 * 60 * 60 * 1000;
-export const MIN_POSTS_FOR_TTL = 5;
+const MIN_POSTS_FOR_TTL = 5;
 const GAP_SAMPLE = 10;
 
 export interface Env {

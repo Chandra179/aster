@@ -21,7 +21,7 @@ export interface Topics {
 export const MIN_EXAMPLES = 8;
 export const MAX_EXAMPLES_PER_TOPIC = 40;
 export const MAX_EXAMPLES_PER_SOURCE = 8;
-export const MIN_AGREEMENT = 0.6;
+const MIN_AGREEMENT = 0.6;
 // A second topic is added when it is this close to the first (cosine similarity).
 export const MARGIN = 0.04;
 // minSim is this share of the examples' own similarity that must pass (the lowest 5% are allowed to fall below).

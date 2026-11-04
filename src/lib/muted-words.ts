@@ -2,19 +2,19 @@
 // a chip of its own). They are kept in the same set as the muted blogs (and so are saved, synced and cleared with them), each as
 // `word:<text>` or `follow:<text>` so that it can never be a blog's name.
 export type WordKind = 'word' | 'follow';
-export const WORD_PREFIX = 'word:';
+const WORD_PREFIX = 'word:';
 export const FOLLOW_PREFIX = 'follow:';
 const PREFIX: Record<WordKind, string> = { word: WORD_PREFIX, follow: FOLLOW_PREFIX };
 
 // Whether a name in the muted set is a word entry and not a blog. A blog with such a name cannot be muted.
 // A setting kept in the same set so that it syncs with it, as `pref:<name>`. It is never a blog or a word.
-export const PREF_PREFIX = 'pref:';
+const PREF_PREFIX = 'pref:';
 // Mark a post read once it has scrolled off the top of the screen. Off unless the entry is in the set.
 export const SCROLL_READ_KEY = PREF_PREFIX + 'scroll-read';
 export const scrollReadOn = (muted: ReadonlySet<string>): boolean => muted.has(SCROLL_READ_KEY);
 
 export const isWordKey = (name: string): boolean => name.startsWith(WORD_PREFIX) || name.startsWith(FOLLOW_PREFIX) || name.startsWith(PREF_PREFIX);
-export const MAX_WORD_LENGTH = 40;
+const MAX_WORD_LENGTH = 40;
 // The most words a visitor may keep, muted and followed together. They share the 200 entries the server keeps with the muted
 // blogs, so the words stop well short of it.
 export const MAX_WORDS = 50;

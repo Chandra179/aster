@@ -46,7 +46,7 @@ export const LANES: Lane[] = ['news', 'environment', 'invention'];
 export const ENV_REGIONS = ['Global'];
 export const ENV_SECTIONS = ENV_TOPICS;
 // Invention is global too and has no chips under it: the feeds are about one subject already.
-export const INVENTION_SECTIONS: string[] = [];
+const INVENTION_SECTIONS: string[] = [];
 export const sectionsOf = (lane: Lane): string[] => (lane === 'environment' ? ENV_SECTIONS : lane === 'invention' ? INVENTION_SECTIONS : NEWS_SECTIONS);
 export const laneOf = (item: { lane?: string }): Lane => (item.lane === 'environment' ? 'environment' : item.lane === 'invention' ? 'invention' : 'news');
 

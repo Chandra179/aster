@@ -1,6 +1,6 @@
 // Whether a News or Environment story is gaining outlets, for the Rising badge and the small growth line on its card. Pure.
 
-export interface FirstReport {
+interface FirstReport {
   outlet: string;
   at: number;
 }

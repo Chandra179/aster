@@ -12,7 +12,7 @@ import { AI_BATCH, estimateTokens, postText } from './ai-classify.ts';
 export const NEWS_DAILY_TOKEN_CAP = 400_000;
 export const EMBED_RETRY_MS = 15 * 60 * 1000;
 
-export interface Plan<T> {
+interface Plan<T> {
   // Posts never tried (or not since they last succeeded): one batch call, newest first.
   fresh: T[];
   // A post that failed before and has waited long enough: its own call, so it cannot take other posts down with it.

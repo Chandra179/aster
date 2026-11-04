@@ -55,9 +55,9 @@ export function markAllUnread(map: ReadMap, links: string[]): void {
 // They survive a closed tab or a failed request in localStorage and are sent again later.
 export const PENDING_KEY = 'reads:pending:v1';
 // The account this browser's read state was last synced with.
-export const SYNCED_KEY = 'reads:synced-user:v1';
+const SYNCED_KEY = 'reads:synced-user:v1';
 
-export interface PendingChange {
+interface PendingChange {
   read: boolean;
   at: number;
 }
@@ -133,7 +133,7 @@ export interface SavedItem {
   date: string;
 }
 export type SavedMap = Record<string, { at: number; item: SavedItem }>;
-export interface SavePending {
+interface SavePending {
   saved: boolean;
   at: number;
   item?: SavedItem;

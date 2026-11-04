@@ -1,7 +1,7 @@
 import { clearConfirmedMutes, type MutePendingMap } from './muted.ts';
 import { clearConfirmed, clearConfirmedSaves, type PendingMap, type ReadMap, type SavedMap, type SavePendingMap } from './read-state.ts';
 
-export interface ServerState {
+interface ServerState {
   read: ReadMap;
   saved: SavedMap;
   // Names of the blogs the visitor muted.

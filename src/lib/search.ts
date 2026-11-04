@@ -3,7 +3,7 @@ import MiniSearch from 'minisearch';
 // Searching posts in the browser: every typed word has to match the start of a word in the post, and a title match
 // counts for more than a source or topic match, which counts for more than a summary match. Only when nothing matches
 // that way, words of 5+ letters may be one typo away, so a normal query never gets looser by accident.
-export interface Searchable {
+interface Searchable {
   link: string;
   source: string;
   title: string;
@@ -12,8 +12,8 @@ export interface Searchable {
 
 export type SearchIndex = MiniSearch;
 
-export const BOOST = { title: 3, source: 2, topics: 2, summary: 1 };
-export const MIN_TYPO_LENGTH = 5;
+const BOOST = { title: 3, source: 2, topics: 2, summary: 1 };
+const MIN_TYPO_LENGTH = 5;
 // Words of a query that are used; the rest are ignored so a pasted paragraph cannot make the typo-tolerant retry slow.
 export const MAX_QUERY_TERMS = 8;
 
@@ -52,7 +52,7 @@ export function searchLinks(index: SearchIndex, query: string): { links: string[
   return { links: close.map((r) => r.id as string), fuzzy: close.length > 0 };
 }
 
-export interface Segment {
+interface Segment {
   text: string;
   hit: boolean;
 }

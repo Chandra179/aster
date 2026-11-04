@@ -73,14 +73,14 @@ export interface StoredLine {
   posts: string;
 }
 
-export interface Aggregate {
+interface Aggregate {
   header: Header;
   lines: Map<string, StoredLine>;
 }
 
-export const FORMAT = 'v2';
+const FORMAT = 'v2';
 export const LIST_ITEMS = 30;
-export const REST_ITEMS = 20;
+const REST_ITEMS = 20;
 export const HEAD_PER_SOURCE = 3;
 export const MAX_ITEMS_PER_SOURCE = LIST_ITEMS + REST_ITEMS;
 export const NO_POSTS = '[]\t[]\t[]';

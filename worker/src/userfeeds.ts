@@ -25,7 +25,7 @@ const MAX_ITEMS_RETURNED = 500;
 // A feed that fetched fine is refreshed every 3 hours; a failing one backs off from 15 minutes up to a day.
 export const FRESH_MS = 3 * 60 * 60 * 1000;
 export const RETRY_BASE_MS = 15 * 60 * 1000;
-export const RETRY_MAX_MS = 24 * 60 * 60 * 1000;
+const RETRY_MAX_MS = 24 * 60 * 60 * 1000;
 // Posts of an unfollowed feed are removed right away; this only tidies up after anything missed.
 const KV_TTL_SECONDS = 30 * 24 * 60 * 60;
 // The second cron (offset from the curated one, so it gets its own CPU budget) refreshes one user feed per run.
@@ -39,7 +39,7 @@ export interface UserFeedEnv extends AuthEnv {
 }
 
 // The daily limit on fetches is used up. Answered as 429 with the message.
-export class RateLimited extends Error {}
+class RateLimited extends Error {}
 
 export interface UserFeed {
   title: string;
@@ -47,7 +47,7 @@ export interface UserFeed {
 }
 
 type Fetcher = typeof fetch;
-export type UserFeedFetcher = (url: string) => Promise<UserFeed>;
+type UserFeedFetcher = (url: string) => Promise<UserFeed>;
 
 // Only plain public https addresses: no credentials, custom ports, IP addresses or internal-looking names.
 export function normalizeFeedUrl(raw: unknown): string {

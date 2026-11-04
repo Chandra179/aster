@@ -51,7 +51,7 @@ const FETCH_TIMEOUT_MS = 10_000;
 // maxTotalExpansions is left out on purpose. It counts every `&amp;` and `&lt;` too, so any number that stops a flood of declared
 // entities also rejects an ordinary feed that carries its HTML escaped (thousands of `&lt;`). What bounds the custom entities is
 // their number, their size and the length they expand to.
-export const PARSER_LIMITS = {
+const PARSER_LIMITS = {
   processEntities: { enabled: true, maxEntitySize: 1_000, maxEntityCount: 20, maxExpandedLength: 100_000 },
   // Real feeds nest a dozen levels at most (an Atom entry with XHTML content); this stops a run of unclosed tags.
   maxNestedTags: 100,
@@ -131,7 +131,7 @@ function rawEntries(doc: Node): Node[] {
 
 // What a caller may change about reading a feed. News (worker/src/news.ts) is not sorted into the blog topics, so it skips that
 // work, and reads fewer characters because it reads often and only needs the newest posts.
-export interface FeedOptions {
+interface FeedOptions {
   // Default true: sort each post into topics (categories.ts).
   categorize?: boolean;
   // Default FEED_MAX_CHARS.
@@ -242,10 +242,10 @@ async function request(url: string, accept: string, previous?: Validators, userA
   return res;
 }
 
-export const REDDIT_MAX_CHARS = 400_000;
+const REDDIT_MAX_CHARS = 400_000;
 // Reddit's API rules ask for "<platform>:<app ID>:<version> (by /u/<username>)" and throttle generic agents. No Reddit
 // username is known here, so the contact is the site address; add "(by /u/<name>)" if Reddit asks for it.
-export const REDDIT_USER_AGENT = 'cloudflare-worker:com.chan179.aster:v1 (+https://aster.chan179.com)';
+const REDDIT_USER_AGENT = 'cloudflare-worker:com.chan179.aster:v1 (+https://aster.chan179.com)';
 
 async function fetchReddit(source: Source, previous?: Validators): Promise<FetchResult> {
   const res = await request(source.feedUrl!, 'application/json', previous, REDDIT_USER_AGENT);
@@ -274,7 +274,7 @@ async function fetchOne(url: string, sourceName: string, category?: string, prev
 }
 
 // The body as text. Nearly every feed is UTF-8, but a few (Viet Nam News) are UTF-16, which res.text() would turn to noise.
-export async function decodeFeed(res: Response): Promise<string> {
+async function decodeFeed(res: Response): Promise<string> {
   return decodeFeedBytes(new Uint8Array(await res.arrayBuffer()));
 }
 
@@ -291,7 +291,7 @@ export function decodeFeedBytes(bytes: Uint8Array): string {
 
 // Parsing is CPU work and a scheduled run only has a few milliseconds of it. A feed longer than this keeps its
 // newest posts (feeds list them first) and loses the rest, instead of running out of time and reading nothing.
-export const FEED_MAX_CHARS = 100_000;
+const FEED_MAX_CHARS = 100_000;
 
 export function limitFeedText(text: string, max = FEED_MAX_CHARS): string {
   if (text.length <= max) return text;
@@ -307,7 +307,7 @@ export function limitFeedText(text: string, max = FEED_MAX_CHARS): string {
   return rss > atom ? `${text.slice(0, rss + 7)}</channel></rss>` : `${text.slice(0, atom + 8)}</feed>`;
 }
 
-export interface RetryOptions {
+interface RetryOptions {
   retries?: number;
   baseMs?: number;
   sleep?: (ms: number) => Promise<void>;

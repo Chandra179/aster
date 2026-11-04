@@ -62,7 +62,7 @@ function isDue(row: FeedRow | undefined, now: number): boolean {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
-export interface NewsRun {
+interface NewsRun {
   // The feed this run read, if any was due.
   feed?: string;
   added: number;

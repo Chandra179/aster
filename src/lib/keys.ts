@@ -1,5 +1,5 @@
 // Keyboard shortcuts for the list: j and k move between posts, s saves, m marks read or unread, o opens.
-export type KeyAction = 'next' | 'prev' | 'save' | 'read' | 'open';
+type KeyAction = 'next' | 'prev' | 'save' | 'read' | 'open';
 
 const ACTIONS: Record<string, KeyAction> = { j: 'next', k: 'prev', s: 'save', m: 'read', o: 'open' };
 

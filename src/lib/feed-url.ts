@@ -1,11 +1,11 @@
-export const MAX_FEED_URL_LENGTH = 2048;
+const MAX_FEED_URL_LENGTH = 2048;
 
 // Dot-separated labels of letters, digits and inner hyphens, ending in a letters-only (or punycode) top level: this rules
 // out IP addresses (v4 and v6), underscores, and bare names like "intranet".
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/i;
 const BLOCKED_SUFFIXES = ['.local', '.localhost', '.internal', '.lan', '.home', '.home.arpa', '.corp', '.intranet'];
 
-export type FeedUrlCheck = { ok: true; url: string } | { ok: false; error: string };
+type FeedUrlCheck = { ok: true; url: string } | { ok: false; error: string };
 
 // The one rule for what a visitor may add as a feed: a plain public https address, with no credentials, custom port,
 // IP address or internal-looking name. The page checks it for quick feedback and the Worker checks it again.

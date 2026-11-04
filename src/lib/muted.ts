@@ -6,7 +6,7 @@ export const MUTED_KEY = 'reads:muted:v1';
 // Mute changes made while signed in that the server has not confirmed yet: { [source]: { muted, at } }.
 export const MUTE_PENDING_KEY = 'reads:muted-pending:v1';
 
-export interface MutePending {
+interface MutePending {
   muted: boolean;
   at: number;
 }

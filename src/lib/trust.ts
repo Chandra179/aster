@@ -5,7 +5,7 @@ export const TRUST_TIERS = {
   promotional: { label: 'Promotional', help: 'Often rewrites press releases or argues a cause; check the claim at its source.' },
 } as const;
 
-export type Trust = keyof typeof TRUST_TIERS;
+type Trust = keyof typeof TRUST_TIERS;
 
 export const trustOf = (value: unknown): Trust | undefined =>
   typeof value === 'string' && Object.hasOwn(TRUST_TIERS, value) ? (value as Trust) : undefined;

@@ -38,10 +38,10 @@ export interface StoryOptions {
 // These settings are NOT tuned yet: they came from blog data, to be replaced from a week of real news vectors
 // (scripts/stories-now.ts, see docs/news-trending-design.md).
 export const NEWS_WINDOW_HOURS = 48;
-export const FRESH_HALF_LIFE_HOURS = 12;
-export const FRESH_STALE_HOURS = 36;
+const FRESH_HALF_LIFE_HOURS = 12;
+const FRESH_STALE_HOURS = 36;
 // Each country beyond the first adds this much to a story's score, for up to COUNTRY_BONUS_MAX extra countries.
-export const COUNTRY_BONUS = 0.1;
+const COUNTRY_BONUS = 0.1;
 const COUNTRY_BONUS_MAX = 3;
 const HOUR = 60 * 60 * 1000;
 

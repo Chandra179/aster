@@ -83,7 +83,7 @@ const SUBRULES: Record<string, [label: string, words: string[], strong?: string[
 
 export const SUB_SEP = ': ';
 // A sub-topic needs at least this score (one title or tag word), so a single mention in the summary adds nothing.
-export const SUB_MIN_SCORE = 2;
+const SUB_MIN_SCORE = 2;
 
 const wordRe = (words: string[]) => new RegExp(`\\b(?:${words.join('|')})(?:s|es)?\\b`, 'g');
 const matchers = RULES.map(([category, words, strong = []]) => ({
@@ -95,25 +95,25 @@ const matchers = RULES.map(([category, words, strong = []]) => ({
 // Lowercase letters and digits only, so "Machine-Learning" and "machine learning" are the same.
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-export const WEIGHTS = { tags: 3, title: 2, summary: 1 };
-export const MAX_CATEGORIES = 2;
+const WEIGHTS = { tags: 3, title: 2, summary: 1 };
+const MAX_CATEGORIES = 2;
 // Added once per strong word found in the tags or title, so a single one is enough for a clear match.
-export const STRONG_BONUS = 2;
+const STRONG_BONUS = 2;
 // Longest part of the summary that is read, so a long description stays cheap to scan.
 const SUMMARY_CHARS = 600;
 
-export interface PostText {
+interface PostText {
   tags: string[];
   title: string;
   summary?: string;
 }
 
 // A post whose best topic scores below this is "weak": it keeps the rules' answer but may be re-checked by the AI stage.
-export const LOW_SCORE = 3;
+const LOW_SCORE = 3;
 
 export type CategoryBy = 'rules' | 'weak' | 'label' | 'ai';
 
-export interface Categorized {
+interface Categorized {
   categories: string[];
   // rules: a clear match; weak: matched but below LOW_SCORE; label: nothing matched, so the blog's label (or nothing).
   by: Exclude<CategoryBy, 'ai'>;
