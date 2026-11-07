@@ -147,7 +147,7 @@ export function parseFeedWithTitle(xml: string, source: string, fallbackCategory
   const doc = parser.parse(xml);
   const title = text(doc.rss?.channel?.title ?? doc.feed?.title);
   const items = rawEntries(doc)
-    .map((e) => ({ ...e, title: plainTitle(e.title ?? '') }))
+    .map((e): Node => ({ ...e, title: plainTitle(e.title ?? '') }))
     .filter((e) => e.title && isHttpUrl(e.link) && !Number.isNaN(Date.parse(e.date)))
     .map((e): FeedItem => {
       const base = { source, title: e.title, link: e.link, date: new Date(e.date), summary: summarize(e.summary) };
