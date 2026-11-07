@@ -398,3 +398,9 @@ test('the hnrss boilerplate is dropped from a summary, and an Ask or Show post k
   const show = parseFeed(rss('<p>YouTube-style UI over 6,454 videos.</p><p>Article URL: <a href="https://hackertube.org/">https://hackertube.org/</a></p><p>Comments URL: https://news.ycombinator.com/item?id=2</p><p>Points: 90</p><p># Comments: 7</p>'), 'Hacker News');
   assert.equal(show[0]!.summary, 'YouTube-style UI over 6,454 videos.');
 });
+
+test('a title that carries its own link is shown as plain text', () => {
+  const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>Sky</title><item><title>&lt;a href='https://news.sky.com/video/x'&gt;What's behind the AI tech crunch?&lt;/a&gt;</title><link>https://news.sky.com/video/x</link><pubDate>Sat, 07 Nov 2026 10:00:00 GMT</pubDate><description>Plain summary.</description></item></channel></rss>`;
+  const [item] = parseFeed(xml, 'Sky News');
+  assert.equal(item!.title, "What's behind the AI tech crunch?");
+});

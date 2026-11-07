@@ -78,6 +78,8 @@ function text(value: unknown): string {
 // no summary (and the link words would count as topic words), so it is dropped; an Ask or Show post keeps its own text.
 const HN_BOILERPLATE = /\b(?:Article URL|Comments URL):\s*\S+|\bPoints:\s*\d+|#\s*Comments:\s*\d+/g;
 const plainText = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(HN_BOILERPLATE, ' ').replace(/\s+/g, ' ').trim();
+// Some feeds (Sky News) put a link in the title itself, escaped, so the parser hands over "<a href=...>Headline</a>".
+const plainTitle = (raw: string) => raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
 // arXiv's feeds list revised papers again ("replace", "replace-cross") next to new ones ("new", "cross"). A revision is
 // an old post, not news, so it is left out. The description starts "arXiv:ID Announce Type: new Abstract: ", which says
@@ -145,6 +147,7 @@ export function parseFeedWithTitle(xml: string, source: string, fallbackCategory
   const doc = parser.parse(xml);
   const title = text(doc.rss?.channel?.title ?? doc.feed?.title);
   const items = rawEntries(doc)
+    .map((e) => ({ ...e, title: plainTitle(e.title ?? '') }))
     .filter((e) => e.title && isHttpUrl(e.link) && !Number.isNaN(Date.parse(e.date)))
     .map((e): FeedItem => {
       const base = { source, title: e.title, link: e.link, date: new Date(e.date), summary: summarize(e.summary) };
