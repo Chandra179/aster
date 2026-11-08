@@ -3,7 +3,7 @@
   "name": "engineering-blog",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
-  // Every 5 minutes. Each run fetches the one most overdue source (cached 2 to 24 hours depending on how often it posts, 6 hours by default; failed ones retried after an hour), so a first fill of all 47 sources takes about 235 minutes. Free accounts allow 5 Cron Triggers.
+  // Every 5 minutes. Each run fetches the one most overdue source (cached 2 to 24 hours depending on how often it posts, 6 hours by default; failed ones retried after an hour), so a first fill of all 52 sources takes about 260 minutes. Free accounts allow 5 Cron Triggers.
   // The second cron refreshes one feed that signed-in users added themselves (it does nothing until D1 is set up).
   // The third reads one general news feed and embeds its new posts into D1, for the News view (worker/src/news.ts, needs DB and
   // AI_CLASSIFY "on" and migrations 0005 and 0007); it must match NEWS_CRON.

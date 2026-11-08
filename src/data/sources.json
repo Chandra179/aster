@@ -45,5 +45,10 @@
   { "name": "MIT Technology Review", "siteUrl": "https://www.technologyreview.com/topic/artificial-intelligence/", "feedUrl": "https://www.technologyreview.com/topic/artificial-intelligence/feed", "logo": "/logos/mittr.svg", "kind": "Research", "category": "AI and ML" },
   { "name": "arXiv cs.SE", "siteUrl": "https://arxiv.org/list/cs.SE/recent", "feedUrl": "https://rss.arxiv.org/rss/cs.SE", "logo": "/logos/arxiv.svg", "logoColor": "#B31B1B", "kind": "Research", "category": "Languages", "noSummary": true, "maxStored": 20 },
   { "name": "Hacker News", "siteUrl": "https://news.ycombinator.com/", "feedUrl": "https://hnrss.org/best?points=200&count=100", "logo": "/logos/hackernews.svg", "logoColor": "#FF6600", "noSummary": true, "maxStored": 100 },
-  { "name": "Hacker News Newest", "siteUrl": "https://news.ycombinator.com/newest", "feedUrl": "https://hnrss.org/newest?count=100", "logo": "/logos/hackernews.svg", "logoColor": "#FF6600", "noSummary": true, "maxStored": 50 }
+  { "name": "Hacker News Newest", "siteUrl": "https://news.ycombinator.com/newest", "feedUrl": "https://hnrss.org/newest?count=100", "logo": "/logos/hackernews.svg", "logoColor": "#FF6600", "noSummary": true, "maxStored": 50 },
+  { "name": "Ars Technica", "siteUrl": "https://arstechnica.com/", "feedUrl": "https://feeds.arstechnica.com/arstechnica/index", "kind": "News", "maxStored": 20 },
+  { "name": "The Verge", "siteUrl": "https://www.theverge.com/", "feedUrl": "https://www.theverge.com/rss/index.xml", "kind": "News", "maxStored": 20 },
+  { "name": "Quanta Magazine", "siteUrl": "https://www.quantamagazine.org/", "feedUrl": "https://www.quantamagazine.org/feed/", "kind": "Research", "maxStored": 20 },
+  { "name": "Krebs on Security", "siteUrl": "https://krebsonsecurity.com/", "feedUrl": "https://krebsonsecurity.com/feed/", "kind": "News", "category": "Security", "maxStored": 20 },
+  { "name": "Simon Willison", "siteUrl": "https://simonwillison.net/", "feedUrl": "https://simonwillison.net/atom/everything/", "category": "AI and ML", "maxStored": 20 }
 ]
