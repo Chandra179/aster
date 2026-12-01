@@ -16,7 +16,6 @@ import { runIngest, type Env } from './ingest.ts';
 import { handleStorySummary } from './story-summary.ts';
 import { allowedHosts, handleSummary } from './summary.ts';
 import { evaluate, type Label } from './ai-eval.ts';
-import { DIGEST_PREFIX, handleDigest, serveDigest } from './digest.ts';
 import { LANE_FEED_PATHS, NEWS_CRON, runNews, serveLaneRss, serveNews } from './news.ts';
 import labels from '../eval/labels.json';
 
@@ -32,7 +31,7 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
 
-    if (READ_ONLY.has(pathname) || (pathname.startsWith(DIGEST_PREFIX) && pathname.endsWith('.xml')) || ((pathname.startsWith(TOPIC_FEED_PREFIX) || pathname.startsWith(BLOG_FEED_PREFIX)) && pathname.endsWith('.xml'))) {
+    if (READ_ONLY.has(pathname) || ((pathname.startsWith(TOPIC_FEED_PREFIX) || pathname.startsWith(BLOG_FEED_PREFIX)) && pathname.endsWith('.xml'))) {
       const refused = readOnlyMethod(request);
       if (refused) return refused;
     }
@@ -50,14 +49,12 @@ export default {
 
     if (pathname === '/reads.xml') return serveRss(request, env, ctx, sources);
     if ((pathname.startsWith(TOPIC_FEED_PREFIX) || pathname.startsWith(BLOG_FEED_PREFIX)) && pathname.endsWith('.xml')) return serveFilteredRss(request, env, ctx, sources);
-    if (pathname.startsWith(DIGEST_PREFIX) && pathname.endsWith('.xml')) return serveDigest(request, env, ctx, sources);
     if (pathname in LANE_FEED_PATHS) return serveLaneRss(request, env, ctx, LANE_FEED_PATHS[pathname]!);
 
     if (pathname === '/api/me') return handleMeWithState(request, env);
     if (pathname === '/auth/login') return handleLogin(request, env);
     if (pathname === '/auth/callback') return handleCallback(request, env);
     if (pathname === '/auth/logout') return handleLogout(request, env);
-    if (pathname === '/api/digest') return handleDigest(request, env);
     if (pathname === '/api/state') {
       if (request.method === 'GET') return handleGetState(request, env);
       if (request.method === 'POST') return handlePostState(request, env);
