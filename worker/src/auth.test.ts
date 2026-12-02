@@ -115,9 +115,9 @@ test('sign-in creates the user and a session, and /api/me recognises the cookie'
   assert.equal(rows.length, 1);
   assert.ok(!cookie.includes(rows[0].token_hash), 'only a hash of the token is stored');
 
-  const me = (await (await handleMeWithState(get('/api/me', cookie), env)).json()) as { user: { name: string } };
+  const me = (await (await handleMeWithState(get('/api/me', cookie), env, NOW)).json()) as { user: { name: string } };
   assert.equal(me.user.name, 'Ada Lovelace');
-  assert.equal((await (await handleMeWithState(get('/api/me'), env)).json() as { user: unknown }).user, null);
+  assert.equal((await (await handleMeWithState(get('/api/me'), env, NOW)).json() as { user: unknown }).user, null);
 });
 
 test('signing in twice with the same Google account keeps one user', { skip }, async () => {
