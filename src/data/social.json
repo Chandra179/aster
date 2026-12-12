@@ -1,0 +1,17 @@
+{
+  "regions": [
+    {"id":"global","label":"Global","enabled":true,"languages":["en"],"queries":["election","earthquake","climate","economy","technology","breaking news"],"entities":[]},
+    {"id":"id","label":"Indonesia","enabled":true,"languages":["id","en"],"queries":["Indonesia","Jakarta","banjir","gempa","Prabowo","rupiah"],"entities":["Indonesia","Jakarta","Jawa","Sumatra","Sumatera","Bali","Sulawesi","Kalimantan","Surabaya","Bandung","Papua Barat","Yogyakarta","Prabowo","Jokowi","rupiah","BMKG","Nusantara","Makassar","Medan","Aceh","Bekasi","Bogor","Semarang","Banten","Lombok","NTT","Maluku"]}
+  ],
+  "defaultRegions":["global","id"],
+  "discoveryWindowHours":6,
+  "minimumAccounts":5,
+  "refreshMinutes":10,
+  "newsSlots":6,
+  "socialSlots":2,
+  "weights":{"accounts":0.35,"velocity":0.3,"freshness":0.2,"diversity":0.15},
+  "dailyEmbeddingTokens":60000,
+  "embeddingLanguages":["en"],
+  "trendingAccounts":5,
+  "growthFactor":2
+}

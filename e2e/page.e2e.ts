@@ -182,6 +182,7 @@ function startSite(behaviour: Behaviour): Promise<Server> {
       if (behaviour.newsStatus !== 200) return reply(res, behaviour.newsStatus, { error: 'down' });
       return reply(res, 200, { items: behaviour.stories ? [...newsPosts(now), ...fillerNews(now), ...(behaviour.rising ? [risingPost(now)] : [])] : newsPosts(now), feeds: [] });
     }
+    if (path === '/api/social/stories') return reply(res, 200, { stories: [] });
     if (path === '/api/bluesky-card') return reply(res, 200, null);
     if (path === '/api/bluesky') return reply(res, 200, { items: [] });
     if (path === '/api/news-vectors') return reply(res, 200, { vectors: behaviour.stories ? storyVectors(now, behaviour.rising) : {} });
@@ -801,6 +802,35 @@ describe('page script', { skip }, () => {
     await opened.page.locator('#story-sum').waitFor();
     return opened;
   }
+
+  it('discovers a social story before news coverage and saves region preferences', async () => {
+    const { page, context, problems } = await open('/');
+    const id = 'a'.repeat(24);
+    const headline = 'Banjir Jakarta Selatan';
+    const link = 'https://bsky.app/profile/example.id/post/1';
+    await page.route('**/api/social/stories', (route: any) => route.fulfill({ json: { stories: [
+      { id, headline, accounts: 6, discussions: 1, regions: ['id'], latest: Date.now(), links: [], trending: false, score: 1 },
+    ] } }));
+    await page.route('**/api/social/stories/' + id, (route: any) => route.fulfill({ json: { items: [
+      { link, source: 'Bluesky · Unverified', title: headline, summary: '', date: new Date().toISOString(),
+        discussion: { author: 'example.id', text: headline, accounts: 6, posts: [{ author: 'example.id', link }] } },
+    ] } }));
+    await waitForRows(page, 20);
+    await page.click('button[data-news]');
+    await page.click('[data-story-mode="Social"]');
+    await page.locator('#news-stories button').filter({ hasText: headline }).click();
+    await waitForRows(page, 1);
+    assert.match(await page.locator('#reads-list').innerText(), /@example.id.*Unverified/s);
+    assert.equal(await page.locator('#story-sum').isVisible(), false);
+    await page.click('#region-label');
+    await page.uncheck('#story-regions input[value="id"]');
+    await page.locator('#news-note').getByText(/No qualifying/).waitFor();
+    await page.reload();
+    await page.waitForSelector('[data-story-mode="Social"][aria-pressed="true"]');
+    assert.equal(await page.isChecked('#story-regions input[value="id"]'), false);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
 
   it('shows sampled discussion counts before selection without changing outlet momentum', async () => {
     const { page, context, problems } = await open('/', { stories: true });

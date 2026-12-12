@@ -101,6 +101,16 @@ const tabBtn =
   </div>
 
   <div id="news-bar" hidden class="mt-3">
+    <div id="story-filters" hidden class="flex flex-wrap items-center justify-between gap-2">
+      <div id="story-modes" class="flex items-center gap-1" role="group" aria-label="Top story type"></div>
+      <details id="region-chooser" class="relative ml-auto">
+        <summary id="region-label" class="cursor-pointer rounded-lg px-2 py-2 text-sm font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800">Regions</summary>
+        <fieldset id="story-regions" class="absolute right-0 z-20 mt-1 min-w-48 rounded-xl border border-zinc-200 bg-white p-2 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+          <legend class="sr-only">Social discovery regions</legend>
+          <p class="px-3 py-1 text-xs text-zinc-500">Social discovery</p>
+        </fieldset>
+      </details>
+    </div>
     <p id="news-note" class="mt-2 text-sm text-zinc-600 empty:hidden dark:text-zinc-400"></p>
     <ul id="news-stories" aria-label="Top stories" class="thin-scroll mt-2 flex snap-x gap-3 overflow-x-auto pb-2 empty:hidden"></ul>
     <div id="news-state-box" hidden class="mt-3 flex flex-wrap items-center justify-between gap-3 py-1 pl-0.5 pr-1 text-sm text-zinc-600 dark:text-zinc-400">
@@ -202,6 +212,7 @@ const tabBtn =
   import { decodeVector } from '../lib/stories.ts';
   import { firstReports, growthPoints, momentum, RISING_WINDOW_MS, type Momentum } from '../lib/story-momentum.ts';
   import { FOLLOW_TOPIC, matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
+  import { combine, preferences, regions, similar, ttl, windowMs, type Topic } from '../lib/social.ts';
   import { BLUESKY, CARD_LINKS, CARD_TTL, type CardActivity, matchesStory, normalizeSearch, storyQuery, type Discussion } from '../lib/bluesky.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
   import { hostAllowed } from '../lib/summary-hosts.ts';
@@ -447,6 +458,7 @@ const tabBtn =
   let newsOn = false;
   let newsItems: NewsPost[] = [];
   const newsByLink = new Map<string, NewsPost>();
+  let vectorModel = '';
   let newsVectors: Map<string, Int8Array> | null = null;
   let newsPhase: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   // The news pipeline shares one response across lanes. Each lane groups its own stories.
@@ -1035,9 +1047,10 @@ const tabBtn =
     newsAvailable = true;
     refreshSources();
     if (newsOn) render();
-    const body = await fetchJson<{ vectors?: Record<string, string> }>('/api/news-vectors');
+    const body = await fetchJson<{ model?: string; vectors?: Record<string, string> }>('/api/news-vectors');
     if (!body) return;
     const map = new Map(Object.entries(body.vectors ?? {}).map(([link, v]) => [link, decodeVector(v)] as const));
+    vectorModel = body?.model ?? '';
     newsVectors = map.size ? map : null;
     await whenIdle(updateNewsCards);
     newsLoadedAt = Date.now();
@@ -1074,6 +1087,7 @@ const tabBtn =
 
   // The news posts under the section, outlets and story that are picked.
   function newsMatches(): Item[] {
+    if (selectedTopic && !newsStory) return [];
     const story = newsStory ? newsCards.find((c) => c.id === newsStory) : undefined;
     const links = story ? new Set(story.links) : null;
     return newsItems.filter((i) => newsPasses(i) && (!links || links.has(i.link)));
@@ -1106,7 +1120,7 @@ const tabBtn =
   // Typed queries require Enter. Story searches send only public headline terms.
   const storyCache = new Map<string, { expires: number; items: Item[] }>();
   let social: { story?: string; query: string; controller: AbortController; items: Item[]; status: string } | undefined;
-  const canSearchSocial = () => view !== 'saved' && !newsStory &&
+  const canSearchSocial = () => view !== 'saved' && !newsStory && !selectedTopic &&
     !noSources && !selected.size && !!normalizeSearch(query);
 
   function clearSocial() {
@@ -1115,6 +1129,11 @@ const tabBtn =
   }
 
   function syncSocial() {
+    if (!canDiscover()) selectedTopic = undefined;
+    if (selectedTopic && view !== 'saved') {
+      if (social?.story !== 'social:' + selectedTopic.id) void openTopic(selectedTopic);
+      return;
+    }
     const card = newsOn && newsStory && view !== 'saved' && !noSources && !selected.size
       ? newsCards.find((c) => c.id === newsStory) : undefined;
     if (!card) {
@@ -1217,7 +1236,7 @@ const tabBtn =
       name.classList.add('[overflow-wrap:anywhere]');
       meta1.classList.add('flex-wrap', 'gap-y-0');
       setMarked(name, '@' + discussion.author);
-      meta1.append(name, el('span', 'shrink-0 text-xs', when));
+      meta1.append(name, el('span', 'text-xs', 'Unverified'), el('span', 'shrink-0 text-xs', when));
     } else {
       setMarked(name, item.source);
       meta1.append(logoEl(item.source), name, el('span', '', when));
@@ -1499,7 +1518,7 @@ const tabBtn =
       : '';
     const message = canSearchSocial() ? social?.status ?? 'Press Enter to also search Bluesky' : '';
     searchInfo.textContent = [count, message].filter(Boolean).join(' · ');
-    status.textContent = feedStatus || (filtered.length || searchOn ? '' : emptyStatus(base));
+    status.textContent = feedStatus || (filtered.length || searchOn || (selectedTopic && social?.status) ? '' : emptyStatus(base));
     list.replaceChildren(...filtered.slice(0, visible).map(renderItem));
     const remaining = filtered.length - visible;
     morePosts.hidden = remaining <= 0;
@@ -1632,11 +1651,133 @@ const tabBtn =
     });
   }
 
-  function newsStoryCard(c: StoryCard) {
+  const storyButtonClass = 'flex h-full w-full flex-col gap-2 rounded-xl border border-zinc-200 p-3 text-left hover:border-zinc-300 hover:bg-zinc-50 aria-pressed:border-zinc-900 aria-pressed:bg-zinc-50 aria-pressed:ring-1 aria-pressed:ring-zinc-900 dark:border-zinc-800 dark:hover:border-zinc-700 dark:hover:bg-zinc-900 dark:aria-pressed:border-zinc-100 dark:aria-pressed:bg-zinc-900 dark:aria-pressed:ring-zinc-100';
+  const storyPrefs = (() => {
+    try { return preferences(store?.getItem('aster.stories') ?? null); }
+    catch { return preferences(null); }
+  })();
+  const regionControls = $('story-regions');
+  const modes = ['All', 'News', 'Social'] as const;
+  let discoveryModel = '';
+  let discovered: Topic[] = [];
+  let selectedTopic: Topic | undefined;
+  let discoveryStatus = 'Loading social stories…';
+  let nextDiscovery = 0;
+  const canDiscover = () => newsOn && newsLane === 'news' && !newsSection && !noSources && !selected.size;
+  async function loadDiscovery() {
+    if (Date.now() < nextDiscovery) return;
+    nextDiscovery = Date.now() + ttl;
+    const body = await fetchJson<{ stories: Topic[]; model?: string }>('/api/social/stories');
+    if (Array.isArray(body?.stories)) {
+      discoveryModel = body.model ?? '';
+      discovered = body.stories.filter((t) => /^[a-f0-9]{24}$/.test(t.id));
+      discoveryStatus = '';
+    } else {
+      discoveryStatus = 'Social stories are temporarily unavailable.';
+      nextDiscovery = Date.now() + 60000;
+    }
+    if (canDiscover()) renderNewsBar();
+  }
+  function setStoryFilter() {
+    try { store?.setItem('aster.stories', JSON.stringify(storyPrefs)); } catch { /* session only */ }
+    selectedTopic = undefined;
+    newsStory = '';
+    resumeSummary = false;
+    visible = PAGE_SIZE;
+    newsStoriesEl.scrollLeft = 0;
+    render();
+  }
+  for (const mode of modes) {
+    const button = el('button', 'rounded-full px-3 py-2 text-sm font-semibold hover:bg-zinc-100 aria-pressed:bg-zinc-900 aria-pressed:text-white dark:hover:bg-zinc-800 dark:aria-pressed:bg-zinc-100 dark:aria-pressed:text-zinc-900', mode);
+    button.type = 'button';
+    button.dataset.storyMode = mode;
+    button.addEventListener('click', () => {
+      if (storyPrefs.mode === mode) return;
+      storyPrefs.mode = mode;
+      setStoryFilter();
+    });
+    $('story-modes').append(button);
+  }
+  for (const region of regions) {
+    const label = el('label', 'flex cursor-pointer items-center gap-2 px-3 py-2 text-sm');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = region.id;
+    input.checked = storyPrefs.regions.includes(region.id);
+    input.addEventListener('change', () => {
+      const ids = [...regionControls.querySelectorAll<HTMLInputElement>('input:checked')].map((i) => i.value);
+      if (!ids.length) { input.checked = true; return; }
+      storyPrefs.regions = ids;
+      setStoryFilter();
+    });
+    label.append(input, region.label);
+    regionControls.append(label);
+  }
+  const chooser = $('region-chooser') as HTMLDetailsElement;
+  document.addEventListener('click', (e) => {
+    if (chooser.open && !chooser.contains(e.target as Node)) chooser.open = false;
+  });
+  chooser.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { chooser.open = false; $('region-label').focus(); }
+  });
+  function topicLine(t: Topic) {
+    return `Bluesky · ${t.discussions} discussion${t.discussions === 1 ? '' : 's'} · ${t.accounts} accounts`;
+  }
+  function topicBadge(t: Topic) {
+    const group = el('span', 'flex flex-col gap-1.5');
+    const badges = el('span', 'flex flex-wrap gap-1.5 text-xs font-semibold');
+    badges.append(el('span', 'rounded bg-sky-50 px-1.5 py-0.5 text-sky-800 dark:bg-sky-950 dark:text-sky-200', '🦋 Discussed'));
+    if (t.trending) badges.append(el('span', 'rounded bg-orange-50 px-1.5 py-0.5 text-orange-800 dark:bg-orange-950 dark:text-orange-200', '🔥 Trending'));
+    group.append(badges, el('span', 'text-xs text-zinc-600 dark:text-zinc-400', topicLine(t)));
+    return group;
+  }
+  function topicCard(t: Topic) {
+    const li = el('li', 'w-64 shrink-0 snap-start sm:w-72');
+    const btn = el('button', storyButtonClass);
+    btn.type = 'button';
+    btn.setAttribute('aria-pressed', String(selectedTopic?.id === t.id && !newsStory));
+    btn.append(el('span', 'line-clamp-2 text-[15px] font-semibold leading-snug [overflow-wrap:anywhere]', t.headline),
+      el('span', 'text-sm font-semibold text-amber-800 dark:text-amber-300', 'Bluesky · Unverified'),
+      topicBadge(t), el('span', 'text-xs text-zinc-600 dark:text-zinc-400', 'Updated ' + ago(Date.now(), t.latest)));
+    btn.addEventListener('click', () => {
+      selectedTopic = selectedTopic?.id === t.id ? undefined : t;
+      newsStory = '';
+      resumeSummary = false;
+      visible = PAGE_SIZE;
+      go();
+    });
+    li.append(btn);
+    return li;
+  }
+
+  async function openTopic(topic: Topic) {
+    clearSocial();
+    const state: NonNullable<typeof social> = {
+      story: 'social:' + topic.id, query: '', controller: new AbortController(), items: [], status: 'Loading discussions…',
+    };
+    social = state;
+    try {
+      const response = await fetch('/api/social/stories/' + topic.id, { signal: state.controller.signal });
+      if (response.status === 404) {
+        state.status = 'These discussions have expired.';
+        if (social === state) render();
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const { items } = await response.json() as { items: Item[] };
+      state.items = items.filter((i) => i.source === BLUESKY && i.link.startsWith('https://bsky.app/profile/') && i.discussion);
+      state.status = state.items.length ? '' : 'These discussions have expired.';
+    } catch {
+      state.status = 'Bluesky discussions unavailable.';
+    }
+    if (social === state) render();
+  }
+
+  function newsStoryCard(c: StoryCard, topic?: Topic) {
     const now = Date.now();
     const { m, points } = storyMomentum(c, now);
     const li = el('li', 'w-64 shrink-0 snap-start sm:w-72');
-    const btn = el('button', 'flex h-full w-full flex-col gap-2 rounded-xl border border-zinc-200 p-3 text-left hover:border-zinc-300 hover:bg-zinc-50 aria-pressed:border-zinc-900 aria-pressed:bg-zinc-50 aria-pressed:ring-1 aria-pressed:ring-zinc-900 dark:border-zinc-800 dark:hover:border-zinc-700 dark:hover:bg-zinc-900 dark:aria-pressed:border-zinc-100 dark:aria-pressed:bg-zinc-900 dark:aria-pressed:ring-zinc-100');
+    const btn = el('button', storyButtonClass);
     btn.setAttribute('type', 'button');
     btn.setAttribute('aria-pressed', String(newsStory === c.id));
     btn.setAttribute('aria-label', `${c.headline}, ${c.outlets.length} outlets${m.rising ? `, rising: ${m.gained} more in the last ${RISING_WINDOW_MS / 3_600_000} hours` : ''}, updated ${ago(now, c.latestAt)}`);
@@ -1648,7 +1789,10 @@ const tabBtn =
     else if (now - c.latestAt < NEW_WITHIN_MS) who.append(el('span', 'rounded bg-indigo-50 px-1.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300', 'NEW'));
     const trustNote = storyTrustNote(c.outlets, trustMap);
     const activityRow = el('span', 'flex flex-col gap-1 empty:hidden');
-    showActivity(c, btn, activityRow);
+    if (topic) {
+      activityRow.append(topicBadge(topic));
+      btn.setAttribute('aria-label', btn.getAttribute('aria-label') + ', ' + topicLine(topic) + (topic.trending ? ', Trending' : ''));
+    } else showActivity(c, btn, activityRow);
     btn.append(
       el('span', 'line-clamp-2 text-[15px] font-semibold leading-snug text-zinc-900 dark:text-zinc-100', c.headline),
       who,
@@ -1659,6 +1803,7 @@ const tabBtn =
     );
     btn.addEventListener('click', () => {
       selectNewsStory(newsStory === c.id ? '' : c.id);
+      selectedTopic = newsStory ? topic : undefined;
       visible = PAGE_SIZE;
       go();
     });
@@ -1677,9 +1822,34 @@ const tabBtn =
     const cards = newsCards.filter((c) => storyPosts(c).length).sort((a, b) => Number(risingIds.has(b.id)) - Number(risingIds.has(a.id)));
     const risingCount = cards.filter((c) => risingIds.has(c.id)).length;
     newsNote.textContent = !newsVectors ? '' : cards.length ? `Top stories: 2 or more outlets covered the same thing in the last 2 days.${risingCount ? ` ${risingCount} rising.` : ''}` : 'No story has been covered by 2 or more outlets yet.';
-    newsStoriesEl.replaceChildren(...cards.map(newsStoryCard));
+    const enabled = canDiscover();
+    $('story-filters').hidden = !enabled;
+    const mode = enabled ? storyPrefs.mode : 'News';
+    chooser.hidden = mode === 'News';
+    $('region-label').textContent = storyPrefs.regions.length === regions.length ? 'Regions' :
+      regions.filter((r) => storyPrefs.regions.includes(r.id)).map((r) => r.label).join(', ');
+    for (const b of $('story-modes').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.storyMode === mode));
+    if (enabled && mode !== 'News') void loadDiscovery();
+    const topics = discovered.filter((t) => nowMs - t.latest < windowMs && t.regions.some((id) => storyPrefs.regions.includes(id)));
+    const entries = combine(cards, topics, mode, (card, topic) => {
+      if (!vectorModel || vectorModel !== discoveryModel || !topic.vector) return false;
+      const vector = decodeVector(topic.vector);
+      return card.links.some((link) => {
+        const article = newsVectors?.get(link);
+        return !!article && similar(vector, article);
+      });
+    });
+    if (mode === 'Social') newsNote.textContent = entries.length ? 'Social stories · Recent activity on Bluesky' :
+      discoveryStatus || 'No qualifying discussions in the selected regions yet.';
+    if (mode === 'All' && entries.some((e) => !e.card)) {
+      const rising = entries.filter(({ card }) => card && risingIds.has(card.id)).length;
+      newsNote.textContent = 'Top stories · News coverage and recent Bluesky discussions' + (rising ? ' · ' + rising + ' rising' : '');
+    }
+    newsStoriesEl.replaceChildren(...entries.map(({ card, topic }) => card ? newsStoryCard(card, topic) : topicCard(topic!)));
     const picked = newsCards.find((c) => c.id === newsStory);
-    newsStateBox.hidden = !picked;
+    newsStateBox.hidden = !picked && !selectedTopic;
+    storySum.hidden = !picked;
+    if (selectedTopic && !picked) $('news-state-text').textContent = [selectedTopic.headline, topicLine(selectedTopic), 'Unverified', social?.status].filter(Boolean).join(' · ');
     if (picked) {
       const shown = storyPosts(picked);
       const outlets = new Set(shown.map((p) => p.source)).size;
@@ -1690,6 +1860,10 @@ const tabBtn =
     }
     renderStory(picked);
   }
+
+  setInterval(() => {
+    if (!document.hidden && canDiscover() && view !== 'saved' && storyPrefs.mode !== 'News') void loadDiscovery();
+  }, ttl);
 
   function categoryChip(label: string, value: string) {
     const btn = el('button', chipClass, label);
@@ -2221,6 +2395,7 @@ const tabBtn =
     useLane(newsOn ? laneOf({ lane: params.get('lane') ?? undefined }) : 'news');
     const section = params.get('section') ?? '';
     newsSection = newsOn && sectionsOf(newsLane).includes(section) ? section : '';
+    selectedTopic = undefined;
     newsStory = newsOn ? (params.get('story') ?? '').slice(0, 200) : '';
     if (newsStory && newsCardsFrom?.[0] === newsItems && !newsCards.some((c) => c.id === newsStory)) newsStory = '';
     resumeSummary = !!newsStory && params.get('summarise') === '1';

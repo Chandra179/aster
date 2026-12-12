@@ -1,3 +1,4 @@
+import { collect, DISCOVERY_CRON, serveSocial } from './discovery.ts';
 import { CARD_CRON, refreshCards, serveCard } from './bluesky-cards.ts';
 import { searchBluesky } from './bluesky.ts';
 import sources from '../../src/data/sources.json';
@@ -25,6 +26,7 @@ const READ_ONLY = new Set(['/reads.json', '/reads-head.json', '/reads.xml', '/ap
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
+    if (pathname.startsWith('/api/social/')) return serveSocial(request, env, ctx);
     if (pathname === '/api/bluesky-card') return serveCard(request, env);
     if (pathname === '/api/bluesky') return searchBluesky(request, env.BLUESKY_LIMIT);
 
@@ -98,6 +100,10 @@ export default {
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     // Separate invocations give each cron its own CPU budget.
+    if (controller.cron === DISCOVERY_CRON) {
+      if (env.DB && env.BLUESKY_LIMIT) ctx.waitUntil(collect(env, controller.scheduledTime));
+      return;
+    }
     if (controller.cron === CARD_CRON) {
       if (env.DB && env.BLUESKY_LIMIT) ctx.waitUntil(refreshCards(env.DB));
       return;

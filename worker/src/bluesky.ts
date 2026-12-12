@@ -58,7 +58,7 @@ function preview(post: Record<string, unknown>, record: Record<string, unknown>,
 // never from an external link embedded in the text.
 export function originals(data: unknown, now: number) {
   if (!object(data) || !Array.isArray(data.posts)) throw new Error('Invalid Bluesky response');
-  const posts = new Map<string, { item: SocialPost; did: string }>();
+  const posts = new Map<string, { item: SocialPost; did: string; langs: string[] }>();
   for (const p of data.posts) {
     if (!object(p) || !object(p.record) || !object(p.author) || typeof p.uri !== 'string') continue;
     const { record, author } = p;
@@ -75,7 +75,7 @@ export function originals(data: unknown, now: number) {
     const headline = external?.title || text;
     if (!headline) continue;
     const handle = author.handle;
-    posts.set(link, { did: match[1], item: {
+    posts.set(link, { did: match[1], langs: Array.isArray(record.langs) ? record.langs.filter((l): l is string => typeof l === 'string') : [], item: {
       link, source: BLUESKY, date: new Date(at).toISOString(),
       title: `@${handle} · ${headline}`,
       summary: text !== headline ? text : '',

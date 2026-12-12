@@ -1,7 +1,7 @@
 # Reads Worker
 
 Serves `/reads.xml`, `/reads.json` and `/reads-head.json` (and one RSS feed per News lane, `/reads/news.xml`, `/reads/environment.xml`, plus `/reads/topic/<topic>.xml` and `/reads/blog/<blog>.xml` for one topic or blog), and runs a Cron Trigger every 5 minutes that
-refreshes the one most overdue feed per run (three more crons are described further down), and keeps an archive of posts (50 per source; the page lists the newest 30 of each). A feed is cached in KV for a time based on how often it posts (a quarter of the usual gap between its posts, between 2 and 24 hours, and 6 hours after a read that found new posts); one that failed is
+refreshes the one most overdue feed per run (four more crons are described further down), and keeps an archive of posts (50 per source; the page lists the newest 30 of each). A feed is cached in KV for a time based on how often it posts (a quarter of the usual gap between its posts, between 2 and 24 hours, and 6 hours after a read that found new posts); one that failed is
 retried after an hour. A feed that supports it is asked with `If-None-Match` / `If-Modified-Since`, and an unchanged feed (304) costs no download. Transient errors (network, timeout, 408, 5xx) are retried inside the run
 5 times with exponential backoff (5, 10, 20, 40, 80 s). A 429 or 503 with a longer `Retry-After` waits for the scheduler, up to a day. The normal scheduled delay is 6 hours for a 429 and 1 hour for a 503. Everything else is served from `dist/` as static assets.
 
@@ -175,3 +175,27 @@ timestamps and aggregate counts, and expires entries after an hour without reade
 last ten minutes. A failed lookup can reuse the previous sample for ten more minutes.
 No new secret or manual migration is needed. Anonymous search depends on the provider. If unavailable, local
 results remain usable. No Bluesky credentials are configured.
+
+
+### Independent social discovery
+
+The fifth cron runs on odd minutes. It rotates one configured Bluesky search per invocation,
+independent of news clicks. The default 12 searches take 24 minutes to cycle. The carousel
+refreshes every 10 minutes. Counts reflect sampled public posts, not platform totals.
+
+Edit `src/data/social.json` to configure enabled regions, plain search phrases, entity names,
+language codes, ranking weights, thresholds and slots. Global covers the remaining matching
+global languages. Regional matches require a configured entity. Reader choices affect the
+News carousel's social topics only and are saved locally under `aster.stories`. Environment,
+section and outlet filters keep their existing article scope.
+
+Apply migration 0018 during deployment. The Worker can also initialize the same tables
+on first use. Public post metadata, text, links and author IDs expire after 24 hours.
+Six-hour clusters require five distinct DIDs and at least two different texts. Ranking uses
+account count, growth, freshness and text diversity. Trending also requires enough uncapped
+samples in both hours. English embeddings have a separate estimated 60,000-token daily
+ceiling. Indonesian uses lexical and entity matching with bilingual event terms.
+
+Read-only endpoints are `/api/social/regions`, `/api/social/stories` and
+`/api/social/stories/<id>`. Check the scheduled logs and inspect `social_samples` after
+deployment. The first cycle may return an empty list. Disabling every region stops collection.
