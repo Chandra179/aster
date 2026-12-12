@@ -58,7 +58,8 @@ export async function searchBluesky(
   try {
     const key = request.headers.get('CF-Connecting-IP') ?? 'local';
     if (!(await limiter.limit({ key })).success) return json({ error: 'Slow down' }, 429);
-    const url = new URL('https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts');
+    // The cached public host returns 403 for searchPosts. Use the direct AppView for anonymous search.
+    const url = new URL('https://api.bsky.app/xrpc/app.bsky.feed.searchPosts');
     url.search = new URLSearchParams({ q, sort: 'latest', since: new Date(now - WINDOW).toISOString(), limit: '25' }).toString();
     const res = await get(url.toString(), { signal: AbortSignal.timeout(6000), redirect: 'error' });
     if (!res.ok) return json({ error: 'Search unavailable' }, res.status === 429 ? 429 : 502);

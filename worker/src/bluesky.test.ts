@@ -35,7 +35,7 @@ test('search normalizes the submitted words and only calls the fixed public API'
     return Response.json({ posts: [post] });
   }, now);
   const url = new URL(upstream);
-  assert.equal(url.origin + url.pathname, 'https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts');
+  assert.equal(url.origin + url.pathname, 'https://api.bsky.app/xrpc/app.bsky.feed.searchPosts');
   assert.equal(url.searchParams.get('q'), 'Bandung hujan');
   assert.equal(url.searchParams.get('sort'), 'latest');
   assert.equal(url.searchParams.get('limit'), '25');
