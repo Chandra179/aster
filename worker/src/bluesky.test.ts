@@ -68,3 +68,15 @@ test('distinguishes empty results from upstream authentication and quota failure
   assert.equal((await run(new Response('', { status: 401 }))).status, 502);
   assert.equal((await run(new Response('', { status: 429 }))).status, 429);
 });
+
+test('uses Workers-compatible manual redirects and rejects a redirect without following it', async () => {
+  let calls = 0;
+  const response = await searchBluesky(request('London'), allow, async (_url, init) => {
+    calls++;
+    assert.equal(init.redirect, 'manual');
+    return Response.redirect('https://elsewhere.example/', 302);
+  });
+  assert.equal(calls, 1);
+  assert.equal(response.status, 502);
+  assert.equal(response.headers.get('X-Bluesky-Error'), 'upstream 302');
+});

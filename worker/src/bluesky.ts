@@ -66,7 +66,8 @@ export async function searchBluesky(
     stage = 'connection';
     const res = await get(url.toString(), {
       headers: { accept: 'application/json', 'user-agent': USER_AGENT },
-      signal: AbortSignal.timeout(6000), redirect: 'error',
+      // Our Workers compatibility date rejects 'error'. Manual returns 3xx to the !ok check below.
+      signal: AbortSignal.timeout(6000), redirect: 'manual',
     });
     if (!res.ok) return json({ error: 'Search unavailable' }, res.status === 429 ? 429 : 502, {
       'X-Bluesky-Error': 'upstream ' + res.status,
