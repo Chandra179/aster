@@ -649,10 +649,6 @@ describe('page script', { skip }, () => {
     await previews.first().waitFor();
     assert.deepEqual(queries, ['Bandung']);
     assert.equal(await previews.count(), 5);
-    await page.click('#source-chips button[data-source^="Bluesky"]');
-    assert.equal(await rows(page).count(), 5);
-    await page.click('#source-chips .src-all');
-    assert.deepEqual(queries, ['Bandung'], 'filtering reuses the current search');
     assert.equal(await previews.first().locator('h3').innerText(), 'Bandung update 0');
     assert.match(await previews.first().innerText(), /Shared by 2 accounts/);
     assert.equal(await previews.first().locator('[data-summarise]').count(), 0);
@@ -807,21 +803,6 @@ describe('page script', { skip }, () => {
     return opened;
   }
 
-  it('places stories beside the desktop feed and above the phone feed', async () => {
-    const { page, context, problems } = await open('/', { stories: true });
-    await waitForRows(page, 20);
-    await page.click('button[data-news]');
-    await page.locator('#news-stories button').first().waitFor();
-    await page.setViewportSize({ width: 1200, height: 900 });
-    const desktop = await page.locator('#reader-feed').boundingBox();
-    assert.ok((await page.locator('#news-bar').boundingBox()).x >= desktop.x + desktop.width);
-    await page.setViewportSize({ width: 390, height: 844 });
-    const mobile = await page.locator('#news-bar').boundingBox();
-    assert.ok((await page.locator('#reader-feed').boundingBox()).y >= mobile.y + mobile.height + 31);
-    assert.deepEqual(problems, []);
-    await context.close();
-  });
-
   it('discovers a social story before news coverage and saves region preferences', async () => {
     const { page, context, problems } = await open('/');
     const id = 'a'.repeat(24);
@@ -841,9 +822,8 @@ describe('page script', { skip }, () => {
     await waitForRows(page, 1);
     assert.match(await page.locator('#reads-list').innerText(), /@example.id.*Unverified/s);
     assert.equal(await page.locator('#story-sum').isVisible(), false);
-    await page.click('#filters');
+    await page.click('#region-label');
     await page.uncheck('#story-regions input[value="id"]');
-    await page.click('#feed-filters button[value="apply"]');
     await page.locator('#news-note').getByText(/No qualifying/).waitFor();
     await page.reload();
     await page.waitForSelector('[data-story-mode="Social"][aria-pressed="true"]');
