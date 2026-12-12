@@ -137,3 +137,18 @@ Story summaries (the Summarise button in the News and Environment story bar, `PO
 setting and the same Workers AI binding. They are signed-in only, count against the same daily limits as a post summary, and
 read only what News stored (no pages are fetched). To remove one you do not trust:
 `npx wrangler d1 execute engineering-blog --remote -c worker/wrangler.jsonc --command "DELETE FROM story_summaries"` (rows go after 3 days anyway).
+
+### Optional Bluesky search
+
+In unfiltered News, typing searches local articles. Pressing Enter on a valid query also sends the words
+to Bluesky via Aster's `POST /api/bluesky` with JSON `{"q":"Bandung"}`. Opening a shared search URL
+does not trigger an external search. As before, Aster's page URL includes the local search term.
+The Worker accepts at most eight plain words, 100 characters and 512 bytes of JSON. It normalizes Unicode
+and whitespace, fixes the upstream destination and search parameters, and uses the Cloudflare
+`BLUESKY_LIMIT` binding (12 requests per IP per minute per location). Missing binding disables remote search.
+
+Each submission requests the latest 25 matches from the past day without a language restriction.
+Up to ten original posts are shown as unverified excerpts with author and permalink. Search responses
+are not cached or written to D1. Explicit saves still use Aster's normal saved-post behavior.
+There is no Bluesky cron or migration. Anonymous search depends on the provider. If unavailable, local
+results remain usable. No Bluesky credentials are configured.

@@ -202,6 +202,7 @@ const tabBtn =
   import { decodeVector } from '../lib/stories.ts';
   import { firstReports, growthPoints, momentum, RISING_WINDOW_MS, type Momentum } from '../lib/story-momentum.ts';
   import { FOLLOW_TOPIC, matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
+  import { BLUESKY, normalizeSearch } from '../lib/bluesky.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
   import { hostAllowed } from '../lib/summary-hosts.ts';
   import { envTopics } from '../lib/environment-topics.ts';
@@ -479,6 +480,7 @@ const tabBtn =
   // Outlets draw their square icon where a tech source draws its glyph (see logoEl): as a one-colour shape, or as it is.
   for (const o of newsMeta) if (o.icon) meta.set(o.outlet, o.iconOriginal ? { icon: o.icon } : { logo: o.icon, color: o.iconColor || undefined });
   const countryOf = new Map(newsMeta.map((o) => [o.outlet, o.country]));
+  countryOf.set(BLUESKY, '');
   // Journals and agencies are listed but a paper is not a second outlet, so they are left out of the grouping.
   const researchOutlets = new Set(newsMeta.filter((o) => o.research).map((o) => o.outlet));
   // Broad feeds (a general science section): a post none of the Environment word lists matches is left out.
@@ -630,7 +632,7 @@ const tabBtn =
     return box;
   }
 
-  const itemFor = (link: string): Item | undefined => byLink.get(link) ?? (saved[link] ? { source: saved[link].item.source, title: saved[link].item.title, date: saved[link].item.date, link, summary: '' } : undefined);
+  const itemFor = (link: string): Item | undefined => social?.items.find((i) => i.link === link) ?? byLink.get(link) ?? (saved[link] ? { source: saved[link].item.source, title: saved[link].item.title, date: saved[link].item.date, link, summary: '' } : undefined);
 
   // Redraws one post's row (its card and button), and keeps the keyboard focus on its Summarise button.
   function refreshRow(link: string) {
@@ -1086,10 +1088,48 @@ const tabBtn =
         : newsOn
           ? newsMatches()
           : allItems.filter(matches);
-    return searching() ? ranked(items) : items;
+    if (!searching()) return items;
+    const local = ranked(items);
+    if (!social || social.query !== query || !canSearchSocial()) return local;
+    const known = new Set(local.map((i) => i.link));
+    return [...social.items.filter((i) => !known.has(i.link)), ...local];
   }
 
   const searching = () => queryTerms(query).length > 0;
+
+  // Only an explicit submission in unfiltered News sends a term off site.
+  let social: { query: string; controller: AbortController; items: Item[]; status: string } | undefined;
+  const canSearchSocial = () => newsOn && newsLane === 'news' && view !== 'saved' && !newsStory &&
+    !newsSection && !noSources && !selected.size && !!normalizeSearch(query);
+
+  function clearSocial() {
+    social?.controller.abort();
+    social = undefined;
+  }
+
+  async function submitSocial() {
+    if (!canSearchSocial()) return;
+    clearSocial();
+    const state: NonNullable<typeof social> = { query, controller: new AbortController(), items: [], status: 'Searching Bluesky…' };
+    social = state;
+    render();
+    try {
+      const response = await fetch('/api/bluesky', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ q: query }), signal: state.controller.signal,
+      });
+      if (response.status === 429) state.status = 'Bluesky search limit reached. Try again later.';
+      else {
+        if (!response.ok) throw new Error();
+        const { items } = await response.json() as { items: Item[] };
+        state.items = items.filter((i) => i.source === BLUESKY && i.link.startsWith('https://bsky.app/profile/'));
+        state.status = state.items.length ? 'Includes recent unverified Bluesky posts' : 'No recent Bluesky matches';
+      }
+    } catch {
+      state.status = 'Bluesky unavailable. Showing local results only.';
+    }
+    if (social === state) render();
+  }
 
   // The posts that match the search, best match first. Ranking uses the index of every post, so how rare a word is
   // does not depend on the tab or filters; saved posts are few and not all still in the feed, so they get their own.
@@ -1360,6 +1400,7 @@ const tabBtn =
   }
 
   function render() {
+    if (social && (social.query !== query || !canSearchSocial())) clearSocial();
     const base = baseItems();
     updateCounts(base);
     const filtered = view === 'read' ? base.filter((i) => isRead(read, i.link)) : view === 'unread' ? base.filter((i) => !isRead(read, i.link)) : [...base];
@@ -1371,9 +1412,12 @@ const tabBtn =
     searchEmpty.hidden = !searchOn || !!filtered.length || !!feedStatus;
     searchEmptyTitle.textContent = `No posts match “${query}”`;
     const scope = [{ all: 'All', read: 'Read', unread: 'Unread', saved: 'Saved' }[view], ...(view === 'saved' ? [] : newsOn ? [laneName(newsLane)] : [...chosen])].join(' · ');
-    searchInfo.textContent = searchOn && filtered.length
-      ? `${closeMatches ? 'Close matches: ' : ''}${filtered.length} result${filtered.length === 1 ? '' : 's'} in ${scope} · best match first`
+    const order = social?.items.length ? 'Bluesky first' : 'best match first';
+    const count = searchOn && filtered.length
+      ? `${closeMatches && !social?.items.length ? 'Close matches: ' : ''}${filtered.length} result${filtered.length === 1 ? '' : 's'} in ${scope} · ${order}`
       : '';
+    const message = canSearchSocial() ? social?.status ?? 'Press Enter to also search Bluesky' : '';
+    searchInfo.textContent = [count, message].filter(Boolean).join(' · ');
     status.textContent = feedStatus || (filtered.length || searchOn ? '' : emptyStatus(base));
     list.replaceChildren(...filtered.slice(0, visible).map(renderItem));
     const remaining = filtered.length - visible;
@@ -1754,6 +1798,7 @@ const tabBtn =
     searchInput.focus();
   }
   searchInput.addEventListener('input', () => {
+    clearSocial();
     searchClear.hidden = !searchInput.value;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(applyQuery, 120);
@@ -1764,8 +1809,9 @@ const tabBtn =
       clearSearch();
       return;
     }
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.isComposing) {
       applyQuery();
+      void submitSocial();
       searchInput.blur();
     }
   });
@@ -1869,7 +1915,7 @@ const tabBtn =
       unsetSaved(saved, link);
       trackSave(link, false);
     } else {
-      const it = byLink.get(link);
+      const it = itemFor(link);
       if (!it) return;
       const item = { source: it.source, title: it.title, date: it.date };
       setSaved(saved, link, item);

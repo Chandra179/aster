@@ -8,6 +8,7 @@
   // The third reads one general news feed and embeds its new posts into D1, for the News view (worker/src/news.ts, needs DB and
   // AI_CLASSIFY "on" and migrations 0005 and 0007); it must match NEWS_CRON.
   "triggers": { "crons": ["*/5 * * * *", "2-59/5 * * * *", "*/2 * * * *"] },
+  "ratelimits": [{ "name": "BLUESKY_LIMIT", "namespace_id": "17901", "simple": { "limit": 12, "period": 60 } }],
   // Create with: npx wrangler kv namespace create FEEDS, then paste the id here.
   "kv_namespaces": [{ "binding": "FEEDS", "id": "e4e812a74d65486abfaa76400d2b8f57" }],
   "assets": {

@@ -56,6 +56,7 @@ export interface Env {
   SITE_URL: string;
   // Sign-in is optional: it stays off until these are configured.
   DB?: D1Database;
+  BLUESKY_LIMIT?: RateLimit;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   // Optional AI stage for posts the word rules cannot place: the Workers AI binding, and "on" to enable it.

@@ -602,6 +602,28 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
+  it('only sends an explicit News search to Bluesky and clears social results on edit', async () => {
+    const { page, context, problems } = await open('/?news=1');
+    await waitForRows(page, 4);
+    const queries: string[] = [];
+    await page.route('**/api/bluesky', async (route: any) => {
+      queries.push(route.request().postDataJSON().q);
+      await route.fulfill({ json: { items: [{ source: 'Bluesky · Unverified', title: '@example.id · Bandung', link: 'https://bsky.app/profile/did:plc:abc/post/123', date: new Date().toISOString(), summary: '' }] } });
+    });
+    await page.fill('#search', 'Bandung');
+    await page.waitForSelector('#search-info:has-text("Press Enter")');
+    assert.equal(queries.length, 0);
+    await page.press('#search', 'Enter');
+    await waitForRows(page, 1);
+    assert.deepEqual(queries, ['Bandung']);
+    assert.match(await rows(page).first().innerText(), /Bluesky · Unverified/);
+    assert.equal(await rows(page).first().locator('[data-summarise]').count(), 0);
+    await page.fill('#search', '');
+    await waitForRows(page, 4);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
   it('a link into the news view draws the news at once', async () => {
     const { page, context, problems } = await open('/?news=1');
     await waitForRows(page, 4);

@@ -1,3 +1,4 @@
+import { searchBluesky } from './bluesky.ts';
 import sources from '../../src/data/sources.json';
 import { newsSources } from '../../src/lib/news-sources.ts';
 import { fetchFeedConditional, fetchWithRetry } from '../../src/lib/feeds.ts';
@@ -23,6 +24,7 @@ const READ_ONLY = new Set(['/reads.json', '/reads-head.json', '/reads.xml', '/ap
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
+    if (pathname === '/api/bluesky') return searchBluesky(request, env.BLUESKY_LIMIT);
 
     if (READ_ONLY.has(pathname) || ((pathname.startsWith(TOPIC_FEED_PREFIX) || pathname.startsWith(BLOG_FEED_PREFIX)) && pathname.endsWith('.xml'))) {
       const refused = readOnlyMethod(request);
