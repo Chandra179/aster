@@ -141,10 +141,10 @@ read only what News stored (no pages are fetched). To remove one you do not trus
 ### Optional Bluesky search
 
 Across Tech, News, Environment and their tags, typing searches local articles. Tags filter local articles
-while Bluesky matches appear first for the submitted words alone. Saved, source-filtered and single-story
-views stay local. Pressing Enter on a valid query in other views also sends the words
-to Bluesky via Aster's `POST /api/bluesky` with JSON `{"q":"Bandung"}`. Opening a shared search URL
-does not trigger an external search. As before, Aster's page URL includes the local search term.
+while Bluesky matches appear first for the submitted words alone. Saved and source-filtered views
+stay local. Pressing Enter on a valid query in other views also sends the words
+to Bluesky via Aster's `POST /api/bluesky` with JSON `{"q":"Bandung"}`. A shared search URL never
+automatically submits the typed query. As before, Aster's page URL includes the local search term.
 The Worker accepts at most eight plain words, 100 characters and 512 bytes of JSON. It normalizes Unicode
 and whitespace, fixes the upstream destination and search parameters, and uses the Cloudflare
 `BLUESKY_LIMIT` binding (12 requests per IP per minute per location). Missing binding disables remote search.
@@ -155,6 +155,12 @@ link-only results, groups shares of an identical destination (ignoring fragments
 in this sample. The response keeps the original item fields and adds discussion metadata with the
 author, cleaned text, optional external URL and title, account count and original post links.
 Aster lists up to ten Bluesky matches first in the same paginated list as articles. Save and read actions
-use the newest post in each group. Search responses are not cached or written to D1. Explicit saves still use Aster's normal saved-post behavior.
+use the newest post in each group. The Worker does not store searches. Explicit saves still use Aster's normal saved-post behavior.
+
+Opening a Top Story (including a shared story link) automatically looks up two or three public headline
+terms, favoring words shared by its articles. Matching discussions require at least two terms in the
+post or preview title. Successful story results, including empty lists, are reused in page memory for
+ten minutes. Only articles count toward coverage, Rising and summaries.
+
 There is no Bluesky cron or migration. Anonymous search depends on the provider. If unavailable, local
 results remain usable. No Bluesky credentials are configured.

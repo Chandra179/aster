@@ -182,6 +182,7 @@ function startSite(behaviour: Behaviour): Promise<Server> {
       if (behaviour.newsStatus !== 200) return reply(res, behaviour.newsStatus, { error: 'down' });
       return reply(res, 200, { items: behaviour.stories ? [...newsPosts(now), ...fillerNews(now), ...(behaviour.rising ? [risingPost(now)] : [])] : newsPosts(now), feeds: [] });
     }
+    if (path === '/api/bluesky') return reply(res, 200, { items: [] });
     if (path === '/api/news-vectors') return reply(res, 200, { vectors: behaviour.stories ? storyVectors(now, behaviour.rising) : {} });
     if (path === '/api/story-summary' && req.method === 'POST') {
       const body = await readBody(req);
@@ -799,6 +800,46 @@ describe('page script', { skip }, () => {
     await opened.page.locator('#story-sum').waitFor();
     return opened;
   }
+
+  it('adds matching discussions only after opening a story and reuses them without changing coverage', async () => {
+    const { page, context, problems } = await open('/', { stories: true, rising: true });
+    let requests = 0;
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('**/api/bluesky', async (route: any) => {
+      requests++;
+      const { q } = route.request().postDataJSON();
+      assert.match(q, /world headline/);
+      await pending;
+      const post = (text: string, id: string) => {
+        const link = 'https://bsky.app/profile/example.id/post/' + id;
+        return { link, title: text, source: 'Bluesky · Unverified', date: new Date(Date.now() - 5 * HOUR).toISOString(), summary: '',
+          discussion: { author: 'example.id', text, accounts: 1, posts: [{ author: 'example.id', link }] } };
+      };
+      const hit = post('World headline discussion', '1');
+      await route.fulfill({ json: { items: [hit, hit, post('World cup', '2')] } });
+    });
+    await waitForRows(page, 20);
+    await page.click('button[data-news]');
+    const card = page.locator('#news-stories li button').first();
+    const before = await card.innerText();
+    assert.match(before, /Rising/);
+    assert.equal(requests, 0);
+    await card.click();
+    await page.waitForSelector('#news-state-text:has-text("Searching Bluesky")');
+    await waitForRows(page, 3);
+    release();
+    await page.waitForSelector('#news-state-text:has-text("3 outlets · 1 Bluesky discussion · Unverified")');
+    await waitForRows(page, 4);
+    assert.match(await page.locator('#reads-list li').first().innerText(), /@example.id/);
+    assert.equal(await card.innerText(), before);
+    await card.click();
+    await card.click();
+    await waitForRows(page, 4);
+    assert.equal(requests, 1);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
 
   it('a story that gained outlets in the last hours is marked Rising, with how many it gained, and comes first', async () => {
     const { page, context, problems } = await openStory({ rising: true });

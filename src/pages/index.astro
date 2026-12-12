@@ -202,7 +202,7 @@ const tabBtn =
   import { decodeVector } from '../lib/stories.ts';
   import { firstReports, growthPoints, momentum, RISING_WINDOW_MS, type Momentum } from '../lib/story-momentum.ts';
   import { FOLLOW_TOPIC, matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
-  import { BLUESKY, normalizeSearch, type Discussion } from '../lib/bluesky.ts';
+  import { BLUESKY, matchesStory, normalizeSearch, storyQuery, type Discussion } from '../lib/bluesky.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
   import { hostAllowed } from '../lib/summary-hosts.ts';
   import { envTopics } from '../lib/environment-topics.ts';
@@ -1090,17 +1090,22 @@ const tabBtn =
         : newsOn
           ? newsMatches()
           : allItems.filter(matches);
-    if (!searching()) return items;
-    const local = ranked(items);
-    if (!social || social.query !== query || !canSearchSocial()) return local;
+    const local = searching() ? ranked(items) : items;
+    if (!social) return local;
+    if (social.story && searching()) {
+      const { links } = searchLinks(buildIndex(social.items, () => []), query);
+      const matches = new Set(links);
+      return [...social.items.filter((i) => matches.has(i.link)), ...local];
+    }
     const known = new Set(local.map((i) => i.link));
     return [...social.items.filter((i) => !known.has(i.link)), ...local];
   }
 
   const searching = () => queryTerms(query).length > 0;
 
-  // Only Enter sends the query off site. Tags filter local posts, never the external query.
-  let social: { query: string; controller: AbortController; items: Item[]; status: string } | undefined;
+  // Typed queries require Enter. Story searches send only public headline terms.
+  const storyCache = new Map<string, { expires: number; items: Item[] }>();
+  let social: { story?: string; query: string; controller: AbortController; items: Item[]; status: string } | undefined;
   const canSearchSocial = () => view !== 'saved' && !newsStory &&
     !noSources && !selected.size && !!normalizeSearch(query);
 
@@ -1109,17 +1114,39 @@ const tabBtn =
     social = undefined;
   }
 
-  async function submitSocial() {
-    if (!canSearchSocial()) return;
+  function syncSocial() {
+    const card = newsOn && newsStory && view !== 'saved' && !noSources && !selected.size
+      ? newsCards.find((c) => c.id === newsStory) : undefined;
+    if (!card) {
+      if (social && (social.story || social.query !== query || !canSearchSocial())) clearSocial();
+      return;
+    }
+    if (social?.story === card.id) return;
     clearSocial();
-    const state: NonNullable<typeof social> = { query, controller: new AbortController(), items: [], status: 'Searching Bluesky…' };
+    const q = storyQuery(card.headline, storyPosts(card).map((p) => p.title));
+    if (q) void submitSocial(card.id, q);
+  }
+
+  async function submitSocial(story?: string, q = query) {
+    if (!story && !canSearchSocial()) return;
+    clearSocial();
+    const state: NonNullable<typeof social> = { story, query: q, controller: new AbortController(), items: [], status: 'Searching Bluesky…' };
     social = state;
+    if (story) {
+      const now = Date.now();
+      for (const [key, entry] of storyCache) if (entry.expires <= now) storyCache.delete(key);
+      const cached = storyCache.get(q);
+      if (cached) {
+        state.items = cached.items;
+        state.status = '';
+        return;
+      }
+    } else render();
     let failure = 'network';
-    render();
     try {
       const response = await fetch('/api/bluesky', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ q: query }), signal: state.controller.signal,
+        body: JSON.stringify({ q }), signal: state.controller.signal,
       });
       if (response.status === 429) state.status = 'Bluesky search limit reached. Try again later.';
       else {
@@ -1127,7 +1154,16 @@ const tabBtn =
         if (!response.ok) throw new Error();
         const { items } = await response.json() as { items: Item[] };
         state.items = items.filter((i) => i.source === BLUESKY && i.link.startsWith('https://bsky.app/profile/'));
-        state.status = state.items.length ? '' : 'No recent Bluesky matches';
+        if (story) {
+          const seen = new Set<string>();
+          state.items = state.items.filter(({ link, discussion }) => {
+            if (!discussion || !matchesStory(q, discussion) || seen.has(link)) return false;
+            seen.add(link);
+            return true;
+          });
+          if (social === state) storyCache.set(q, { items: state.items, expires: Date.now() + 600_000 });
+        }
+        state.status = story || state.items.length ? '' : 'No recent Bluesky matches';
       }
     } catch {
       state.status = 'Bluesky unavailable (' + failure + '). Showing local results only.';
@@ -1443,14 +1479,15 @@ const tabBtn =
   }
 
   function render() {
-    if (social && (social.query !== query || !canSearchSocial())) clearSocial();
+    syncSocial();
     const base = baseItems();
     updateCounts(base);
     const filtered = view === 'read' ? base.filter((i) => isRead(read, i.link)) : view === 'unread' ? base.filter((i) => !isRead(read, i.link)) : [...base];
     const dir = sortDir === 'asc' ? 1 : -1;
     const key = (i: Item) => (view === 'saved' && saved[i.link] ? saved[i.link].at : Date.parse(i.date));
     const searchOn = searching();
-    if (!searchOn) filtered.sort((a, b) => dir * (key(a) - key(b)));
+    if (!searchOn) filtered.sort((a, b) =>
+      (social?.story ? Number(b.source === BLUESKY) - Number(a.source === BLUESKY) : 0) || dir * (key(a) - key(b)));
     const feedStatus = filtered.length ? '' : loadStatus();
     searchEmpty.hidden = !searchOn || !!filtered.length || !!feedStatus;
     searchEmptyTitle.textContent = `No posts match “${query}”`;
@@ -1599,7 +1636,10 @@ const tabBtn =
     if (picked) {
       const shown = storyPosts(picked);
       const outlets = new Set(shown.map((p) => p.source)).size;
-      $('news-state-text').textContent = `${shown.length} post${shown.length === 1 ? '' : 's'} about ${picked.headline} from ${outlets} outlet${outlets === 1 ? '' : 's'}`;
+      const discussions = social?.story === picked.id
+        ? ' · ' + (social.status || `${social.items.length} Bluesky discussion${social.items.length === 1 ? '' : 's'}${social.items.length ? ' · Unverified' : ''}`)
+        : '';
+      $('news-state-text').textContent = `${shown.length} post${shown.length === 1 ? '' : 's'} about ${picked.headline} from ${outlets} outlet${outlets === 1 ? '' : 's'}${discussions}`;
     }
     renderStory(picked);
   }
@@ -1842,7 +1882,7 @@ const tabBtn =
     searchInput.focus();
   }
   searchInput.addEventListener('input', () => {
-    clearSocial();
+    if (!social?.story) clearSocial();
     searchClear.hidden = !searchInput.value;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(applyQuery, 120);
