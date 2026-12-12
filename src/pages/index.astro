@@ -1,4 +1,5 @@
 ---
+import '../styles/reader.css';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { SITE_DESCRIPTION } from '../consts';
 import sources from '../data/sources.json';
@@ -31,7 +32,7 @@ const tabBtn =
 ---
 
 <BaseLayout description={SITE_DESCRIPTION} preload={['/reads-head.json', '/reads.json']}>
-  <div class="-mt-4 flex items-center justify-between gap-4">
+  <div slot="readerTabs" id="reader-tabs" class="flex items-center justify-between gap-4">
     <div id="view-tabs" role="tablist" aria-label="View" class="flex gap-3 sm:gap-5">
       <button id="tab-all" type="button" role="tab" data-label="All" aria-selected="true" class={tabBtn}>All</button>
       <button id="tab-read" type="button" role="tab" data-label="Read" aria-selected="false" tabindex="-1" class={tabBtn}>Read</button>
@@ -71,69 +72,108 @@ const tabBtn =
     </div>
   </div>
 
-  <div role="search" class="relative mt-1">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" class="pointer-events-none absolute left-3.5 top-3.5 text-zinc-500 dark:text-zinc-400"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input id="search" type="search" maxlength="100" aria-label="Search posts" placeholder="Search posts" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" class="h-12 w-full rounded-xl border border-zinc-300 bg-white pl-11 pr-11 text-base text-zinc-900 placeholder:text-zinc-500 [&::-webkit-search-cancel-button]:hidden dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-400" />
-    <button id="search-clear" type="button" hidden aria-label="Clear search" class="absolute right-0.5 top-0.5 inline-flex h-11 w-11 items-center justify-center rounded-lg text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>
+  <div slot="readerSearch" id="reader-search" class="flex items-center gap-2">
+    <div role="search" class="relative min-w-0 flex-1">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" class="pointer-events-none absolute left-3.5 top-3.5 text-zinc-500 dark:text-zinc-400"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search" type="search" maxlength="100" aria-label="Search posts" placeholder="Search posts" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" class="h-12 w-full rounded-xl border border-zinc-300 bg-white pl-11 pr-11 text-base text-zinc-900 placeholder:text-zinc-500 [&::-webkit-search-cancel-button]:hidden dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-400" />
+      <button id="search-clear" type="button" hidden aria-label="Clear search" class="absolute right-0.5 top-0.5 inline-flex h-11 w-11 items-center justify-center rounded-lg text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <button type="button" id="filters" aria-haspopup="dialog" class="inline-flex items-center gap-2 rounded-full border border-zinc-200 px-4 py-2.5 text-sm font-semibold dark:border-zinc-700">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
+      Filters
     </button>
   </div>
-  <p id="search-info" role="status" class="mt-3 text-sm text-zinc-600 empty:hidden dark:text-zinc-400"></p>
 
   <div id="category-bar" class="mt-3">
     <div id="category-chips" class="chips-fade -mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" role="group" aria-label="Filter by category"></div>
   </div>
 
-  <div id="source-bar" hidden class="mt-3">
-    <div class="flex items-start gap-2">
-      <div id="source-chips" class="min-w-0 flex-1" role="group" aria-label="Filter by source"></div>
-      <button id="source-more" type="button" hidden aria-expanded="false" aria-controls="source-chips" class={sourceToggle}>
-        More
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-      </button>
-    </div>
-    <div id="source-less-row" hidden class="mt-1 flex justify-end">
-      <button id="source-less" type="button" aria-expanded="true" aria-controls="source-chips" class={sourceToggle}>
-        Show fewer
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
-      </button>
-    </div>
-  </div>
-
-  <div id="news-bar" hidden class="mt-3">
-    <div id="story-filters" hidden class="flex flex-wrap items-center justify-between gap-2">
-      <div id="story-modes" class="flex items-center gap-1" role="group" aria-label="Top story type"></div>
-      <details id="region-chooser" class="relative ml-auto">
-        <summary id="region-label" class="cursor-pointer rounded-lg px-2 py-2 text-sm font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800">Regions</summary>
-        <fieldset id="story-regions" class="absolute right-0 z-20 mt-1 min-w-48 rounded-xl border border-zinc-200 bg-white p-2 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
-          <legend class="sr-only">Social discovery regions</legend>
-          <p class="px-3 py-1 text-xs text-zinc-500">Social discovery</p>
-        </fieldset>
-      </details>
-    </div>
-    <p id="news-note" class="mt-2 text-sm text-zinc-600 empty:hidden dark:text-zinc-400"></p>
-    <ul id="news-stories" aria-label="Top stories" class="thin-scroll mt-2 flex snap-x gap-3 overflow-x-auto pb-2 empty:hidden"></ul>
-    <div id="news-state-box" hidden class="mt-3 flex flex-wrap items-center justify-between gap-3 py-1 pl-0.5 pr-1 text-sm text-zinc-600 dark:text-zinc-400">
-      <span id="news-state-text" role="status" class="min-w-0 flex-1 basis-full sm:basis-auto"></span>
-      <div class="flex shrink-0 items-center gap-2">
-        <button id="story-sum" type="button" class="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 text-sm font-semibold text-zinc-900 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-800"></button>
+  <div id="reader-columns">
+    <section aria-labelledby="stories-heading" id="news-bar" hidden>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="stories-heading" class="reader-heading">Top stories</h2>
+        <div id="story-filters" hidden>
+          <div id="story-modes" class="flex items-center" role="group" aria-label="Top story type"></div>
+        </div>
       </div>
-    </div>
-    <div id="story-panel" hidden></div>
+      <p id="news-note" class="mt-2 text-sm text-zinc-600 empty:hidden dark:text-zinc-400"></p>
+      <ul id="news-stories" aria-label="Top stories" class="mt-3 flex snap-x gap-3 overflow-x-auto empty:hidden"></ul>
+    </section>
+    <section id="reader-feed" aria-labelledby="feed-heading">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 id="feed-heading" class="reader-heading">Feed</h2>
+        <span id="feed-count" class="text-sm text-zinc-600 dark:text-zinc-400"></span>
+      </div>
+      <p id="search-info" role="status" class="text-sm text-zinc-600 empty:hidden dark:text-zinc-400"></p>
+
+      <div id="source-bar" hidden class="mt-3">
+        <div class="flex items-start gap-2">
+          <div id="source-chips" class="min-w-0 flex-1" role="group" aria-label="Filter by source"></div>
+          <button id="source-more" type="button" hidden aria-expanded="false" aria-controls="source-chips" class={sourceToggle}>
+            More
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
+        <div id="source-less-row" hidden class="mt-1 flex justify-end">
+          <button id="source-less" type="button" aria-expanded="true" aria-controls="source-chips" class={sourceToggle}>
+            Show fewer
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="news-state-box" hidden class="mt-3 flex flex-wrap items-center justify-between gap-3 py-1 pl-0.5 pr-1 text-sm text-zinc-600 dark:text-zinc-400">
+        <span id="news-state-text" role="status" class="min-w-0 flex-1 basis-full sm:basis-auto"></span>
+        <div class="flex shrink-0 items-center gap-2">
+          <button id="story-sum" type="button" class="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 text-sm font-semibold text-zinc-900 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-800"></button>
+        </div>
+      </div>
+      <div id="story-panel" hidden></div>
+
+      <p id="reads-status" class="mt-4 whitespace-pre-line rounded-xl bg-zinc-50 px-4 py-10 text-center text-zinc-600 empty:hidden dark:bg-zinc-900 dark:text-zinc-400" role="status">Loading posts…</p>
+      <div id="search-empty" hidden class="mt-4 rounded-xl bg-zinc-50 px-4 py-10 text-center dark:bg-zinc-900">
+        <p id="search-empty-title" class="font-semibold text-zinc-900 [overflow-wrap:anywhere] dark:text-zinc-100"></p>
+        <p class="mt-2 text-[15px] text-zinc-600 dark:text-zinc-400">Check the spelling, try a shorter word, or change the tab or topic filters.</p>
+        <button id="search-empty-clear" type="button" class="mt-5 h-11 rounded-full bg-zinc-900 px-5 text-[15px] font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">Clear search</button>
+      </div>
+      <ul id="reads-list" class="mt-4 empty:hidden divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
+      <p class="mt-4 hidden text-center text-xs text-zinc-500 sm:block dark:text-zinc-400">Keys: j and k move · s save · m read · o open</p>
+      <div id="more-posts" hidden class="mt-6">
+        <button id="load-more" type="button" class="min-h-12 w-full rounded-xl border border-zinc-300 bg-white text-[15px] font-semibold text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"></button>
+        <p id="shown-info" class="mt-3 text-center text-sm text-zinc-600 dark:text-zinc-400"></p>
+      </div>
+
+    </section>
   </div>
 
-  <p id="reads-status" class="mt-4 whitespace-pre-line rounded-xl bg-zinc-50 px-4 py-10 text-center text-zinc-600 empty:hidden dark:bg-zinc-900 dark:text-zinc-400" role="status">Loading posts…</p>
-  <div id="search-empty" hidden class="mt-4 rounded-xl bg-zinc-50 px-4 py-10 text-center dark:bg-zinc-900">
-    <p id="search-empty-title" class="font-semibold text-zinc-900 [overflow-wrap:anywhere] dark:text-zinc-100"></p>
-    <p class="mt-2 text-[15px] text-zinc-600 dark:text-zinc-400">Check the spelling, try a shorter word, or change the tab or topic filters.</p>
-    <button id="search-empty-clear" type="button" class="mt-5 h-11 rounded-full bg-zinc-900 px-5 text-[15px] font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">Clear search</button>
-  </div>
-  <ul id="reads-list" class="mt-4 empty:hidden divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
-  <p class="mt-4 hidden text-center text-xs text-zinc-500 sm:block dark:text-zinc-400">Keys: j and k move · s save · m read · o open</p>
-  <div id="more-posts" hidden class="mt-6">
-    <button id="load-more" type="button" class="min-h-12 w-full rounded-xl border border-zinc-300 bg-white text-[15px] font-semibold text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"></button>
-    <p id="shown-info" class="mt-3 text-center text-sm text-zinc-600 dark:text-zinc-400"></p>
-  </div>
+  <dialog id="feed-filters" aria-labelledby="filters-title" class="m-auto w-full max-w-sm rounded-2xl bg-white p-6 text-zinc-900 backdrop:bg-black/40 dark:bg-zinc-900 dark:text-zinc-100">
+    <form method="dialog" class="grid gap-5">
+      <div class="flex items-center justify-between">
+        <h2 id="filters-title" class="reader-heading">Filters</h2>
+        <button value="cancel" aria-label="Close filters" class="size-10 text-2xl">×</button>
+      </div>
+      <label class="grid gap-2 font-semibold">Content
+        <select id="feed-kind" class="rounded-xl border border-zinc-300 p-3 font-normal dark:bg-zinc-900">
+          <option value="all">All content</option><option value="articles">Articles</option><option value="social">Bluesky posts</option>
+        </select>
+      </label>
+      <label class="grid gap-2 font-semibold">Sort by
+        <select id="feed-order" class="rounded-xl border border-zinc-300 p-3 font-normal dark:bg-zinc-900">
+          <option value="default">Bluesky first</option><option value="latest">Latest</option><option value="oldest">Oldest</option>
+        </select>
+      </label>
+      <fieldset id="story-regions" class="flex flex-wrap">
+        <legend class="font-semibold">Social discovery regions</legend>
+      </fieldset>
+      <fieldset id="filter-sources" class="max-h-44 overflow-auto"><legend class="font-semibold">Sources</legend></fieldset>
+      <div class="flex justify-between">
+        <button type="reset">Reset</button>
+        <button value="apply" class="rounded-full bg-zinc-900 px-5 py-3 font-semibold text-white dark:bg-white dark:text-zinc-900">Apply filters</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="sources-sheet" aria-labelledby="sources-title" class="m-0 mt-auto w-full max-w-full rounded-t-2xl bg-white p-0 text-zinc-900 backdrop:bg-black/50 sm:m-auto sm:max-w-md sm:rounded-2xl dark:bg-zinc-900 dark:text-zinc-100">
     <div class="flex items-center justify-between pl-5 pr-2 pt-3">
@@ -850,7 +890,7 @@ const tabBtn =
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
-  // The button in the story bar and the panel under it, for the picked story (none: both hidden by the bar).
+  // Keep the summary with the feed when the story list moves to the desktop sidebar.
   function renderStory(picked: StoryCard | undefined) {
     if (!picked) {
       storyPanelEl.hidden = true;
@@ -913,11 +953,11 @@ const tabBtn =
     }
   });
 
-  const BLUE = ['text-blue-700', 'dark:text-blue-400'];
+  const ACTIVE = ['text-zinc-900', 'dark:text-zinc-100'];
   const GREY = ['text-zinc-600', 'dark:text-zinc-400'];
   const setTint = (node: Element, on: boolean) => {
-    node.classList.remove(...(on ? GREY : BLUE));
-    node.classList.add(...(on ? BLUE : GREY));
+    node.classList.remove(...(on ? GREY : ACTIVE));
+    node.classList.add(...(on ? ACTIVE : GREY));
   };
 
   function applyRowState(li: HTMLElement) {
@@ -926,7 +966,7 @@ const tabBtn =
     const title = li.querySelector('h3 a')!;
     title.classList.toggle('text-zinc-900', !done);
     title.classList.toggle('dark:text-zinc-100', !done);
-    title.classList.toggle('font-semibold', !done);
+    title.classList.toggle('font-bold', !done && !li.hasAttribute('data-social'));
     title.classList.toggle('text-zinc-500', done);
     title.classList.toggle('dark:text-zinc-400', done);
     li.querySelector('[data-summary]')?.classList.toggle('opacity-90', done);
@@ -1094,7 +1134,14 @@ const tabBtn =
   }
 
   // What the current tab lists, before the read/unread split: the feed under its filters, or saved posts.
+  let feedKind = 'all';
+  let chronological = false;
   function baseItems(): Item[] {
+    const items = combinedItems();
+    return feedKind === 'all' ? items : items.filter(i => (i.source === BLUESKY) === (feedKind === 'social'));
+  }
+
+  function combinedItems(): Item[] {
     const items =
       view === 'saved'
         ? Object.entries(saved).filter(([link]) => isHttpUrl(link)).map(([link, s]) => {
@@ -1219,6 +1266,13 @@ const tabBtn =
 
   const trustMap: TrustMap = JSON.parse($('trust-meta').textContent ?? '{}');
 
+  function blueskyIcon() {
+    const icon = el('span', 'inline-flex shrink-0');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 11C10 7 4 1 1.7 2.5 0 3.6 1.1 10 2 11c1 1.4 3.4 1.9 5.6 1.6C1 13.8 5 20.1 8.1 21c2 .6 3.3-2 3.9-4 .6 2 1.9 4.6 3.9 4C19 20 23 13.8 16.4 12.6c2.2.3 4.6-.2 5.6-1.6.9-1 2-7.4.3-8.5C20 1 14 7 12 11Z"/></svg>';
+    return icon;
+  }
+
   function renderItem(item: Item) {
     const followed = followedWord(item);
     const li = el('li', `${followed ? 'border-l-2 border-amber-500 py-4 pl-3' : 'py-4'} outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-500`);
@@ -1236,7 +1290,7 @@ const tabBtn =
       name.classList.add('[overflow-wrap:anywhere]');
       meta1.classList.add('flex-wrap', 'gap-y-0');
       setMarked(name, '@' + discussion.author);
-      meta1.append(name, el('span', 'text-xs', 'Unverified'), el('span', 'shrink-0 text-xs', when));
+      meta1.append(blueskyIcon(), name, el('span', 'text-xs', 'Unverified'), el('span', 'shrink-0 text-xs', when));
     } else {
       setMarked(name, item.source);
       meta1.append(logoEl(item.source), name, el('span', '', when));
@@ -1259,11 +1313,12 @@ const tabBtn =
     }
     const metaRow = el('div', 'flex items-center justify-between gap-2');
     metaRow.append(meta1, buttons);
-    const heading = el('h3', 'text-lg leading-snug tracking-tight [overflow-wrap:anywhere]');
+    const heading = el('h3', 'text-[23px] md:text-[26px] leading-tight tracking-tight [overflow-wrap:anywhere]');
     const link = document.createElement('a');
     link.className = 'no-underline hover:underline';
     if (discussion) {
-      heading.className = 'text-base leading-snug [overflow-wrap:anywhere]';
+      li.dataset.social = '';
+      heading.className = 'text-base md:text-[17px] font-normal leading-relaxed [overflow-wrap:anywhere]';
       li.classList.remove('py-4');
       li.classList.add('py-3');
     }
@@ -1505,19 +1560,18 @@ const tabBtn =
     const dir = sortDir === 'asc' ? 1 : -1;
     const key = (i: Item) => (view === 'saved' && saved[i.link] ? saved[i.link].at : Date.parse(i.date));
     const searchOn = searching();
-    if (!searchOn) filtered.sort((a, b) =>
-      (social?.story ? Number(b.source === BLUESKY) - Number(a.source === BLUESKY) : 0) || dir * (key(a) - key(b)));
+    if (chronological || !searchOn) filtered.sort((a, b) =>
+      (!chronological && social?.story ? Number(b.source === BLUESKY) - Number(a.source === BLUESKY) : 0) || dir * (key(a) - key(b)));
     const feedStatus = filtered.length ? '' : loadStatus();
     searchEmpty.hidden = !searchOn || !!filtered.length || !!feedStatus;
     searchEmptyTitle.textContent = `No posts match “${query}”`;
-    const scope = [{ all: 'All', read: 'Read', unread: 'Unread', saved: 'Saved' }[view], ...(view === 'saved' ? [] : newsOn ? [laneName(newsLane)] : [...chosen])].join(' · ');
-    const hasSocial = !!social && filtered.some((i) => i.source === BLUESKY);
-    const order = hasSocial ? 'Bluesky first · Unverified' : 'best match first';
-    const count = searchOn && filtered.length
-      ? `${closeMatches && !hasSocial ? 'Close matches: ' : ''}${filtered.length} result${filtered.length === 1 ? '' : 's'} in ${scope} · ${order}`
-      : '';
-    const message = canSearchSocial() ? social?.status ?? 'Press Enter to also search Bluesky' : '';
-    searchInfo.textContent = [count, message].filter(Boolean).join(' · ');
+    const hasSocial = !!social && filtered.some(i => i.source === BLUESKY);
+    $('feed-count').textContent = filtered.length ? filtered.length + (filtered.length === 1 ? ' result' : ' results') : '';
+    const searchOrder = hasSocial && !chronological ? 'Bluesky first · Unverified' : closeMatches ? 'Close matches' : '';
+    $('filters').setAttribute('aria-pressed', String(feedKind !== 'all' || chronological || noSources || selected.size > 0 || (canDiscover() && storyPrefs.regions.length < regions.length)));
+    const message = canSearchSocial() ? social?.status ?? 'Press Enter to also search Bluesky' :
+      feedKind === 'social' && !social && view !== 'saved' ? 'Search and press Enter or open a story to see Bluesky posts.' : '';
+    searchInfo.textContent = [searchOn && filtered.length ? searchOrder : '', message].filter(Boolean).join(' · ');
     status.textContent = feedStatus || (filtered.length || searchOn || (selectedTopic && social?.status) ? '' : emptyStatus(base));
     list.replaceChildren(...filtered.slice(0, visible).map(renderItem));
     const remaining = filtered.length - visible;
@@ -1643,8 +1697,8 @@ const tabBtn =
       }
       const counts = `${data.discussions} discussion${data.discussions === 1 ? '' : 's'} · ${data.accounts} account${data.accounts === 1 ? '' : 's'}`;
       const badges = el('span', 'flex flex-wrap items-center gap-1.5');
-      badges.append(el('span', 'rounded bg-sky-50 px-1.5 py-0.5 text-xs font-semibold text-sky-800 dark:bg-sky-950 dark:text-sky-200', '🦋 Discussed'));
-      if (data.trending) badges.append(el('span', 'rounded bg-orange-50 px-1.5 py-0.5 text-xs font-semibold text-orange-800 dark:bg-orange-950 dark:text-orange-200', '🔥 Trending'));
+      badges.append(el('span', 'rounded bg-sky-50 px-1.5 py-0.5 text-xs font-semibold text-sky-800 dark:bg-sky-950 dark:text-sky-200', 'Discussed'));
+      if (data.trending) badges.append(el('span', 'rounded bg-orange-50 px-1.5 py-0.5 text-xs font-semibold text-orange-800 dark:bg-orange-950 dark:text-orange-200', 'Trending'));
       row.title = 'Sample of up to 25 recent Bluesky posts in the last day. Trending requires at least 5 accounts in the last hour and twice the previous hour’s count.';
       row.append(badges, el('span', 'text-xs text-zinc-600 dark:text-zinc-400', 'Bluesky · ' + counts));
       btn.setAttribute('aria-label', btn.getAttribute('aria-label') + ', Discussed on Bluesky, ' + counts + (data.trending ? ', Trending' : ''));
@@ -1703,31 +1757,22 @@ const tabBtn =
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.value = region.id;
+    input.defaultChecked = true;
     input.checked = storyPrefs.regions.includes(region.id);
     input.addEventListener('change', () => {
-      const ids = [...regionControls.querySelectorAll<HTMLInputElement>('input:checked')].map((i) => i.value);
-      if (!ids.length) { input.checked = true; return; }
-      storyPrefs.regions = ids;
-      setStoryFilter();
+      if (!regionControls.querySelector('input:checked')) input.checked = true;
     });
     label.append(input, region.label);
     regionControls.append(label);
   }
-  const chooser = $('region-chooser') as HTMLDetailsElement;
-  document.addEventListener('click', (e) => {
-    if (chooser.open && !chooser.contains(e.target as Node)) chooser.open = false;
-  });
-  chooser.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { chooser.open = false; $('region-label').focus(); }
-  });
   function topicLine(t: Topic) {
     return `Bluesky · ${t.discussions} discussion${t.discussions === 1 ? '' : 's'} · ${t.accounts} accounts`;
   }
   function topicBadge(t: Topic) {
     const group = el('span', 'flex flex-col gap-1.5');
     const badges = el('span', 'flex flex-wrap gap-1.5 text-xs font-semibold');
-    badges.append(el('span', 'rounded bg-sky-50 px-1.5 py-0.5 text-sky-800 dark:bg-sky-950 dark:text-sky-200', '🦋 Discussed'));
-    if (t.trending) badges.append(el('span', 'rounded bg-orange-50 px-1.5 py-0.5 text-orange-800 dark:bg-orange-950 dark:text-orange-200', '🔥 Trending'));
+    badges.append(el('span', 'rounded bg-sky-50 px-1.5 py-0.5 text-sky-800 dark:bg-sky-950 dark:text-sky-200', 'Discussed'));
+    if (t.trending) badges.append(el('span', 'rounded bg-orange-50 px-1.5 py-0.5 text-orange-800 dark:bg-orange-950 dark:text-orange-200', 'Trending'));
     group.append(badges, el('span', 'text-xs text-zinc-600 dark:text-zinc-400', topicLine(t)));
     return group;
   }
@@ -1740,6 +1785,7 @@ const tabBtn =
       el('span', 'text-sm font-semibold text-amber-800 dark:text-amber-300', 'Bluesky · Unverified'),
       topicBadge(t), el('span', 'text-xs text-zinc-600 dark:text-zinc-400', 'Updated ' + ago(Date.now(), t.latest)));
     btn.addEventListener('click', () => {
+      feedKind = 'all';
       selectedTopic = selectedTopic?.id === t.id ? undefined : t;
       newsStory = '';
       resumeSummary = false;
@@ -1802,6 +1848,7 @@ const tabBtn =
       el('span', 'text-xs text-zinc-600 dark:text-zinc-400', `Started ${ago(now, c.firstAt)} · updated ${ago(now, c.latestAt)}`),
     );
     btn.addEventListener('click', () => {
+      feedKind = 'all';
       selectNewsStory(newsStory === c.id ? '' : c.id);
       selectedTopic = newsStory ? topic : undefined;
       visible = PAGE_SIZE;
@@ -1814,6 +1861,8 @@ const tabBtn =
   function renderNewsBar() {
     newsBar.hidden = !newsOn || view === 'saved';
     if (newsBar.hidden) {
+      newsStateBox.hidden = true;
+      renderStory(undefined);
       return;
     }
     // Rising stories come first; the order of the others is kept.
@@ -1825,9 +1874,6 @@ const tabBtn =
     const enabled = canDiscover();
     $('story-filters').hidden = !enabled;
     const mode = enabled ? storyPrefs.mode : 'News';
-    chooser.hidden = mode === 'News';
-    $('region-label').textContent = storyPrefs.regions.length === regions.length ? 'Regions' :
-      regions.filter((r) => storyPrefs.regions.includes(r.id)).map((r) => r.label).join(', ');
     for (const b of $('story-modes').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.storyMode === mode));
     if (enabled && mode !== 'News') void loadDiscovery();
     const topics = discovered.filter((t) => nowMs - t.latest < windowMs && t.regions.some((id) => storyPrefs.regions.includes(id)));
@@ -1845,6 +1891,7 @@ const tabBtn =
       const rising = entries.filter(({ card }) => card && risingIds.has(card.id)).length;
       newsNote.textContent = 'Top stories · News coverage and recent Bluesky discussions' + (rising ? ' · ' + rising + ' rising' : '');
     }
+    newsNote.classList.toggle('sr-only', entries.length > 0);
     newsStoriesEl.replaceChildren(...entries.map(({ card, topic }) => card ? newsStoryCard(card, topic) : topicCard(topic!)));
     const picked = newsCards.find((c) => c.id === newsStory);
     newsStateBox.hidden = !picked && !selectedTopic;
@@ -1966,12 +2013,14 @@ const tabBtn =
     btn.dataset.source = source;
     btn.setAttribute('aria-label', source || 'All sources');
     btn.title = source || 'All sources';
-    if (source) {
+    if (source === BLUESKY) {
+      btn.append(blueskyIcon(), 'Bluesky');
+    } else if (source) {
       const disc = el('span', 'src-disc');
       disc.setAttribute('aria-hidden', 'true');
       disc.append(logoEl(source, 'h-5 w-5'));
       btn.append(disc, el('span', 'src-name', source));
-    } else btn.append('All', el('span', 'src-all-more', newsOn ? laneName(newsLane).toLowerCase() : 'tech'));
+    } else btn.append('All sources');
     return btn;
   }
 
@@ -1999,8 +2048,10 @@ const tabBtn =
   }
 
   function buildSourceRail() {
-    const infos = railSources();
-    sourceBar.hidden = view === 'saved' || infos.length < 2;
+    const infos = [...railSources()];
+    const showBluesky = !!social?.items.length || feedKind === 'social';
+    if (showBluesky) infos.unshift({source: BLUESKY, count: social?.items.length ?? 0});
+    sourceBar.hidden = view === 'saved' || (!showBluesky && infos.length < 2);
     if (sourceBar.hidden) return;
     // A different topic or set of sources starts closed. Closed, the chosen sources lead the row so they are never
     // hidden past the edge; they only move when the row is rebuilt, not under the finger as one is tapped.
@@ -2018,7 +2069,8 @@ const tabBtn =
     sourceChips.className = `min-w-0 flex-1 ${sourcesOpen ? 'src-rows' : 'src-list src-closed'}`;
     for (const btn of sourceChips.querySelectorAll('button')) {
       const name = btn.dataset.source ?? '';
-      btn.setAttribute('aria-pressed', String(!noSources && (name ? selected.has(name) : !selected.size)));
+      btn.setAttribute('aria-pressed', String(name === BLUESKY ? feedKind === 'social' :
+        feedKind !== 'social' && !noSources && (name ? selected.has(name) : !selected.size)));
     }
     sourceMore.setAttribute('aria-label', `Show all ${infos.length} sources`);
     fitSourceRail();
@@ -2057,10 +2109,72 @@ const tabBtn =
     const btn = (e.target as Element).closest('button');
     if (!btn) return;
     const name = btn.dataset.source ?? '';
+    if (name === BLUESKY || (!name && feedKind !== 'all')) {
+      feedKind = name && feedKind !== 'social' ? 'social' : 'all';
+      selected.clear();
+      noSources = false;
+      visible = PAGE_SIZE;
+      render();
+      return;
+    }
+    feedKind = 'all';
     if (name) selected = toggleSource(selected, railSources().map((s) => s.source), name, noSources);
     else selected.clear();
     noSources = false;
     selectNewsStory();
+    visible = PAGE_SIZE;
+    go();
+  });
+
+  const filtersDialog = $<HTMLDialogElement>('feed-filters');
+  const kindInput = $<HTMLSelectElement>('feed-kind');
+  const orderInput = $<HTMLSelectElement>('feed-order');
+  const filterSources = $('filter-sources');
+  $('filters').addEventListener('click', () => {
+    regionControls.hidden = !canDiscover() || view === 'saved' || storyPrefs.mode === 'News';
+    for (const input of regionControls.querySelectorAll('input')) {
+      input.checked = storyPrefs.regions.includes(input.value);
+    }
+    kindInput.value = feedKind;
+    orderInput.value = chronological ? (sortDir === 'asc' ? 'oldest' : 'latest') : 'default';
+    filterSources.hidden = view === 'saved';
+    filterSources.replaceChildren(el('legend', 'font-semibold', 'Sources'));
+    if (!filterSources.hidden) {
+      for (const {source} of railSources()) {
+        const label = el('label', 'flex items-center gap-2 py-2 text-sm');
+        const input = el('input');
+        input.type = 'checkbox';
+        input.value = source;
+        input.defaultChecked = true;
+        input.checked = !noSources && (!selected.size || selected.has(source));
+        label.append(input, source);
+        filterSources.append(label);
+      }
+    }
+    filtersDialog.showModal();
+  });
+  filtersDialog.querySelector('form')!.addEventListener('submit', e => {
+    if (e.submitter?.getAttribute('value') !== 'apply') return;
+    const regionIds = [...regionControls.querySelectorAll<HTMLInputElement>('input:checked')].map(i => i.value);
+    const regionsChanged = !regionControls.hidden && regionIds.join() !== storyPrefs.regions.join();
+    feedKind = kindInput.value;
+    chronological = orderInput.value !== 'default';
+    sortDir = orderInput.value === 'oldest' ? 'asc' : 'desc';
+    const options = [...filterSources.querySelectorAll('input')];
+    if (feedKind === 'social') {
+      noSources = false;
+      selected.clear();
+    } else if (options.length) {
+      const checked = options.filter(i => i.checked);
+      noSources = !checked.length;
+      selected = new Set(checked.length === options.length ? [] : checked.map(i => i.value));
+    }
+    if (selected.size || noSources) selectNewsStory();
+    if (regionsChanged) {
+      storyPrefs.regions = regionIds;
+      setStoryFilter();
+      return;
+    }
     visible = PAGE_SIZE;
     go();
   });
@@ -2092,6 +2206,7 @@ const tabBtn =
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   function applyQuery() {
     clearTimeout(searchTimer);
+    if (feedKind === 'social' && !searchInput.value.trim() && !social?.story) feedKind = 'all';
     query = searchInput.value.trim();
     visible = PAGE_SIZE;
     render();
@@ -2568,26 +2683,6 @@ const tabBtn =
   .src-closed::-webkit-scrollbar { display: none; }
   .src-rows { display: flex; flex-direction: column; gap: 8px; overflow-x: auto; padding: 5px 5px 12px; margin: -5px; scrollbar-width: thin; scrollbar-color: #a1a1aa transparent; mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
   .src-row { display: flex; gap: 8px; width: max-content; min-width: 100%; }
-  .src-chip { display: inline-flex; align-items: center; gap: 10px; flex: none; height: 2.75rem; padding: 0 1rem 0 5px; border: 1px solid var(--color-zinc-200, #e4e4e7); border-radius: 9999px; background: #fff; color: var(--color-zinc-700, #3f3f46); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-  .src-chip:hover { background: var(--color-zinc-100, #f4f4f5); }
-  .src-all { gap: 0.3em; padding: 0 1.25rem; font-size: 15px; }
-  .src-disc { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px; border-radius: 9999px; background: var(--color-zinc-100, #f4f4f5); }
-  .src-chip:hover .src-disc { background: #fff; }
-  .src-chip[aria-pressed='true'] { border-color: var(--color-accent, #4f46e5); box-shadow: 0 0 0 1px var(--color-accent, #4f46e5); background: color-mix(in oklch, var(--color-accent, #4f46e5) 10%, #fff); color: #312e81; font-weight: 600; }
-  .src-chip[aria-pressed='true'] .src-disc { background: #fff; }
-  .dark .src-chip { border-color: var(--color-zinc-700, #3f3f46); background: var(--color-zinc-900, #18181b); color: var(--color-zinc-300, #d4d4d8); }
-  .dark .src-chip:hover { background: var(--color-zinc-800, #27272a); }
-  .dark .src-disc, .dark .src-chip:hover .src-disc { background: var(--color-zinc-800, #27272a); }
-  .dark .src-chip[aria-pressed='true'] { border-color: var(--color-accent-dark, #a5b4fc); box-shadow: 0 0 0 1px var(--color-accent-dark, #a5b4fc); background: color-mix(in oklch, var(--color-accent-dark, #a5b4fc) 15%, #09090b); color: #e0e7ff; }
-  .dark .src-chip[aria-pressed='true'] .src-disc { background: var(--color-zinc-700, #3f3f46); }
-  /* Phones: the closed row scrolls sideways like the topic row, and only a chosen source keeps its name, so more fit. */
-  @media (max-width: 639.98px) {
-    .src-closed { margin-left: -16px; padding-left: 16px; }
-    .src-closed .src-all { padding: 0 1rem; }
-    .src-closed .src-all-more { display: none; }
-    .src-closed .src-chip:not(.src-all):not([aria-pressed='true']) { gap: 0; padding: 0 4px; }
-    .src-closed .src-chip:not(.src-all):not([aria-pressed='true']) .src-name { display: none; }
-  }
 </style>
 
 <style>
