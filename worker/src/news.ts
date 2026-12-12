@@ -17,7 +17,7 @@ import { utcDay } from './usage.ts';
 // one source per five minutes. News is read every few minutes, its feeds are long, and nothing in it needs to outlive four
 // days.
 
-// Every two minutes, one feed: a lap of the news, environment and invention feeds (about 45) is about 1.5 hours. Its own cron, so it gets its own CPU budget.
+// Every two minutes, one feed: a lap of the news and environment feeds (39) takes 78 minutes when all are due. Its own cron, so it gets its own CPU budget.
 export const NEWS_CRON = '*/2 * * * *';
 // A news feed lists the newest posts first and is read often, so only the start of it is parsed. Guardian and New York
 // Times feeds take 8 to 10 ms to parse whole and 3 ms at this size, against the 10 ms a scheduled run may use.
@@ -222,14 +222,13 @@ export async function serveNews(
   }))!;
 }
 
-// One feed per lane for readers: /reads/news.xml, /reads/environment.xml and /reads/invention.xml, the newest RSS_ITEMS posts of
+// One feed per lane for readers: /reads/news.xml, /reads/environment.xml, the newest RSS_ITEMS posts of
 // the last NEWS_WINDOW_HOURS, from the same table as the page. Kept at the edge for five minutes like /api/news. 404 where
 // news is not set up; a lane with no posts yet is an empty feed that is only cached for a minute.
-export const LANE_FEED_PATHS: Record<string, Lane> = { '/reads/news.xml': 'news', '/reads/environment.xml': 'environment', '/reads/invention.xml': 'invention' };
+export const LANE_FEED_PATHS: Record<string, Lane> = { '/reads/news.xml': 'news', '/reads/environment.xml': 'environment' };
 const LANE_TITLES: Record<Lane, [string, string]> = {
   news: ['Reads: News', 'Latest general news from the outlets Reads follows.'],
   environment: ['Reads: Environment', 'Latest environment and climate news from the outlets Reads follows.'],
-  invention: ['Reads: Invention', 'Latest posts about inventions and engineering from the outlets Reads follows.'],
 };
 
 export async function serveLaneRss(

@@ -340,7 +340,7 @@ describe('page script', { skip }, () => {
     // The full list replaces the short list the page first drew.
     await page.waitForFunction(() => document.querySelector('#load-more') && !(document.querySelector('#more-posts') as HTMLElement).hidden);
     const chips = await page.locator('#category-chips button:visible').allTextContents();
-    assert.deepEqual(chips.map((c: string) => c.trim()), ['Tech', 'News', 'Environment', 'Invention', 'AI and ML', 'Infrastructure']);
+    assert.deepEqual(chips.map((c: string) => c.trim()), ['Tech', 'News', 'Environment', 'AI and ML', 'Infrastructure']);
     assert.equal(await pressed(page, '#category-chips button'), 'true', 'Tech is pressed while no topic is chosen');
     assert.equal(await page.locator('#reads-status').innerText(), '');
     await page.click('#load-more');
@@ -457,7 +457,7 @@ describe('page script', { skip }, () => {
     await page.click('#open-sources');
     assert.equal(await page.locator('#sources-sheet').evaluate((d: HTMLDialogElement) => d.open), true);
     const segs = await page.locator('#sources-seg button').allInnerTexts();
-    assert.deepEqual(segs.map((g: string) => g.replace(/\d+$/, '').trim()), ['Tech', 'News', 'Environment', 'Invention']);
+    assert.deepEqual(segs.map((g: string) => g.replace(/\d+$/, '').trim()), ['Tech', 'News', 'Environment']);
     assert.equal(await pressed(page, '#sources-seg button:first-child'), 'true', 'opens on the group with the problem');
     const first = await page.locator('#sources-list li').first().innerText();
     assert.match(first, /Netflix[\s\S]*HTTP 500[\s\S]*Unavailable/, 'the unavailable one is first, with its reason');

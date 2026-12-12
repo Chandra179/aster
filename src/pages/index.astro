@@ -448,7 +448,7 @@ const tabBtn =
   let newsPhase: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   // The news pipeline shares one response across lanes. Each lane groups its own stories.
   let newsLane: Lane = 'news';
-  let laneCards: Record<Lane, StoryCard[]> = { news: [], environment: [], invention: [] };
+  let laneCards: Record<Lane, StoryCard[]> = { news: [], environment: [] };
   let newsCards: StoryCard[] = [];
   let newsCardsFrom: [NewsPost[], Map<string, Int8Array> | null] | null = null;
   let newsIndex: SearchIndex | null = null;
@@ -484,8 +484,7 @@ const tabBtn =
   // Broad feeds (a general science section): a post none of the Environment word lists matches is left out.
   const topicalOnly = new Set(newsMeta.filter((o) => o.topicalOnly).map((o) => o.outlet));
   const hasEnvironment = newsMeta.some((o) => o.lane === 'environment');
-  const hasInvention = newsMeta.some((o) => o.lane === 'invention');
-  const laneName = (lane: Lane) => (lane === 'environment' ? 'Environment' : lane === 'invention' ? 'Invention' : 'News');
+  const laneName = (lane: Lane) => (lane === 'environment' ? 'Environment' : 'News');
   function useLane(lane: Lane) {
     newsLane = lane;
     newsCards = laneCards[lane];
@@ -990,7 +989,7 @@ const tabBtn =
     if (newsCardsFrom && newsCardsFrom[0] === newsItems && newsCardsFrom[1] === newsVectors) return;
     newsCardsFrom = [newsItems, newsVectors];
     // Empty if the grouping below throws (whenIdle logs it): no stories, rather than the previous set's.
-    laneCards = { news: [], environment: [], invention: [] };
+    laneCards = { news: [], environment: [] };
     newsCards = [];
     if (newsVectors) {
       for (const lane of LANES) {
@@ -1014,7 +1013,7 @@ const tabBtn =
     // An environment post's chips are what it is about (up to MAX_ENV_TOPICS, the main one first), worked out here once per post;
     // a news post keeps its outlet's section. A broad feed's post that matches no topic ('Other') is left out.
     newsItems = posts.items.flatMap((i) => {
-      if (!isHttpUrl(i.link)) return [];
+      if (!isHttpUrl(i.link) || (i.lane && !LANES.some((lane) => lane === i.lane))) return [];
       const topics = laneOf(i) === 'environment' ? envTopics(i) : [i.section];
       if (topicalOnly.has(i.source) && topics[0] === 'Other') return [];
       return [{ ...i, section: topics[0]!, categories: topics }];
@@ -1293,7 +1292,7 @@ const tabBtn =
     for (const i of allItems) latest.set(i.source, Math.max(latest.get(i.source) ?? 0, Date.parse(i.date) || 0));
     const tech: SourceLine[] = sourceInfos.map((s) => ({ name: s.source, bad: s.ok ? undefined : (s.error ?? 'unknown error'), at: latest.get(s.source) || undefined, note: muted.has(s.source) ? 'Muted' : s.ok ? 'No posts yet' : undefined, muted: muted.has(s.source), canMute: !isWordKey(s.source) }));
     sourceGroups = [['Tech', tech]];
-    if (newsAvailable) sourceGroups.push(['News', newsLines('news')], ...(hasEnvironment ? ([['Environment', newsLines('environment')]] as [string, SourceLine[]][]) : []), ...(hasInvention ? ([['Invention', newsLines('invention')]] as [string, SourceLine[]][]) : []));
+    if (newsAvailable) sourceGroups.push(['News', newsLines('news')], ...(hasEnvironment ? ([['Environment', newsLines('environment')]] as [string, SourceLine[]][]) : []));
     const problems = sourceGroups.flatMap(([, rows]) => rows).filter((r) => r.bad).length;
     $('open-sources-note').textContent = problems ? `${problems} unavailable` : '';
     if (sourcesSheet.open) renderSourcesSheet();
@@ -1584,7 +1583,7 @@ const tabBtn =
     categories = [...(counts.has(FOLLOW_TOPIC) ? [FOLLOW_TOPIC] : []), ...visibleTopics(counts, [...TOPICS, OTHER_TOPIC]), ...(counts.has(MY_CATEGORY) ? [MY_CATEGORY] : [])];
     categoryChips.replaceChildren(
       categoryChip('Tech', ''),
-      ...(newsAvailable ? [laneChip('news'), ...(hasEnvironment ? [laneChip('environment')] : []), ...(hasInvention ? [laneChip('invention')] : [])] : []),
+      ...(newsAvailable ? [laneChip('news'), ...(hasEnvironment ? [laneChip('environment')] : [])] : []),
       ...(newsAvailable ? [divider()] : []),
       ...categories.map((c) => categoryChip(c, c)),
       ...(newsAvailable ? NEWS_SECTIONS.map((x) => sectionChip(x, 'news')) : []),

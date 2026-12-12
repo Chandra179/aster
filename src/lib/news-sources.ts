@@ -1,6 +1,5 @@
 import news from '../data/news-sources.json';
 import environment from '../data/environment-sources.json';
-import invention from '../data/invention-sources.json';
 import type { Lane, NewsSource } from './news.ts';
 
 type FeedConfig = Omit<NewsSource, 'role'> & { role?: string; trust?: string };
@@ -16,7 +15,6 @@ function withLane(feeds: FeedConfig[], lane: Lane) {
 export const newsSources = [
   ...withLane(news, 'news'),
   ...withLane(environment, 'environment'),
-  ...withLane(invention, 'invention'),
 ];
 
 export interface NewsOutlet {

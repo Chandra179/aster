@@ -401,7 +401,7 @@ test('each lane has its own RSS feed with its newest posts, from the edge copy w
   add.run('https://n.example/3', 'Carbon Brief', 'Global', 'environment', 'A climate post', 'Warm', at(2));
   add.run('https://n.example/old', 'BBC News', 'World', 'news', 'Past the window', '', at(60));
 
-  assert.deepEqual(LANE_FEED_PATHS, { '/reads/news.xml': 'news', '/reads/environment.xml': 'environment', '/reads/invention.xml': 'invention' });
+  assert.deepEqual(LANE_FEED_PATHS, { '/reads/news.xml': 'news', '/reads/environment.xml': 'environment' });
   const cache = edge();
   const c = ctx();
   const news = await serveLaneRss(new Request('https://site.example/reads/news.xml'), env, c, 'news', cache, NOW);
@@ -419,7 +419,8 @@ test('each lane has its own RSS feed with its newest posts, from the edge copy w
   assert.doesNotMatch(environment, /Newest news/);
 
   // A lane with no posts is an empty feed that is cached for a minute only.
-  const empty = await serveLaneRss(new Request('https://site.example/reads/invention.xml'), env, c, 'invention', cache, NOW);
+  db.exec('DELETE FROM news_posts');
+  const empty = await serveLaneRss(new Request('https://site.example/reads/news.xml'), env, c, 'news', edge(), NOW);
   assert.equal(empty.status, 200);
   assert.equal(empty.headers.get('cache-control'), 'public, max-age=60');
   assert.doesNotMatch(await empty.text(), /<item>/);

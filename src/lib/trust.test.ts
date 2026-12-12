@@ -3,7 +3,6 @@ import test from 'node:test';
 import sources from '../data/sources.json' with { type: 'json' };
 import newsSources from '../data/news-sources.json' with { type: 'json' };
 import envSources from '../data/environment-sources.json' with { type: 'json' };
-import inventionSources from '../data/invention-sources.json' with { type: 'json' };
 import { buildTrustMap, dedupeByLink, storyTrustNote, tierOfPost, trustOf } from './trust.ts';
 
 const map = buildTrustMap([
@@ -44,7 +43,7 @@ test('the same article under several sources is listed once, under the most trus
 });
 
 test('every tier written in a source file is a real one', () => {
-  for (const s of [...sources, ...newsSources, ...envSources, ...inventionSources] as { name: string; trust?: string }[]) {
+  for (const s of [...sources, ...newsSources, ...envSources] as { name: string; trust?: string }[]) {
     if (s.trust !== undefined) assert.ok(trustOf(s.trust), `${s.name} has an unknown trust tier "${s.trust}"`);
   }
 });

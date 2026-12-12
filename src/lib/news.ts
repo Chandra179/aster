@@ -11,7 +11,7 @@ export interface NewsSource {
   name: string;
   outlet: string;
   section: string;
-  // 'environment' or 'invention' for those views' feeds; news when absent. Set by the Worker from the list a feed comes from.
+  // 'environment' for environment feeds; news when absent. Set by the Worker from the list a feed comes from.
   lane?: Lane;
   // 'research' for a journal or an agency: listed in its view, but never counted as an outlet covering a story.
   role?: 'outlet' | 'research';
@@ -39,16 +39,14 @@ export interface NewsItem extends TrendItem {
 }
 
 // The views built on the news pipeline (feeds in D1, an embedding per post, stories grouped in the browser).
-export type Lane = 'news' | 'environment' | 'invention';
-export const LANES: Lane[] = ['news', 'environment', 'invention'];
+export type Lane = 'news' | 'environment';
+export const LANES: Lane[] = ['news', 'environment'];
 // Environment is global only: no region or country filters, so it has one section and no chips for it.
 // Environment posts are all global; their chips are the topics they are about (environment-topics.ts), not regions.
 export const ENV_REGIONS = ['Global'];
 export const ENV_SECTIONS = ENV_TOPICS;
-// Invention is global too and has no chips under it: the feeds are about one subject already.
-const INVENTION_SECTIONS: string[] = [];
-export const sectionsOf = (lane: Lane): string[] => (lane === 'environment' ? ENV_SECTIONS : lane === 'invention' ? INVENTION_SECTIONS : NEWS_SECTIONS);
-export const laneOf = (item: { lane?: string }): Lane => (item.lane === 'environment' ? 'environment' : item.lane === 'invention' ? 'invention' : 'news');
+export const sectionsOf = (lane: Lane): string[] => (lane === 'environment' ? ENV_SECTIONS : NEWS_SECTIONS);
+export const laneOf = (item: { lane?: string }): Lane => (item.lane === 'environment' ? 'environment' : 'news');
 
 export const NEWS_SECTIONS = ['World', 'Economy', 'Politics', 'Asia', 'South Asia', 'Africa', 'Europe'];
 

@@ -1,9 +1,0 @@
-[
-  {"name": "New Atlas", "outlet": "New Atlas", "section": "Global", "country": "Australia", "siteUrl": "https://newatlas.com/", "feedUrl": "https://newatlas.com/index.rss", "trust": "promotional"},
-  {"name": "Interesting Engineering", "outlet": "Interesting Engineering", "section": "Global", "country": "United States", "siteUrl": "https://interestingengineering.com/", "feedUrl": "https://interestingengineering.com/feed", "trust": "promotional"},
-  {"name": "Hackaday", "outlet": "Hackaday", "section": "Global", "country": "United States", "siteUrl": "https://hackaday.com/", "feedUrl": "https://hackaday.com/blog/feed/"},
-  {"name": "Core77", "outlet": "Core77", "section": "Global", "country": "United States", "siteUrl": "https://www.core77.com/", "feedUrl": "https://www.core77.com/rss"},
-  {"name": "Inhabitat", "outlet": "Inhabitat", "section": "Global", "country": "United States", "siteUrl": "https://inhabitat.com/", "feedUrl": "https://inhabitat.com/feed", "trust": "promotional"},
-  {"name": "WIPO Magazine", "outlet": "WIPO Magazine", "section": "Global", "country": "Switzerland", "siteUrl": "https://www.wipo.int/wipo_magazine/en/", "feedUrl": "https://www.wipo.int/wipo_magazine/en/rss.xml", "role": "research"},
-  {"name": "IEEE Spectrum", "outlet": "IEEE Spectrum", "section": "Global", "country": "United States", "siteUrl": "https://spectrum.ieee.org/", "feedUrl": "https://spectrum.ieee.org/feeds/feed.rss"}
-]

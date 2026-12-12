@@ -1,7 +1,7 @@
 import type { StorageLike } from './read-state.ts';
 
 // Blogs the visitor has muted, kept in localStorage as a list of source names. A muted blog's posts are left out of the
-// Tech view (topic counts, the source row and search too); News, Environment and Invention are not affected.
+// Tech view (topic counts, the source row and search too); News and Environment are not affected.
 export const MUTED_KEY = 'reads:muted:v1';
 // Mute changes made while signed in that the server has not confirmed yet: { [source]: { muted, at } }.
 export const MUTE_PENDING_KEY = 'reads:muted-pending:v1';
