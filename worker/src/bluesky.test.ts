@@ -59,6 +59,12 @@ test('rejects invalid terms, cross-site requests and excess traffic before upstr
 test('distinguishes empty results from upstream authentication and quota failures', async () => {
   const run = (res: Response) => searchBluesky(request('Jakarta'), allow, async () => res);
   assert.deepEqual(await (await run(Response.json({ posts: [] }))).json(), { items: [] });
+  const rejected = await run(new Response('', { status: 403 }));
+  assert.equal(rejected.status, 502);
+  assert.equal(rejected.headers.get('X-Bluesky-Error'), 'upstream 403');
+  assert.equal((await run(new Response('bad JSON'))).headers.get('X-Bluesky-Error'), 'response');
+  const offline = await searchBluesky(request('Jakarta'), allow, async () => { throw new Error('offline'); });
+  assert.equal(offline.headers.get('X-Bluesky-Error'), 'connection');
   assert.equal((await run(new Response('', { status: 401 }))).status, 502);
   assert.equal((await run(new Response('', { status: 429 }))).status, 429);
 });

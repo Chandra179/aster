@@ -1,3 +1,4 @@
+import { USER_AGENT } from '../../src/lib/feeds.ts';
 import { BLUESKY, normalizeSearch, type SocialPost } from '../../src/lib/bluesky.ts';
 import { json, readTextUpTo, sameOrigin } from './http.ts';
 
@@ -55,16 +56,24 @@ export async function searchBluesky(
   if (!q) return json({ error: 'Invalid search' }, 400);
   if (!limiter) return json({ error: 'Search disabled' }, 503);
 
+  let stage = 'limiter';
   try {
     const key = request.headers.get('CF-Connecting-IP') ?? 'local';
     if (!(await limiter.limit({ key })).success) return json({ error: 'Slow down' }, 429);
     // The cached public host returns 403 for searchPosts. Use the direct AppView for anonymous search.
     const url = new URL('https://api.bsky.app/xrpc/app.bsky.feed.searchPosts');
     url.search = new URLSearchParams({ q, sort: 'latest', since: new Date(now - WINDOW).toISOString(), limit: '25' }).toString();
-    const res = await get(url.toString(), { signal: AbortSignal.timeout(6000), redirect: 'error' });
-    if (!res.ok) return json({ error: 'Search unavailable' }, res.status === 429 ? 429 : 502);
+    stage = 'connection';
+    const res = await get(url.toString(), {
+      headers: { accept: 'application/json', 'user-agent': USER_AGENT },
+      signal: AbortSignal.timeout(6000), redirect: 'error',
+    });
+    if (!res.ok) return json({ error: 'Search unavailable' }, res.status === 429 ? 429 : 502, {
+      'X-Bluesky-Error': 'upstream ' + res.status,
+    });
+    stage = 'response';
     return json({ items: parsePosts(await res.json(), now) });
   } catch {
-    return json({ error: 'Search unavailable' }, 502);
+    return json({ error: 'Search unavailable' }, 502, { 'X-Bluesky-Error': stage });
   }
 }

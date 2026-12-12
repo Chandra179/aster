@@ -1112,6 +1112,7 @@ const tabBtn =
     clearSocial();
     const state: NonNullable<typeof social> = { query, controller: new AbortController(), items: [], status: 'Searching Bluesky…' };
     social = state;
+    let failure = 'network';
     render();
     try {
       const response = await fetch('/api/bluesky', {
@@ -1120,13 +1121,14 @@ const tabBtn =
       });
       if (response.status === 429) state.status = 'Bluesky search limit reached. Try again later.';
       else {
+        failure = response.ok ? 'invalid response' : response.headers.get('X-Bluesky-Error') ?? 'HTTP ' + response.status;
         if (!response.ok) throw new Error();
         const { items } = await response.json() as { items: Item[] };
         state.items = items.filter((i) => i.source === BLUESKY && i.link.startsWith('https://bsky.app/profile/'));
         state.status = state.items.length ? 'Includes recent unverified Bluesky posts' : 'No recent Bluesky matches';
       }
     } catch {
-      state.status = 'Bluesky unavailable. Showing local results only.';
+      state.status = 'Bluesky unavailable (' + failure + '). Showing local results only.';
     }
     if (social === state) render();
   }
