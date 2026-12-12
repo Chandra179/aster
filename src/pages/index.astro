@@ -118,15 +118,6 @@ const tabBtn =
     <p class="mt-2 text-[15px] text-zinc-600 dark:text-zinc-400">Check the spelling, try a shorter word, or change the tab or topic filters.</p>
     <button id="search-empty-clear" type="button" class="mt-5 h-11 rounded-full bg-zinc-900 px-5 text-[15px] font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">Clear search</button>
   </div>
-  <section id="bluesky-section" hidden aria-labelledby="bluesky-heading" class="mt-5 rounded-xl border border-zinc-200 px-3 sm:px-4 dark:border-zinc-800">
-    <div class="flex flex-wrap items-baseline justify-between gap-x-2 pt-3">
-      <h2 id="bluesky-heading" class="font-semibold">On Bluesky</h2>
-      <span class="text-xs text-zinc-600 dark:text-zinc-400">Past 24 hours · Unverified</span>
-    </div>
-    <ul id="bluesky-list" class="divide-y divide-zinc-200 dark:divide-zinc-800"></ul>
-    <button type="button" id="bluesky-more" aria-controls="bluesky-list" aria-expanded="false" class="min-h-11 w-full border-t border-zinc-200 text-sm font-semibold text-indigo-700 hover:underline dark:border-zinc-800 dark:text-indigo-300"></button>
-  </section>
-  <h2 id="articles-heading" hidden class="mt-6 font-semibold">Articles</h2>
   <ul id="reads-list" class="mt-4 empty:hidden divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
   <p class="mt-4 hidden text-center text-xs text-zinc-500 sm:block dark:text-zinc-400">Keys: j and k move · s save · m read · o open</p>
   <div id="more-posts" hidden class="mt-6">
@@ -227,9 +218,7 @@ const tabBtn =
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const status = $('reads-status');
   const list = $('reads-list');
-  const socialList = $('bluesky-list');
-  const socialMore = $('bluesky-more');
-  const rowSelector = '#bluesky-list > li[data-link], #reads-list > li[data-link]';
+  const rowSelector = '#reads-list > li[data-link]';
   const rowsNow = () => [...document.querySelectorAll<HTMLElement>(rowSelector)];
   const sourceList = $('sources-list');
   const sourcesSheet = $<HTMLDialogElement>('sources-sheet');
@@ -1111,7 +1100,7 @@ const tabBtn =
   const searching = () => queryTerms(query).length > 0;
 
   // Only Enter sends the query off site. Tags filter local posts, never the external query.
-  let social: { query: string; controller: AbortController; expanded: boolean; items: Item[]; status: string } | undefined;
+  let social: { query: string; controller: AbortController; items: Item[]; status: string } | undefined;
   const canSearchSocial = () => view !== 'saved' && !newsStory &&
     !noSources && !selected.size && !!normalizeSearch(query);
 
@@ -1123,7 +1112,7 @@ const tabBtn =
   async function submitSocial() {
     if (!canSearchSocial()) return;
     clearSocial();
-    const state: NonNullable<typeof social> = { query, controller: new AbortController(), expanded: false, items: [], status: 'Searching Bluesky…' };
+    const state: NonNullable<typeof social> = { query, controller: new AbortController(), items: [], status: 'Searching Bluesky…' };
     social = state;
     let failure = 'network';
     render();
@@ -1453,12 +1442,6 @@ const tabBtn =
     return '/reads.xml';
   }
 
-  socialMore.addEventListener('click', () => {
-    if (!social) return;
-    social.expanded = !social.expanded;
-    render();
-  });
-
   function render() {
     if (social && (social.query !== query || !canSearchSocial())) clearSocial();
     const base = baseItems();
@@ -1472,28 +1455,19 @@ const tabBtn =
     searchEmpty.hidden = !searchOn || !!filtered.length || !!feedStatus;
     searchEmptyTitle.textContent = `No posts match “${query}”`;
     const scope = [{ all: 'All', read: 'Read', unread: 'Unread', saved: 'Saved' }[view], ...(view === 'saved' ? [] : newsOn ? [laneName(newsLane)] : [...chosen])].join(' · ');
-    // Keep saved snapshots in the ordinary list. Only live searches have a discussion section.
-    const discussions = social ? filtered.filter((i) => i.source === BLUESKY) : [];
-    const articles = social ? filtered.filter((i) => i.source !== BLUESKY) : filtered;
-    const expanded = !!social?.expanded;
-    $('bluesky-section').hidden = !discussions.length;
-    $('articles-heading').hidden = !discussions.length || !articles.length;
-    socialList.replaceChildren(...discussions.slice(0, expanded ? discussions.length : 3).map(renderItem));
-    socialMore.hidden = discussions.length <= 3;
-    socialMore.setAttribute('aria-expanded', String(expanded));
-    socialMore.textContent = expanded ? 'Show fewer discussions' : 'Show ' + (discussions.length - 3) + ' more discussions';
-    const order = discussions.length ? 'Bluesky first' : 'best match first';
+    const hasSocial = !!social && filtered.some((i) => i.source === BLUESKY);
+    const order = hasSocial ? 'Bluesky first · Unverified' : 'best match first';
     const count = searchOn && filtered.length
-      ? `${closeMatches && !discussions.length ? 'Close matches: ' : ''}${filtered.length} result${filtered.length === 1 ? '' : 's'} in ${scope} · ${order}`
+      ? `${closeMatches && !hasSocial ? 'Close matches: ' : ''}${filtered.length} result${filtered.length === 1 ? '' : 's'} in ${scope} · ${order}`
       : '';
     const message = canSearchSocial() ? social?.status ?? 'Press Enter to also search Bluesky' : '';
     searchInfo.textContent = [count, message].filter(Boolean).join(' · ');
     status.textContent = feedStatus || (filtered.length || searchOn ? '' : emptyStatus(base));
-    list.replaceChildren(...articles.slice(0, visible).map(renderItem));
-    const remaining = articles.length - visible;
+    list.replaceChildren(...filtered.slice(0, visible).map(renderItem));
+    const remaining = filtered.length - visible;
     morePosts.hidden = remaining <= 0;
     loadMoreBtn.textContent = `Load ${Math.min(PAGE_SIZE, Math.max(remaining, 0))} more`;
-    shownInfo.textContent = `Showing ${Math.min(visible, articles.length)} of ${articles.length}`;
+    shownInfo.textContent = `Showing ${Math.min(visible, filtered.length)} of ${filtered.length}`;
 
     for (const [name, tab] of tabs) {
       tab.setAttribute('aria-selected', String(view === name));
@@ -2055,10 +2029,8 @@ const tabBtn =
     // Opening the post (click or middle-click) marks it read.
     if (target.closest('a') && (e.type === 'click' || e.button === 1)) setRead(li, true);
   };
-  for (const feed of [socialList, list]) {
-    feed.addEventListener('click', onOpen);
-    feed.addEventListener('auxclick', onOpen);
-  }
+  list.addEventListener('click', onOpen);
+  list.addEventListener('auxclick', onOpen);
   // Keep other open tabs in step.
   window.addEventListener('storage', (e) => {
     if (e.key === PENDING_KEY) {

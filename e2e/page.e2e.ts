@@ -623,7 +623,7 @@ describe('page script', { skip }, () => {
     const { page, context, problems } = await open('/?news=1');
     await waitForRows(page, 4);
     const queries: string[] = [];
-    const previews = page.locator('#bluesky-list > li');
+    const previews = page.locator('#reads-list > li[data-link^="https://bsky.app/profile/"]');
     await page.route('**/api/bluesky', async (route: any) => {
       const q = route.request().postDataJSON().q;
       queries.push(q);
@@ -643,19 +643,15 @@ describe('page script', { skip }, () => {
     await page.waitForSelector('#search-info:has-text("Press Enter")');
     assert.equal(queries.length, 0);
     await page.press('#search', 'Enter');
-    await page.waitForSelector('#bluesky-section');
+    await previews.first().waitFor();
     assert.deepEqual(queries, ['Bandung']);
-    assert.equal(await previews.count(), 3);
+    assert.equal(await previews.count(), 5);
     assert.equal(await previews.first().locator('h3').innerText(), 'Bandung update 0');
     assert.match(await previews.first().innerText(), /Shared by 2 accounts/);
     assert.equal(await previews.first().locator('[data-summarise]').count(), 0);
     await page.setViewportSize({ width: 360, height: 740 });
-    await page.click('#bluesky-more');
-    assert.equal(await previews.count(), 5);
-    assert.ok(await page.locator('#bluesky-section').evaluate((section: HTMLElement) => section.scrollWidth <= section.clientWidth));
+    assert.ok(await page.locator('#reads-list').evaluate((list: HTMLElement) => list.scrollWidth <= list.clientWidth));
     await page.setViewportSize({ width: 1000, height: 900 });
-    await page.click('#bluesky-more');
-    assert.equal(await previews.count(), 3);
     await previews.first().focus();
     await page.keyboard.press('s');
     assert.equal(await previews.first().locator('[data-save]').getAttribute('aria-pressed'), 'true');
@@ -680,12 +676,14 @@ describe('page script', { skip }, () => {
     await page.press('#search', 'Enter');
     await page.waitForSelector('#search-info:has-text("Bluesky first")');
     assert.match(await previews.first().innerText(), /@example.id/);
-    assert.match(await rows(page).first().innerText(), /Quokka/);
+    assert.equal(await previews.count(), 5);
+    assert.match(await rows(page).nth(4).innerText(), /@example.id/);
+    assert.match(await rows(page).nth(5).innerText(), /Quokka/);
     assert.deepEqual(queries, ['Bandung', 'Bandung', 'Bandung', 'Bandung', 'Quokka']);
     await page.route('**/api/bluesky', (route: any) => route.fulfill({ status: 200, json: { items: [] } }));
     await page.press('#search', 'Enter');
     await page.waitForSelector('#search-info:has-text("No recent Bluesky matches")');
-    assert.equal(await page.locator('#bluesky-section').isVisible(), false);
+    assert.equal(await previews.count(), 0);
     assert.match(await rows(page).first().innerText(), /Quokka/);
     assert.deepEqual(problems, []);
     await context.close();
