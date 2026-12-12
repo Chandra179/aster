@@ -150,7 +150,12 @@ and whitespace, fixes the upstream destination and search parameters, and uses t
 `BLUESKY_LIMIT` binding (12 requests per IP per minute per location). Missing binding disables remote search.
 
 Each submission requests the latest 25 matches from the past day without a language restriction.
-Up to ten original posts are shown as unverified excerpts with author and permalink. Search responses
+The Worker uses supplied card titles and link targets without fetching publisher pages. It drops empty
+link-only results, groups shares of an identical destination (ignoring fragments), and counts unique DIDs
+in this sample. The response keeps the original item fields and adds discussion metadata with the
+author, cleaned text, optional external URL and title, account count and original post links.
+Aster previews three of up to ten discussions. Save and read actions use the newest post in each group.
+Search responses
 are not cached or written to D1. Explicit saves still use Aster's normal saved-post behavior.
 There is no Bluesky cron or migration. Anonymous search depends on the provider. If unavailable, local
 results remain usable. No Bluesky credentials are configured.

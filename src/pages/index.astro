@@ -118,6 +118,15 @@ const tabBtn =
     <p class="mt-2 text-[15px] text-zinc-600 dark:text-zinc-400">Check the spelling, try a shorter word, or change the tab or topic filters.</p>
     <button id="search-empty-clear" type="button" class="mt-5 h-11 rounded-full bg-zinc-900 px-5 text-[15px] font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">Clear search</button>
   </div>
+  <section id="bluesky-section" hidden aria-labelledby="bluesky-heading" class="mt-5 rounded-xl border border-zinc-200 px-3 sm:px-4 dark:border-zinc-800">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-2 pt-3">
+      <h2 id="bluesky-heading" class="font-semibold">On Bluesky</h2>
+      <span class="text-xs text-zinc-600 dark:text-zinc-400">Past 24 hours · Unverified</span>
+    </div>
+    <ul id="bluesky-list" class="divide-y divide-zinc-200 dark:divide-zinc-800"></ul>
+    <button type="button" id="bluesky-more" aria-controls="bluesky-list" aria-expanded="false" class="min-h-11 w-full border-t border-zinc-200 text-sm font-semibold text-indigo-700 hover:underline dark:border-zinc-800 dark:text-indigo-300"></button>
+  </section>
+  <h2 id="articles-heading" hidden class="mt-6 font-semibold">Articles</h2>
   <ul id="reads-list" class="mt-4 empty:hidden divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800"></ul>
   <p class="mt-4 hidden text-center text-xs text-zinc-500 sm:block dark:text-zinc-400">Keys: j and k move · s save · m read · o open</p>
   <div id="more-posts" hidden class="mt-6">
@@ -202,7 +211,7 @@ const tabBtn =
   import { decodeVector } from '../lib/stories.ts';
   import { firstReports, growthPoints, momentum, RISING_WINDOW_MS, type Momentum } from '../lib/story-momentum.ts';
   import { FOLLOW_TOPIC, matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
-  import { BLUESKY, normalizeSearch } from '../lib/bluesky.ts';
+  import { BLUESKY, normalizeSearch, type Discussion } from '../lib/bluesky.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
   import { hostAllowed } from '../lib/summary-hosts.ts';
   import { envTopics } from '../lib/environment-topics.ts';
@@ -210,7 +219,7 @@ const tabBtn =
   import { ago, inSection, ENV_SECTIONS, LANES, laneOf, NEW_WITHIN_MS, NEWS_SECTIONS, newsTrends, sectionsOf, storyCards, type Lane, type NewsItem, type StoryCard } from '../lib/news.ts';
   import type { NewsOutlet } from '../lib/news-sources.ts';
 
-  interface Item { source: string; title: string; link: string; date: string; summary: string; categories?: string[] }
+  interface Item { discussion?: Discussion; source: string; title: string; link: string; date: string; summary: string; categories?: string[] }
   type NewsPost = Item & { section: string; lane?: string };
   interface SourceInfo { source: string; logo?: string; ok: boolean; error?: string; count: number; fetched?: number }
   interface Reads { items: Item[]; sources: SourceInfo[] }
@@ -218,6 +227,10 @@ const tabBtn =
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const status = $('reads-status');
   const list = $('reads-list');
+  const socialList = $('bluesky-list');
+  const socialMore = $('bluesky-more');
+  const rowSelector = '#bluesky-list > li[data-link], #reads-list > li[data-link]';
+  const rowsNow = () => [...document.querySelectorAll<HTMLElement>(rowSelector)];
   const sourceList = $('sources-list');
   const sourcesSheet = $<HTMLDialogElement>('sources-sheet');
   const sourcesSeg = $('sources-seg');
@@ -1098,7 +1111,7 @@ const tabBtn =
   const searching = () => queryTerms(query).length > 0;
 
   // Only Enter sends the query off site. Tags filter local posts, never the external query.
-  let social: { query: string; controller: AbortController; items: Item[]; status: string } | undefined;
+  let social: { query: string; controller: AbortController; expanded: boolean; items: Item[]; status: string } | undefined;
   const canSearchSocial = () => view !== 'saved' && !newsStory &&
     !noSources && !selected.size && !!normalizeSearch(query);
 
@@ -1110,7 +1123,7 @@ const tabBtn =
   async function submitSocial() {
     if (!canSearchSocial()) return;
     clearSocial();
-    const state: NonNullable<typeof social> = { query, controller: new AbortController(), items: [], status: 'Searching Bluesky…' };
+    const state: NonNullable<typeof social> = { query, controller: new AbortController(), expanded: false, items: [], status: 'Searching Bluesky…' };
     social = state;
     let failure = 'network';
     render();
@@ -1125,7 +1138,7 @@ const tabBtn =
         if (!response.ok) throw new Error();
         const { items } = await response.json() as { items: Item[] };
         state.items = items.filter((i) => i.source === BLUESKY && i.link.startsWith('https://bsky.app/profile/'));
-        state.status = state.items.length ? 'Includes recent unverified Bluesky posts' : 'No recent Bluesky matches';
+        state.status = state.items.length ? '' : 'No recent Bluesky matches';
       }
     } catch {
       state.status = 'Bluesky unavailable (' + failure + '). Showing local results only.';
@@ -1174,8 +1187,16 @@ const tabBtn =
     const isNews = countryOf.has(item.source);
     const when = view === 'saved' && saved[item.link] ? `Saved ${dateLabel(new Date(saved[item.link].at).toISOString())}` : isNews ? ago(Date.now(), Date.parse(item.date)) : dateLabel(item.date);
     const name = el('span', 'font-semibold text-zinc-900 dark:text-zinc-100');
-    setMarked(name, item.source);
-    meta1.append(logoEl(item.source), name, el('span', '', when));
+    const discussion = item.discussion;
+    if (discussion) {
+      name.classList.add('[overflow-wrap:anywhere]');
+      meta1.classList.add('flex-wrap', 'gap-y-0');
+      setMarked(name, '@' + discussion.author);
+      meta1.append(name, el('span', 'shrink-0 text-xs', when));
+    } else {
+      setMarked(name, item.source);
+      meta1.append(logoEl(item.source), name, el('span', '', when));
+    }
     const tierKey = tierOfPost(trustMap, item.source, myNames);
     const tier = tierKey && TRUST_TIERS[tierKey];
     if (tier) {
@@ -1197,7 +1218,12 @@ const tabBtn =
     const heading = el('h3', 'text-lg leading-snug tracking-tight [overflow-wrap:anywhere]');
     const link = document.createElement('a');
     link.className = 'no-underline hover:underline';
-    setMarked(link, item.title);
+    if (discussion) {
+      heading.className = 'text-base leading-snug [overflow-wrap:anywhere]';
+      li.classList.remove('py-4');
+      li.classList.add('py-3');
+    }
+    setMarked(link, discussion?.external?.title || discussion?.text || item.title);
     if (isHttpUrl(item.link)) link.href = item.link;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
@@ -1209,6 +1235,32 @@ const tabBtn =
       setMarked(p, item.summary);
       p.dataset.summary = '';
       article.append(p);
+    }
+    if (discussion?.external) {
+      const footer = el('div', 'flex flex-wrap items-baseline gap-x-2 text-sm text-zinc-600 dark:text-zinc-400 [overflow-wrap:anywhere]');
+      const url = discussion.external.url;
+      if (isHttpUrl(url)) {
+        const publisher = el('a', 'underline underline-offset-2', new URL(url).hostname.replace(/^www\./, ''));
+        publisher.href = url;
+        publisher.target = '_blank';
+        publisher.rel = 'noopener noreferrer nofollow ugc';
+        footer.append(publisher);
+      }
+      if (discussion.posts.length > 1) {
+        const details = el('details');
+        const count = discussion.accounts;
+        details.append(el('summary', 'cursor-pointer', 'Shared by ' + count + (count === 1 ? ' account' : ' accounts')));
+        for (const post of discussion.posts) {
+          if (!post.link.startsWith('https://bsky.app/profile/')) continue;
+          const original = el('a', 'block py-1 hover:underline', '@' + post.author);
+          original.href = post.link;
+          original.target = '_blank';
+          original.rel = 'noopener noreferrer';
+          details.append(original);
+        }
+        footer.append(details);
+      }
+      article.append(footer);
     }
     if (panel) article.append(renderPanel(item, panel));
     li.append(article);
@@ -1401,6 +1453,12 @@ const tabBtn =
     return '/reads.xml';
   }
 
+  socialMore.addEventListener('click', () => {
+    if (!social) return;
+    social.expanded = !social.expanded;
+    render();
+  });
+
   function render() {
     if (social && (social.query !== query || !canSearchSocial())) clearSocial();
     const base = baseItems();
@@ -1414,18 +1472,28 @@ const tabBtn =
     searchEmpty.hidden = !searchOn || !!filtered.length || !!feedStatus;
     searchEmptyTitle.textContent = `No posts match “${query}”`;
     const scope = [{ all: 'All', read: 'Read', unread: 'Unread', saved: 'Saved' }[view], ...(view === 'saved' ? [] : newsOn ? [laneName(newsLane)] : [...chosen])].join(' · ');
-    const order = social?.items.length ? 'Bluesky first' : 'best match first';
+    // Keep saved snapshots in the ordinary list. Only live searches have a discussion section.
+    const discussions = social ? filtered.filter((i) => i.source === BLUESKY) : [];
+    const articles = social ? filtered.filter((i) => i.source !== BLUESKY) : filtered;
+    const expanded = !!social?.expanded;
+    $('bluesky-section').hidden = !discussions.length;
+    $('articles-heading').hidden = !discussions.length || !articles.length;
+    socialList.replaceChildren(...discussions.slice(0, expanded ? discussions.length : 3).map(renderItem));
+    socialMore.hidden = discussions.length <= 3;
+    socialMore.setAttribute('aria-expanded', String(expanded));
+    socialMore.textContent = expanded ? 'Show fewer discussions' : 'Show ' + (discussions.length - 3) + ' more discussions';
+    const order = discussions.length ? 'Bluesky first' : 'best match first';
     const count = searchOn && filtered.length
-      ? `${closeMatches && !social?.items.length ? 'Close matches: ' : ''}${filtered.length} result${filtered.length === 1 ? '' : 's'} in ${scope} · ${order}`
+      ? `${closeMatches && !discussions.length ? 'Close matches: ' : ''}${filtered.length} result${filtered.length === 1 ? '' : 's'} in ${scope} · ${order}`
       : '';
     const message = canSearchSocial() ? social?.status ?? 'Press Enter to also search Bluesky' : '';
     searchInfo.textContent = [count, message].filter(Boolean).join(' · ');
     status.textContent = feedStatus || (filtered.length || searchOn ? '' : emptyStatus(base));
-    list.replaceChildren(...filtered.slice(0, visible).map(renderItem));
-    const remaining = filtered.length - visible;
+    list.replaceChildren(...articles.slice(0, visible).map(renderItem));
+    const remaining = articles.length - visible;
     morePosts.hidden = remaining <= 0;
     loadMoreBtn.textContent = `Load ${Math.min(PAGE_SIZE, Math.max(remaining, 0))} more`;
-    shownInfo.textContent = `Showing ${Math.min(visible, filtered.length)} of ${filtered.length}`;
+    shownInfo.textContent = `Showing ${Math.min(visible, articles.length)} of ${articles.length}`;
 
     for (const [name, tab] of tabs) {
       tab.setAttribute('aria-selected', String(view === name));
@@ -1866,7 +1934,7 @@ const tabBtn =
     const delta = y - lastScrollY;
     lastScrollY = y;
     if (delta <= 0 || !scrollReadOn(muted) || view === 'saved' || document.visibilityState === 'hidden' || document.querySelector('dialog[open]')) return;
-    for (const li of list.querySelectorAll<HTMLElement>(':scope > li[data-link]')) {
+    for (const li of rowsNow()) {
       const link = li.dataset.link!;
       if (!isRead(read, link) && crossedTop(li.getBoundingClientRect().bottom, delta)) setReadLink(link, true);
     }
@@ -1904,7 +1972,7 @@ const tabBtn =
     else markUnread(read, link);
     persist();
     track([link], done);
-    const li = [...list.querySelectorAll<HTMLElement>(':scope > li[data-link]')].find((row) => row.dataset.link === link);
+    const li = rowsNow().find((row) => row.dataset.link === link);
     if (li) applyRowState(li);
     updateCounts();
   }
@@ -1939,9 +2007,8 @@ const tabBtn =
     const action = keyAction(e.key, { ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey }, typing);
     // Holding s or m would flip the post back and forth and queue a sync each time.
     if (!action || (e.repeat && action !== 'next' && action !== 'prev')) return;
-    const rowsNow = () => [...list.querySelectorAll<HTMLElement>(':scope > li[data-link]')];
     let rows = rowsNow();
-    const focused = (document.activeElement as HTMLElement | null)?.closest?.('#reads-list > li[data-link]') as HTMLElement | null;
+    const focused = (document.activeElement as HTMLElement | null)?.closest?.(rowSelector) as HTMLElement | null;
     let at = focused ? rows.indexOf(focused) : -1;
     if (action === 'next' || action === 'prev') {
       // Past the last row of a page, j loads the next page first.
@@ -1988,8 +2055,10 @@ const tabBtn =
     // Opening the post (click or middle-click) marks it read.
     if (target.closest('a') && (e.type === 'click' || e.button === 1)) setRead(li, true);
   };
-  list.addEventListener('click', onOpen);
-  list.addEventListener('auxclick', onOpen);
+  for (const feed of [socialList, list]) {
+    feed.addEventListener('click', onOpen);
+    feed.addEventListener('auxclick', onOpen);
+  }
   // Keep other open tabs in step.
   window.addEventListener('storage', (e) => {
     if (e.key === PENDING_KEY) {

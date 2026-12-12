@@ -623,18 +623,46 @@ describe('page script', { skip }, () => {
     const { page, context, problems } = await open('/?news=1');
     await waitForRows(page, 4);
     const queries: string[] = [];
+    const previews = page.locator('#bluesky-list > li');
     await page.route('**/api/bluesky', async (route: any) => {
-      queries.push(route.request().postDataJSON().q);
-      await route.fulfill({ json: { items: [{ source: 'Bluesky · Unverified', title: '@example.id · Bandung', link: 'https://bsky.app/profile/did:plc:abc/post/123', date: new Date().toISOString(), summary: '' }] } });
+      const q = route.request().postDataJSON().q;
+      queries.push(q);
+      const items = Array.from({ length: 5 }, (_, index) => {
+        const link = 'https://bsky.app/profile/did:plc:abc/post/' + index;
+        const text = q + ' update ' + index;
+        return {
+          source: 'Bluesky · Unverified', title: '@example.id · ' + text, link, date: new Date().toISOString(), summary: '',
+          discussion: { author: 'example.id', text, accounts: 2,
+            external: { url: 'https://example.org/' + index, title: text },
+            posts: [{ author: 'example.id', link }, { author: 'another.id', link: link + 'b' }] },
+        };
+      });
+      await route.fulfill({ json: { items } });
     });
     await page.fill('#search', 'Bandung');
     await page.waitForSelector('#search-info:has-text("Press Enter")');
     assert.equal(queries.length, 0);
     await page.press('#search', 'Enter');
-    await waitForRows(page, 1);
+    await page.waitForSelector('#bluesky-section');
     assert.deepEqual(queries, ['Bandung']);
-    assert.match(await rows(page).first().innerText(), /Bluesky · Unverified/);
-    assert.equal(await rows(page).first().locator('[data-summarise]').count(), 0);
+    assert.equal(await previews.count(), 3);
+    assert.equal(await previews.first().locator('h3').innerText(), 'Bandung update 0');
+    assert.match(await previews.first().innerText(), /Shared by 2 accounts/);
+    assert.equal(await previews.first().locator('[data-summarise]').count(), 0);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.click('#bluesky-more');
+    assert.equal(await previews.count(), 5);
+    assert.ok(await page.locator('#bluesky-section').evaluate((section: HTMLElement) => section.scrollWidth <= section.clientWidth));
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await page.click('#bluesky-more');
+    assert.equal(await previews.count(), 3);
+    await previews.first().focus();
+    await page.keyboard.press('s');
+    assert.equal(await previews.first().locator('[data-save]').getAttribute('aria-pressed'), 'true');
+    await page.keyboard.press('m');
+    assert.equal(await previews.first().locator('[data-toggle]').getAttribute('aria-pressed'), 'true');
+    await page.keyboard.press('j');
+    assert.equal(await previews.nth(1).evaluate((row: HTMLElement) => document.activeElement === row), true);
     await page.fill('#search', '');
     await waitForRows(page, 4);
     for (const selector of ['[data-section="World"]', '[data-lane="environment"]', '[data-section="Climate and weather"]']) {
@@ -642,7 +670,7 @@ describe('page script', { skip }, () => {
       await page.fill('#search', 'Bandung');
       await page.press('#search', 'Enter');
       await page.waitForSelector('#search-info:has-text("Bluesky first")');
-      assert.match(await rows(page).first().innerText(), /Bluesky · Unverified/);
+      assert.match(await previews.first().innerText(), /@example.id/);
       await page.fill('#search', '');
       await page.waitForSelector('#search-info:has-text("Bluesky first")', { state: 'hidden' });
     }
@@ -651,9 +679,14 @@ describe('page script', { skip }, () => {
     await page.fill('#search', 'Quokka');
     await page.press('#search', 'Enter');
     await page.waitForSelector('#search-info:has-text("Bluesky first")');
-    assert.match(await rows(page).first().innerText(), /Bluesky · Unverified/);
-    assert.match(await rows(page).nth(1).innerText(), /Quokka/);
+    assert.match(await previews.first().innerText(), /@example.id/);
+    assert.match(await rows(page).first().innerText(), /Quokka/);
     assert.deepEqual(queries, ['Bandung', 'Bandung', 'Bandung', 'Bandung', 'Quokka']);
+    await page.route('**/api/bluesky', (route: any) => route.fulfill({ status: 200, json: { items: [] } }));
+    await page.press('#search', 'Enter');
+    await page.waitForSelector('#search-info:has-text("No recent Bluesky matches")');
+    assert.equal(await page.locator('#bluesky-section').isVisible(), false);
+    assert.match(await rows(page).first().innerText(), /Quokka/);
     assert.deepEqual(problems, []);
     await context.close();
   });

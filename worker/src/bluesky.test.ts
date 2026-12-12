@@ -80,3 +80,46 @@ test('uses Workers-compatible manual redirects and rejects a redirect without fo
   assert.equal(response.status, 502);
   assert.equal(response.headers.get('X-Bluesky-Error'), 'upstream 302');
 });
+
+test('cleans publisher shares, reads link cards and counts distinct accounts by article', () => {
+  const url = 'https://katadata.co.id/berita/prabowo';
+  const headline = 'Prabowo Bela Kinerja Danantara';
+  const first = { ...post, record: { ...post.record, text: headline + ' - ' + url } };
+  const second = {
+    ...post, uri: 'at://did:plc:def/app.bsky.feed.post/2',
+    author: { handle: 'other.id', did: 'did:plc:def' },
+    record: { ...post.record, text: 'www.katadata.co.id/berita/…' },
+    embed: { external: { uri: url + '#news', title: headline } },
+  };
+  const [group] = parsePosts({ posts: [second, first, first, { ...first, uri: first.uri + '4' }] }, now);
+  assert.equal(group.discussion.accounts, 2);
+  assert.equal(group.discussion.posts.length, 3);
+  assert.equal(group.discussion.author, 'other.id');
+  assert.equal(group.discussion.external?.title, headline);
+  assert.equal(group.summary, '');
+  assert.equal(group.discussion.external?.url, url);
+  assert.equal(parsePosts({ posts: [first] }, now)[0].discussion.text, headline);
+});
+
+test('drops bare URLs, keeps commentary and ignores unsafe previews', () => {
+  for (const text of ['www.ungkit.com/2026/pres...', 'https://example.org/news', 'example.org/news…', 'example.org']) {
+    assert.deepEqual(parsePosts({ posts: [{ ...post, record: { ...post.record, text } }] }, now), []);
+  }
+  const [item] = parsePosts({ posts: [{ ...post, embed: { external: { uri: 'javascript:alert(1)', title: 'Fake' } } }] }, now);
+  assert.equal(item.discussion.external, undefined);
+  assert.equal(item.discussion.text, 'Jakarta update');
+});
+
+test('keeps meaningful query parameters, facet links and multilingual commentary', () => {
+  const posts = ['1', '2'].map((id) => ({
+    ...post, uri: post.uri + id,
+    record: { ...post.record, text: '🌏 Berita hari ini www.example.org/p…',
+      facets: [{ features: [{ $type: 'app.bsky.richtext.facet#link', uri: 'https://example.org/p?id=' + id }] }] },
+  }));
+  const items = parsePosts({ posts }, now);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].discussion.external?.url, 'https://example.org/p?id=1');
+  assert.equal(items[0].discussion.text, '🌏 Berita hari ini');
+  const card = { ...post, embed: { external: { uri: 'https://example.org', title: 'Laporan cuaca' } } };
+  assert.equal(parsePosts({ posts: [card] }, now)[0].summary, 'Jakarta update');
+});

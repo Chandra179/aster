@@ -8,11 +8,57 @@ function object(x: unknown): x is Record<string, unknown> {
   return !!x && typeof x === 'object' && !Array.isArray(x);
 }
 
+// Keep query parameters intact. A fragment alone does not identify another article.
+function destination(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !/^https?:\/\//i.test(value) || value.length > 2048) return;
+  try {
+    const url = new URL(value);
+    if (url.username || url.password || url.hostname === 'bsky.app') return;
+    url.hash = '';
+    return url.href;
+  } catch {
+    return;
+  }
+}
+
+function clean(text: string): string {
+  const plain = text.replace(/(?:https?:\/\/|www\.)\S+|\b[a-z0-9.-]+\.[a-z]{2,}\/\S*/gi, ' ')
+    .replace(/\s+/g, ' ').trim().replace(/^[\s|·–—-]+|[\s|·–—-]+$/gu, '');
+  if (!/[\p{L}\p{N}]/u.test(plain) || /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(plain)) return '';
+  const chars = Array.from(plain);
+  return chars.slice(0, 200).join('') + (chars.length > 200 ? '…' : '');
+}
+
+function preview(post: Record<string, unknown>, record: Record<string, unknown>, raw: string) {
+  // Prefer the attached card, then full targets from link facets over shortened display text.
+  const embed = object(post.embed) ? post.embed : record.embed;
+  const card = object(embed) && object(embed.external) ? embed.external : undefined;
+  const url = destination(card?.uri);
+  if (url) return { url, title: typeof card?.title === 'string' ? clean(card.title) : '' };
+  const links = new Set<string>();
+  for (const facet of Array.isArray(record.facets) ? record.facets : []) {
+    if (!object(facet) || !Array.isArray(facet.features)) continue;
+    for (const feature of facet.features) {
+      if (!object(feature) || feature.$type !== 'app.bsky.richtext.facet#link') continue;
+      const target = destination(feature.uri);
+      if (target) links.add(target);
+    }
+  }
+  if (!links.size) {
+    for (const token of raw.match(/https?:\/\/\S+/gi) ?? []) {
+      if (/(…|\.\.\.)$/.test(token)) continue;
+      const target = destination(token.replace(/[.,!;]+$/, ''));
+      if (target) links.add(target);
+    }
+  }
+  if (links.size === 1) return { url: [...links][0], title: '' };
+}
+
 // Accept only original public posts. Build a stable permalink from the AT URI,
 // never from an external link embedded in the text.
 export function parsePosts(data: unknown, now: number): SocialPost[] {
   if (!object(data) || !Array.isArray(data.posts)) throw new Error('Invalid Bluesky response');
-  const posts = new Map<string, SocialPost>();
+  const posts = new Map<string, { item: SocialPost; did: string }>();
   for (const p of data.posts) {
     if (!object(p) || !object(p.record) || !object(p.author) || typeof p.uri !== 'string') continue;
     const { record, author } = p;
@@ -22,17 +68,35 @@ export function parsePosts(data: unknown, now: number): SocialPost[] {
     const match = /^at:\/\/(did:(?:plc|web):[a-zA-Z0-9.:-]+)\/app\.bsky\.feed\.post\/([a-z0-9]+)$/i.exec(p.uri);
     if (!match || match[1] !== author.did) continue;
     const at = Date.parse(record.createdAt);
-    const text = record.text.replace(/\s+/g, ' ').trim();
-    if (!text || !Number.isFinite(at) || at < now - WINDOW || at > now) continue;
+    if (!Number.isFinite(at) || at < now - WINDOW || at > now) continue;
     const link = `https://bsky.app/profile/${match[1]}/post/${match[2]}`;
-    const excerpt = Array.from(text);
-    posts.set(link, {
+    const text = clean(record.text);
+    const external = preview(p, record, record.text);
+    const headline = external?.title || text;
+    if (!headline) continue;
+    const handle = author.handle;
+    posts.set(link, { did: match[1], item: {
       link, source: BLUESKY, date: new Date(at).toISOString(),
-      title: `@${author.handle} · ${excerpt.slice(0, 200).join('')}${excerpt.length > 200 ? '…' : ''}`,
-      summary: '',
-    });
+      title: `@${handle} · ${headline}`,
+      summary: text !== headline ? text : '',
+      discussion: { author: handle, text, ...(external && { external }), accounts: 1, posts: [{ author: handle, link }] },
+    } });
   }
-  return [...posts.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+
+  // Count accounts by DID, even if one account shares the same article several times.
+  const groups = new Map<string, { item: SocialPost; authors: Set<string> }>();
+  for (const { item, did } of [...posts.values()].sort((a, b) => b.item.date.localeCompare(a.item.date))) {
+    const key = item.discussion.external?.url ?? item.link;
+    const group = groups.get(key);
+    if (!group) {
+      groups.set(key, { item, authors: new Set([did]) });
+      continue;
+    }
+    group.authors.add(did);
+    group.item.discussion.accounts = group.authors.size;
+    group.item.discussion.posts.push(...item.discussion.posts);
+  }
+  return [...groups.values()].slice(0, 10).map(({ item }) => item);
 }
 
 export async function searchBluesky(
