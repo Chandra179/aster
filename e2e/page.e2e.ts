@@ -182,6 +182,7 @@ function startSite(behaviour: Behaviour): Promise<Server> {
       if (behaviour.newsStatus !== 200) return reply(res, behaviour.newsStatus, { error: 'down' });
       return reply(res, 200, { items: behaviour.stories ? [...newsPosts(now), ...fillerNews(now), ...(behaviour.rising ? [risingPost(now)] : [])] : newsPosts(now), feeds: [] });
     }
+    if (path === '/api/bluesky-card') return reply(res, 200, null);
     if (path === '/api/bluesky') return reply(res, 200, { items: [] });
     if (path === '/api/news-vectors') return reply(res, 200, { vectors: behaviour.stories ? storyVectors(now, behaviour.rising) : {} });
     if (path === '/api/story-summary' && req.method === 'POST') {
@@ -800,6 +801,27 @@ describe('page script', { skip }, () => {
     await opened.page.locator('#story-sum').waitFor();
     return opened;
   }
+
+  it('shows sampled discussion counts before selection without changing outlet momentum', async () => {
+    const { page, context, problems } = await open('/', { stories: true });
+    let requests = 0;
+    await page.route('**/api/bluesky-card', async (route: any) => {
+      requests++;
+      assert.equal(route.request().postDataJSON().links.length, 2);
+      await route.fulfill({ json: { accounts: 7, discussions: 4, trending: true, sampledAt: Date.now() } });
+    });
+    await waitForRows(page, 20);
+    await page.click('button[data-news]');
+    const card = page.locator('#news-stories li button').first();
+    await card.getByText('🔥 Trending').waitFor();
+    assert.match(await card.innerText(), /4 discussions · 7 accounts/);
+    assert.match(await card.getAttribute('aria-label'), /2 outlets.*Discussed on Bluesky.*Trending/);
+    assert.doesNotMatch(await card.innerText(), /Rising/);
+    assert.equal(await card.getAttribute('aria-pressed'), 'false');
+    assert.equal(requests, 1);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
 
   it('adds matching discussions only after opening a story and reuses them without changing coverage', async () => {
     const { page, context, problems } = await open('/', { stories: true, rising: true });

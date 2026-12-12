@@ -1,3 +1,4 @@
+import { CARD_CRON, refreshCards, serveCard } from './bluesky-cards.ts';
 import { searchBluesky } from './bluesky.ts';
 import sources from '../../src/data/sources.json';
 import { newsSources } from '../../src/lib/news-sources.ts';
@@ -24,6 +25,7 @@ const READ_ONLY = new Set(['/reads.json', '/reads-head.json', '/reads.xml', '/ap
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
+    if (pathname === '/api/bluesky-card') return serveCard(request, env);
     if (pathname === '/api/bluesky') return searchBluesky(request, env.BLUESKY_LIMIT);
 
     if (READ_ONLY.has(pathname) || ((pathname.startsWith(TOPIC_FEED_PREFIX) || pathname.startsWith(BLOG_FEED_PREFIX)) && pathname.endsWith('.xml'))) {
@@ -95,7 +97,11 @@ export default {
   },
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    // The three crons are separate invocations so each gets its own CPU budget.
+    // Separate invocations give each cron its own CPU budget.
+    if (controller.cron === CARD_CRON) {
+      if (env.DB && env.BLUESKY_LIMIT) ctx.waitUntil(refreshCards(env.DB));
+      return;
+    }
     if (controller.cron === NEWS_CRON) {
       ctx.waitUntil(runNews(env, newsSources));
       return;

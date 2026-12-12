@@ -46,3 +46,13 @@ export function matchesStory(q: string, discussion: Discussion): boolean {
   const terms = new Set(words(discussion.text + ' ' + (discussion.external?.title ?? '')));
   return q.split(' ').filter((term) => terms.has(term)).length >= 2;
 }
+
+export interface CardActivity {
+  discussions: number;
+  accounts: number;
+  trending: boolean;
+  sampledAt: number;
+}
+
+export const CARD_TTL = 10 * 60_000;
+export const CARD_LINKS = 12;

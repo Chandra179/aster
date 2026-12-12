@@ -56,7 +56,7 @@ function preview(post: Record<string, unknown>, record: Record<string, unknown>,
 
 // Accept only original public posts. Build a stable permalink from the AT URI,
 // never from an external link embedded in the text.
-export function parsePosts(data: unknown, now: number): SocialPost[] {
+export function originals(data: unknown, now: number) {
   if (!object(data) || !Array.isArray(data.posts)) throw new Error('Invalid Bluesky response');
   const posts = new Map<string, { item: SocialPost; did: string }>();
   for (const p of data.posts) {
@@ -83,9 +83,13 @@ export function parsePosts(data: unknown, now: number): SocialPost[] {
     } });
   }
 
+  return [...posts.values()].sort((a, b) => b.item.date.localeCompare(a.item.date));
+}
+
+export function parsePosts(data: unknown, now: number): SocialPost[] {
   // Count accounts by DID, even if one account shares the same article several times.
   const groups = new Map<string, { item: SocialPost; authors: Set<string> }>();
-  for (const { item, did } of [...posts.values()].sort((a, b) => b.item.date.localeCompare(a.item.date))) {
+  for (const { item, did } of originals(data, now)) {
     const key = item.discussion.external?.url ?? item.link;
     const group = groups.get(key);
     if (!group) {
@@ -124,15 +128,8 @@ export async function searchBluesky(
   try {
     const key = request.headers.get('CF-Connecting-IP') ?? 'local';
     if (!(await limiter.limit({ key })).success) return json({ error: 'Slow down' }, 429);
-    // The cached public host returns 403 for searchPosts. Use the direct AppView for anonymous search.
-    const url = new URL('https://api.bsky.app/xrpc/app.bsky.feed.searchPosts');
-    url.search = new URLSearchParams({ q, sort: 'latest', since: new Date(now - WINDOW).toISOString(), limit: '25' }).toString();
     stage = 'connection';
-    const res = await get(url.toString(), {
-      headers: { accept: 'application/json', 'user-agent': USER_AGENT },
-      // Our Workers compatibility date rejects 'error'. Manual returns 3xx to the !ok check below.
-      signal: AbortSignal.timeout(6000), redirect: 'manual',
-    });
+    const res = await fetchBluesky(q, now, get);
     if (!res.ok) return json({ error: 'Search unavailable' }, res.status === 429 ? 429 : 502, {
       'X-Bluesky-Error': 'upstream ' + res.status,
     });
@@ -141,4 +138,15 @@ export async function searchBluesky(
   } catch {
     return json({ error: 'Search unavailable' }, 502, { 'X-Bluesky-Error': stage });
   }
+}
+
+export function fetchBluesky(q: string, now: number, get: (url: string, init: RequestInit) => Promise<Response> = fetch) {
+  // The cached public host returns 403 for searchPosts. Use the direct AppView for anonymous search.
+  const url = new URL('https://api.bsky.app/xrpc/app.bsky.feed.searchPosts');
+  url.search = new URLSearchParams({ q, sort: 'latest', since: new Date(now - WINDOW).toISOString(), limit: '25' }).toString();
+  return get(url.toString(), {
+    headers: { accept: 'application/json', 'user-agent': USER_AGENT },
+    // Our Workers compatibility date rejects 'error'. Manual returns 3xx to the !ok check below.
+    signal: AbortSignal.timeout(6000), redirect: 'manual',
+  });
 }

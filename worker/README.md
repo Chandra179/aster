@@ -162,5 +162,16 @@ terms, favoring words shared by its articles. Matching discussions require at le
 post or preview title. Successful story results, including empty lists, are reused in page memory for
 ten minutes. Only articles count toward coverage, Rising and summaries.
 
-There is no Bluesky cron or migration. Anonymous search depends on the provider. If unavailable, local
+Top Story cards request activity from `POST /api/bluesky-card` with up to 12 public article links.
+The Worker derives the search from D1 titles and samples up to 25 recent posts. Discussed means at
+least one matching discussion. The count groups identical article destinations and counts distinct
+authors separately by DID. Trending needs at least five distinct authors in the last hour and twice
+the preceding hour's count. A full page that does not cover both hours cannot earn Trending.
+The open story lists up to ten discussions, so card totals can be higher.
+
+The fourth cron (`* * * * *`) refreshes up to two due searches each minute. The first request
+warms the cache. D1 table `bluesky_cards` is created on demand, stores only public terms,
+timestamps and aggregate counts, and expires entries after an hour without readers. Fresh results
+last ten minutes. A failed lookup can reuse the previous sample for ten more minutes.
+No new secret or manual migration is needed. Anonymous search depends on the provider. If unavailable, local
 results remain usable. No Bluesky credentials are configured.
