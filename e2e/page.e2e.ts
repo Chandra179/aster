@@ -619,7 +619,7 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
-  it('only sends an explicit News search to Bluesky and clears social results on edit', async () => {
+  it('puts Bluesky first across tags only after Enter and clears results on edit', async () => {
     const { page, context, problems } = await open('/?news=1');
     await waitForRows(page, 4);
     const queries: string[] = [];
@@ -637,6 +637,23 @@ describe('page script', { skip }, () => {
     assert.equal(await rows(page).first().locator('[data-summarise]').count(), 0);
     await page.fill('#search', '');
     await waitForRows(page, 4);
+    for (const selector of ['[data-section="World"]', '[data-lane="environment"]', '[data-section="Climate and weather"]']) {
+      await page.click('button' + selector);
+      await page.fill('#search', 'Bandung');
+      await page.press('#search', 'Enter');
+      await page.waitForSelector('#search-info:has-text("Bluesky first")');
+      assert.match(await rows(page).first().innerText(), /Bluesky · Unverified/);
+      await page.fill('#search', '');
+      await page.waitForSelector('#search-info:has-text("Bluesky first")', { state: 'hidden' });
+    }
+    await page.click('#category-chips button:has-text("Tech")');
+    await page.click('button[data-category="AI and ML"]');
+    await page.fill('#search', 'Quokka');
+    await page.press('#search', 'Enter');
+    await page.waitForSelector('#search-info:has-text("Bluesky first")');
+    assert.match(await rows(page).first().innerText(), /Bluesky · Unverified/);
+    assert.match(await rows(page).nth(1).innerText(), /Quokka/);
+    assert.deepEqual(queries, ['Bandung', 'Bandung', 'Bandung', 'Bandung', 'Quokka']);
     assert.deepEqual(problems, []);
     await context.close();
   });

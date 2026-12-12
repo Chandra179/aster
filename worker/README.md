@@ -140,7 +140,9 @@ read only what News stored (no pages are fetched). To remove one you do not trus
 
 ### Optional Bluesky search
 
-In unfiltered News, typing searches local articles. Pressing Enter on a valid query also sends the words
+Across Tech, News, Environment and their tags, typing searches local articles. Tags filter local articles
+while Bluesky matches appear first for the submitted words alone. Saved, source-filtered and single-story
+views stay local. Pressing Enter on a valid query in other views also sends the words
 to Bluesky via Aster's `POST /api/bluesky` with JSON `{"q":"Bandung"}`. Opening a shared search URL
 does not trigger an external search. As before, Aster's page URL includes the local search term.
 The Worker accepts at most eight plain words, 100 characters and 512 bytes of JSON. It normalizes Unicode

@@ -1097,10 +1097,10 @@ const tabBtn =
 
   const searching = () => queryTerms(query).length > 0;
 
-  // Only an explicit submission in unfiltered News sends a term off site.
+  // Only Enter sends the query off site. Tags filter local posts, never the external query.
   let social: { query: string; controller: AbortController; items: Item[]; status: string } | undefined;
-  const canSearchSocial = () => newsOn && newsLane === 'news' && view !== 'saved' && !newsStory &&
-    !newsSection && !noSources && !selected.size && !!normalizeSearch(query);
+  const canSearchSocial = () => view !== 'saved' && !newsStory &&
+    !noSources && !selected.size && !!normalizeSearch(query);
 
   function clearSocial() {
     social?.controller.abort();
