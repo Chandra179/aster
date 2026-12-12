@@ -387,6 +387,23 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
+  it('keeps a gap after Saved when the count reaches two digits', async () => {
+    const { page, context, problems } = await open('/');
+    await page.setViewportSize({ width: 375, height: 812 });
+    await waitForRows(page, 20);
+    for (let i = 0; i < 10; i++) await rows(page).nth(i).locator('[data-save]').click();
+    const count = page.locator('#saved-count');
+    assert.equal(await count.innerText(), '10');
+    for (const tab of ['#tab-all', '#tab-saved']) {
+      await page.click(tab);
+      const gap = await count.evaluate((el: HTMLElement) =>
+        el.getBoundingClientRect().left - el.parentElement!.getBoundingClientRect().right);
+      assert.ok(gap >= 4, `Saved count gap was ${gap}px`);
+    }
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
   it('saved and read posts are kept across a reload', async () => {
     const { page, context, problems } = await open('/');
     await waitForRows(page, 20);
