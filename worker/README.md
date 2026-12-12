@@ -3,7 +3,7 @@
 Serves `/reads.xml`, `/reads.json` and `/reads-head.json` (and one RSS feed per News lane, `/reads/news.xml`, `/reads/environment.xml`, `/reads/invention.xml`, plus `/reads/topic/<topic>.xml` and `/reads/blog/<blog>.xml` for one topic or blog), and runs a Cron Trigger every 5 minutes that
 refreshes the one most overdue feed per run (three more crons are described further down), and keeps an archive of posts (50 per source; the page lists the newest 30 of each). A feed is cached in KV for a time based on how often it posts (a quarter of the usual gap between its posts, between 2 and 24 hours, and 6 hours after a read that found new posts); one that failed is
 retried after an hour. A feed that supports it is asked with `If-None-Match` / `If-Modified-Since`, and an unchanged feed (304) costs no download. Transient errors (network, timeout, 408, 5xx) are retried inside the run
-5 times with exponential backoff (5, 10, 20, 40, 80 s). A 429 is not retried: the source waits the 6 hour cache time, or the site's `Retry-After` if that is longer (up to a day). Everything else is served from `dist/` as static assets.
+5 times with exponential backoff (5, 10, 20, 40, 80 s). A 429 or 503 with a longer `Retry-After` waits for the scheduler, up to a day. The normal scheduled delay is 6 hours for a 429 and 1 hour for a 503. Everything else is served from `dist/` as static assets.
 
 ## Deploy (Cloudflare free plan)
 
@@ -93,7 +93,7 @@ Saved posts (`Saved` tab) use `article_state.archived_at` plus a small `{ source
 ```sh
 npm run build
 npx wrangler dev -c worker/wrangler.jsonc --local
-curl "http://127.0.0.1:8787/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"
+curl --fail --get --data-urlencode 'cron=*/5 * * * *' http://127.0.0.1:8787/cdn-cgi/local/scheduled
 curl http://127.0.0.1:8787/reads.json
 ```
 

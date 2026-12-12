@@ -108,11 +108,13 @@ function storyVectors(now: number, rising = false): Record<string, string> {
 // ---- the local site ----------------------------------------------------------------------------------------------------
 
 interface Behaviour {
+  authEnabled: boolean;
   signedIn: boolean;
   // The blogs the server says the signed-in visitor muted, and the bodies posted to /api/state.
   serverMuted: string[];
   stateBodies: string[];
   readsStatus: number;
+  newsStatus: number;
   summaryRequests: string[];
   summaryReply: { status: number; body: unknown };
   // The story tests: more news posts with vectors, what /api/story-summary answers to a look and to a press, and what it was asked.
@@ -126,10 +128,12 @@ interface Behaviour {
 
 const STORY_MADE = { bullets: ['Story point one', 'Story point two', 'Story point three'], outlets: ['BBC News', 'The Guardian'], madeAt: Date.now(), cached: false };
 const defaults = (): Behaviour => ({
+  authEnabled: true,
   signedIn: false,
   serverMuted: [],
   stateBodies: [],
   readsStatus: 200,
+  newsStatus: 200,
   summaryRequests: [],
   summaryReply: { status: 200, body: { bullets: ['First point', 'Second point'], cached: false } },
   stories: false,
@@ -166,7 +170,7 @@ function startSite(behaviour: Behaviour): Promise<Server> {
     }
     if (path === '/api/me') {
       const user = behaviour.signedIn ? { id: 'u1', name: 'Ada', picture: null } : null;
-      return reply(res, 200, { authEnabled: true, user, ...(user ? { state: { read: {}, saved: {}, muted: behaviour.serverMuted } } : {}) });
+      return reply(res, 200, { authEnabled: behaviour.authEnabled, user, ...(user ? { state: { read: {}, saved: {}, muted: behaviour.serverMuted } } : {}) });
     }
     if (path === '/api/state') {
       if (req.method === 'POST') behaviour.stateBodies.push(await readBody(req));
@@ -174,7 +178,10 @@ function startSite(behaviour: Behaviour): Promise<Server> {
     }
     if (path === '/api/feeds') return reply(res, behaviour.signedIn ? 200 : 401, behaviour.signedIn ? { feeds: [], items: [] } : { error: 'Sign in first' });
     if (path === '/api/news-status') return reply(res, 200, { on: true });
-    if (path === '/api/news') return reply(res, 200, { items: behaviour.stories ? [...newsPosts(now), ...fillerNews(now), ...(behaviour.rising ? [risingPost(now)] : [])] : newsPosts(now), feeds: [] });
+    if (path === '/api/news') {
+      if (behaviour.newsStatus !== 200) return reply(res, behaviour.newsStatus, { error: 'down' });
+      return reply(res, 200, { items: behaviour.stories ? [...newsPosts(now), ...fillerNews(now), ...(behaviour.rising ? [risingPost(now)] : [])] : newsPosts(now), feeds: [] });
+    }
     if (path === '/api/news-vectors') return reply(res, 200, { vectors: behaviour.stories ? storyVectors(now, behaviour.rising) : {} });
     if (path === '/api/story-summary' && req.method === 'POST') {
       const body = await readBody(req);
@@ -572,7 +579,7 @@ describe('page script', { skip }, () => {
     await context.close();
   });
 
-  it('the menu RSS link is the feed of the lane that is open', async () => {
+  it('the RSS links follow the lane that is open', async () => {
     const { page, context, problems } = await open('/');
     await waitForRows(page, 20);
     assert.equal(await page.locator('#rss-link').getAttribute('href'), '/reads.xml');
@@ -580,6 +587,7 @@ describe('page script', { skip }, () => {
     await page.waitForFunction(() => document.querySelector('#rss-link')!.getAttribute('href') === '/reads/news.xml');
     await page.click('button[data-lane="environment"]');
     await page.waitForFunction(() => document.querySelector('#rss-link')!.getAttribute('href') === '/reads/environment.xml');
+    assert.deepEqual(await page.locator('[data-current-rss]').evaluateAll((links: HTMLAnchorElement[]) => links.map((link) => link.getAttribute('href'))), Array(3).fill('/reads/environment.xml'));
     await page.click('#category-chips button:has-text("Tech")');
     await page.waitForFunction(() => document.querySelector('#rss-link')!.getAttribute('href') === '/reads.xml');
     assert.deepEqual(problems, []);
@@ -598,6 +606,64 @@ describe('page script', { skip }, () => {
     const { page, context, problems } = await open('/?news=1');
     await waitForRows(page, 4);
     assert.equal(await pressed(page, 'button[data-news]'), 'true');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('a curated feed outage leaves a direct News link and its actions working', async () => {
+    const { page, context, problems } = await open('/?news=1&section=World', { readsStatus: 503 }, [/status of 503/]);
+    await waitForRows(page, 2);
+    assert.equal(await pressed(page, 'button[data-news]'), 'true');
+    const url = new URL(page.url());
+    assert.equal(url.searchParams.get('news'), '1');
+    assert.equal(url.searchParams.get('section'), 'World');
+    await page.click('#more');
+    assert.equal(await page.locator('#mark-all').isEnabled(), true);
+    await page.click('#category-chips button:has-text("Tech")');
+    await page.getByText('Posts could not be loaded').waitFor();
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('a failed news request preserves the lane and filters in the address', async () => {
+    const path = '/?news=1&lane=environment&story=In+progress&q=rain';
+    const { page, context, problems } = await open(path, { newsStatus: 503 }, [/status of 503/]);
+    await page.getByText('Environment could not be loaded').waitFor();
+    assert.equal(new URL(page.url()).search, new URL(path, base).search);
+    assert.equal(await pressed(page, 'button[data-lane="environment"]'), 'true');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('supports keyboard tab navigation and restores focus when Sources closes', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    await page.locator('#tab-all').focus();
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator('#tab-read').getAttribute('aria-selected'), 'true');
+    assert.equal(await page.locator('#tab-read').evaluate((tab: HTMLButtonElement) => tab === document.activeElement && tab.tabIndex === 0), true);
+    assert.equal(await page.locator('#tab-all').getAttribute('tabindex'), '-1');
+    await page.keyboard.press('End');
+    assert.equal(await page.locator('#tab-saved').getAttribute('aria-selected'), 'true');
+    await page.click('#more');
+    await page.locator('#open-sources').focus();
+    await page.keyboard.press('Enter');
+    await page.locator('#sources-sheet').waitFor();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement?.id === 'more');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('Add feed explains when personal feeds are unavailable', async () => {
+    const { page, context, problems } = await open('/', { authEnabled: false });
+    await waitForRows(page, 20);
+    await page.click('#more');
+    await page.click('#open-feed');
+    await page.getByText('Personal feeds are unavailable', { exact: false }).waitFor();
+    assert.equal(await page.locator('#feed-form').isVisible(), false);
+    await page.click('#sheet-close');
+    await page.waitForFunction(() => document.activeElement?.id === 'more');
     assert.deepEqual(problems, []);
     await context.close();
   });

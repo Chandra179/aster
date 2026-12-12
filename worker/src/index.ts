@@ -1,8 +1,5 @@
 import sources from '../../src/data/sources.json';
-import newsFeeds from '../../src/data/news-sources.json';
-import envFeeds from '../../src/data/environment-sources.json';
-import inventionFeeds from '../../src/data/invention-sources.json';
-import type { NewsSource } from '../../src/lib/news.ts';
+import { newsSources } from '../../src/lib/news-sources.ts';
 import { fetchFeedConditional, fetchWithRetry } from '../../src/lib/feeds.ts';
 import { handleCallback, handleLogin, handleLogout } from './auth.ts';
 import { handleGetState, handleMeWithState, handlePostState } from './state.ts';
@@ -19,11 +16,7 @@ import { evaluate, type Label } from './ai-eval.ts';
 import { LANE_FEED_PATHS, NEWS_CRON, runNews, serveLaneRss, serveNews } from './news.ts';
 import labels from '../eval/labels.json';
 
-const CACHE = 'public, max-age=300';
-// News and Environment feeds are read by one cron, one at a time; a feed's lane says which view its posts belong to.
-const newsSources: NewsSource[] = [...newsFeeds.map((f) => ({ ...f, lane: 'news' as const })), ...(envFeeds as NewsSource[]).map((f) => ({ ...f, lane: 'environment' as const })), ...(inventionFeeds as NewsSource[]).map((f) => ({ ...f, lane: 'invention' as const }))];
-// Blog, News and Environment sites: Summarise may fetch a post from any of them.
-const summaryHosts = allowedHosts([...sources, ...newsFeeds, ...envFeeds, ...inventionFeeds]);
+const summaryHosts = allowedHosts([...sources, ...newsSources]);
 // Public endpoints that only read. They are served from the edge copy when there is one, so other methods are refused up front.
 const READ_ONLY = new Set(['/reads.json', '/reads-head.json', '/reads.xml', '/api/ai-status', '/api/ai-eval', '/api/news', '/api/news-vectors', '/api/news-status', ...Object.keys(LANE_FEED_PATHS)]);
 

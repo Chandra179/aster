@@ -175,7 +175,7 @@ The News and Environment views group posts by what they are about, not by shared
 
 ## 8. Build, test, deploy
 
-- `make dev` – Astro dev server (no feed data). `make local` – build, then `wrangler dev --local` on `127.0.0.1:8787`; `make ingest` triggers the scheduled handler once per source.
+- `make dev` – Astro dev server (no feed data). `make local` – build, then `wrangler dev --local` on `127.0.0.1:8787`; `make ingest` runs one scheduled check per configured curated feed and each check reads at most one due feed.
 - `npm test` – unit tests for `src/lib` and `worker/src`. `npm run build` – `astro check && astro build` into `dist/`.
 - Deploy: Workers Builds on push to `main` (`npm ci && npm test && npm run build`, then `wrangler deploy`), or `make deploy` (tests, build, `d1 migrations apply`, `wrangler deploy`). Settings live in `wrangler.jsonc`; secrets (`GOOGLE_CLIENT_SECRET`) are set out of band. See `worker/README.md`.
 

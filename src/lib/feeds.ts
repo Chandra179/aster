@@ -288,7 +288,7 @@ interface RetryOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
-// Retries transient failures with exponential backoff: baseMs, 2x, 4x, ... (5, 10, 20, 40, 80 s by default).
+// Retries transient failures with exponential backoff. Longer publisher delays are left to the scheduler.
 export async function fetchWithRetry<T>(
   source: Source,
   { retries = 5, baseMs = 5000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }: RetryOptions,
@@ -298,9 +298,9 @@ export async function fetchWithRetry<T>(
     try {
       return await fetcher(source);
     } catch (err) {
-      const retryable = err instanceof FeedError ? err.retryable : false;
-      if (!retryable || attempt >= retries) throw err;
-      await sleep(baseMs * 2 ** attempt);
+      const delay = baseMs * 2 ** attempt;
+      if (!(err instanceof FeedError) || !err.retryable || attempt >= retries || (err.retryAfterMs ?? 0) > delay) throw err;
+      await sleep(delay);
     }
   }
 }

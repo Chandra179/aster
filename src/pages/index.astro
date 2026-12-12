@@ -2,9 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { SITE_DESCRIPTION } from '../consts';
 import sources from '../data/sources.json';
-import newsSources from '../data/news-sources.json';
-import envSources from '../data/environment-sources.json';
-import inventionSources from '../data/invention-sources.json';
+import { newsOutlets, newsSources } from '../lib/news-sources.ts';
 import { allowedHosts } from '../lib/summary-hosts.ts';
 import { buildTrustMap } from '../lib/trust.ts';
 
@@ -13,19 +11,10 @@ const sourceMeta = Object.fromEntries(
   sources.map((s) => [s.name, { logo: s.logo, color: s.logoColor, category: s.category, kind: s.kind }]),
 );
 
-// Which sources get a reliability label (trust.ts), by feed name and by outlet so a News post finds it either way.
-const trustMeta = buildTrustMap([...sources, ...newsSources, ...envSources, ...inventionSources]);
-
-// The news outlets for the Sources list (an outlet's feeds count as one), known at build time so the list needs no request.
-// The Environment view's outlets (environment-sources.json) are listed after the news ones; `research` outlets (journals, agencies) are never counted as covering a story.
-const outletMeta = [...[...newsSources.map((n) => ({ ...n, lane: 'news', role: '' })), ...envSources.map((n) => ({ ...n, lane: 'environment', role: (n as { role?: string }).role ?? '' })), ...inventionSources.map((n) => ({ ...n, lane: 'invention', role: (n as { role?: string }).role ?? '' }))].reduce((byOutlet, n) => {
-  const o = byOutlet.get(n.outlet) ?? { outlet: n.outlet, lane: n.lane, research: n.role === 'research', topicalOnly: !!(n as { topicalOnly?: boolean }).topicalOnly, country: n.country ?? '', icon: (n as { icon?: string }).icon ?? '', iconColor: (n as { iconColor?: string }).iconColor ?? '', iconOriginal: !!(n as { iconOriginal?: boolean }).iconOriginal, feeds: [] as string[] };
-  o.feeds.push(n.name);
-  return byOutlet.set(n.outlet, o);
-}, new Map<string, { outlet: string; lane: string; research: boolean; topicalOnly: boolean; country: string; icon: string; iconColor: string; iconOriginal: boolean; feeds: string[] }>()).values()];
-
-// The sites Summarise may fetch (the same list the Worker checks): a post that links anywhere else gets no button.
-const summaryHosts = allowedHosts([...sources, ...newsSources, ...envSources, ...inventionSources]);
+const allSources = [...sources, ...newsSources];
+const trustMeta = buildTrustMap(allSources);
+const outletMeta = newsOutlets();
+const summaryHosts = allowedHosts(allSources);
 
 const iconBtn =
   'inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800';
@@ -43,11 +32,11 @@ const tabBtn =
 
 <BaseLayout description={SITE_DESCRIPTION} preload={['/reads-head.json', '/reads.json']}>
   <div class="-mt-4 flex items-center justify-between gap-4">
-    <div role="tablist" aria-label="View" class="flex gap-3 sm:gap-5">
+    <div id="view-tabs" role="tablist" aria-label="View" class="flex gap-3 sm:gap-5">
       <button id="tab-all" type="button" role="tab" data-label="All" aria-selected="true" class={tabBtn}>All</button>
-      <button id="tab-read" type="button" role="tab" data-label="Read" aria-selected="false" class={tabBtn}>Read</button>
-      <button id="tab-unread" type="button" role="tab" data-label="Unread" aria-selected="false" class={tabBtn}>Unread</button>
-      <button id="tab-saved" type="button" role="tab" data-label="Saved" aria-selected="false" class={tabBtn}>
+      <button id="tab-read" type="button" role="tab" data-label="Read" aria-selected="false" tabindex="-1" class={tabBtn}>Read</button>
+      <button id="tab-unread" type="button" role="tab" data-label="Unread" aria-selected="false" tabindex="-1" class={tabBtn}>Unread</button>
+      <button id="tab-saved" type="button" role="tab" data-label="Saved" aria-selected="false" tabindex="-1" class={tabBtn}>
         Saved<span id="saved-count" class="absolute -right-3 top-2.5 text-xs font-normal tabular-nums"></span>
       </button>
     </div>
@@ -73,7 +62,7 @@ const tabBtn =
             Mark read on scroll
             <span id="scroll-read-state" class="ml-auto text-xs font-semibold text-zinc-600 dark:text-zinc-400"></span>
           </button>
-          <a id="rss-link" href="/reads.xml" class={`${menuItem} no-underline`}>
+          <a id="rss-link" data-current-rss href="/reads.xml" class={`${menuItem} no-underline`}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
             RSS feed
           </a>
@@ -168,7 +157,7 @@ const tabBtn =
       </div>
     </div>
     <div class="max-h-[60vh] overflow-y-auto px-5 pb-2">
-      <div id="sheet-feed-block">
+      <p id="my-feeds-status" role="status" class="mt-2 text-[15px] text-zinc-600 dark:text-zinc-400">Checking whether personal feeds are available…</p>
       <div id="my-feeds-hint" hidden class="mt-2">
         <div class="rounded-2xl bg-zinc-100 p-5 dark:bg-zinc-800">
           <p class="text-[15px] leading-relaxed text-zinc-700 dark:text-zinc-300">Sign in to follow your own RSS or Atom feeds. They stay private to your account.</p>
@@ -184,7 +173,6 @@ const tabBtn =
           <button id="feed-add" type="submit" class="h-12 w-full rounded-full bg-zinc-900 text-base font-semibold text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300">Add feed</button>
           <p id="feed-msg" role="status" class="min-h-5 text-sm text-zinc-600 dark:text-zinc-400"></p>
         </form>
-      </div>
       </div>
     </div>
     <div class="pb-6"></div>
@@ -219,6 +207,7 @@ const tabBtn =
   import { envTopics } from '../lib/environment-topics.ts';
   import { dedupeByLink, storyTrustNote, tierOfPost, TRUST_TIERS, type TrustMap } from '../lib/trust.ts';
   import { ago, inSection, ENV_SECTIONS, LANES, laneOf, NEW_WITHIN_MS, NEWS_SECTIONS, newsTrends, sectionsOf, storyCards, type Lane, type NewsItem, type StoryCard } from '../lib/news.ts';
+  import type { NewsOutlet } from '../lib/news-sources.ts';
 
   interface Item { source: string; title: string; link: string; date: string; summary: string; categories?: string[] }
   type NewsPost = Item & { section: string; lane?: string };
@@ -252,7 +241,7 @@ const tabBtn =
   const tabRead = $('tab-read');
   const tabUnread = $('tab-unread');
   const tabSaved = $('tab-saved');
-  const rssLink = $('rss-link');
+  const rssLinks = document.querySelectorAll<HTMLAnchorElement>('[data-current-rss]');
   const tabs = [['all', tabAll], ['read', tabRead], ['unread', tabUnread], ['saved', tabSaved]] as const;
   const savedCountEl = $('saved-count');
   const sortEl = $('sort');
@@ -265,6 +254,7 @@ const tabBtn =
   const sheet = $<HTMLDialogElement>('filter-sheet');
   const myFeeds = $('my-feeds');
   const myFeedsHint = $('my-feeds-hint');
+  const myFeedsStatus = $('my-feeds-status');
   const myFeedsList = $('my-feeds-list');
   const feedForm = $<HTMLFormElement>('feed-form');
   const feedUrlInput = $<HTMLInputElement>('feed-url');
@@ -387,8 +377,13 @@ const tabBtn =
     const { authEnabled, user } = me;
     syncKnown = true;
     myFeedsHint.hidden = !authEnabled || !!user;
+    myFeedsStatus.hidden = authEnabled || !!user;
+    myFeedsStatus.textContent = 'Personal feeds are unavailable because sign-in is disabled or could not be reached.';
     if (!user) {
-      resumeSummary = false;
+      if (resumeSummary) {
+        resumeSummary = false;
+        syncUrl();
+      }
       return;
     }
     signedIn = true;
@@ -438,8 +433,7 @@ const tabBtn =
   let myFeedList: MyFeed[] = [];
   let myNames: string[] = [];
   let allItems: Item[] = [];
-  // Neither /reads.json nor /reads-head.json could be read. Every redraw rewrites the status line, so it must know.
-  let loadFailed = false;
+  let readsPhase: 'loading' | 'ready' | 'failed' = 'loading';
   let sourceInfos: SourceInfo[] = [];
   const byLink = new Map<string, Item>();
   let view: 'all' | 'read' | 'unread' | 'saved' = 'all';
@@ -452,7 +446,7 @@ const tabBtn =
   const newsByLink = new Map<string, NewsPost>();
   let newsVectors: Map<string, Int8Array> | null = null;
   let newsPhase: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
-  // News and Environment are two views of the same posts (the Worker's `lane`). Each is grouped into stories on its own.
+  // The news pipeline shares one response across lanes. Each lane groups its own stories.
   let newsLane: Lane = 'news';
   let laneCards: Record<Lane, StoryCard[]> = { news: [], environment: [], invention: [] };
   let newsCards: StoryCard[] = [];
@@ -466,7 +460,7 @@ const tabBtn =
   // Set by a link back from signing in (?summarise=1): the picked story's summary is then written or shown without a press.
   let resumeSummary = false;
   let selected = new Set<string>();
-  // Every source is unticked: no post matches. (An empty `selected` means all sources.)
+  // Legacy source=none links match no posts. An empty selected set means all sources.
   let noSources = false;
   let visible = PAGE_SIZE;
   let sortDir: 'asc' | 'desc' = 'desc';
@@ -481,7 +475,7 @@ const tabBtn =
     Object.entries(JSON.parse($('source-meta').textContent ?? '{}')),
   );
   const summaryHosts: string[] = JSON.parse($('summary-hosts').textContent ?? '[]');
-  const newsMeta: { outlet: string; lane: Lane; research: boolean; topicalOnly: boolean; country: string; icon: string; iconColor: string; iconOriginal: boolean; feeds: string[] }[] = JSON.parse($('news-outlets').textContent ?? '[]');
+  const newsMeta: NewsOutlet[] = JSON.parse($('news-outlets').textContent ?? '[]');
   // Outlets draw their square icon where a tech source draws its glyph (see logoEl): as a one-colour shape, or as it is.
   for (const o of newsMeta) if (o.icon) meta.set(o.outlet, o.iconOriginal ? { icon: o.icon } : { logo: o.icon, color: o.iconColor || undefined });
   const countryOf = new Map(newsMeta.map((o) => [o.outlet, o.country]));
@@ -495,6 +489,10 @@ const tabBtn =
   function useLane(lane: Lane) {
     newsLane = lane;
     newsCards = laneCards[lane];
+  }
+  function selectNewsStory(id = '') {
+    newsStory = id;
+    resumeSummary = false;
   }
   // What the Worker last found when it read each news feed, by feed name; empty until the News view has loaded.
   let newsFeeds = new Map<string, { ok: number | null; error: string | null; checked_at: string | null }>();
@@ -847,6 +845,7 @@ const tabBtn =
     const key = storyKey(picked);
     if (resumeSummary && signedIn) {
       resumeSummary = false;
+      syncUrl();
       void summariseStory(picked);
       return;
     }
@@ -1000,7 +999,7 @@ const tabBtn =
       }
     }
     newsCards = laneCards[newsLane];
-    if (newsStory && !newsCards.some((c) => c.id === newsStory)) newsStory = '';
+    if (newsStory && !newsCards.some((c) => c.id === newsStory)) selectNewsStory();
   }
 
   // Fetches the news posts (drawn at once) and then their vectors (the strip of stories).
@@ -1009,7 +1008,6 @@ const tabBtn =
     const posts = await fetchJson<{ items: NewsPost[]; feeds?: { name: string; ok: number | null; error: string | null; checked_at: string | null }[] }>('/api/news');
     if (!posts) {
       if (!newsItems.length) newsPhase = 'failed';
-      newsLoading = null;
       if (newsOn) render();
       return;
     }
@@ -1032,24 +1030,26 @@ const tabBtn =
     newsIndex = null;
     newsPhase = 'ready';
     newsAvailable = true;
-    newsLoadedAt = Date.now();
     refreshSources();
     if (newsOn) render();
     const body = await fetchJson<{ vectors?: Record<string, string> }>('/api/news-vectors');
-    const map = new Map(Object.entries(body?.vectors ?? {}).map(([link, v]) => [link, decodeVector(v)] as const));
+    if (!body) return;
+    const map = new Map(Object.entries(body.vectors ?? {}).map(([link, v]) => [link, decodeVector(v)] as const));
     newsVectors = map.size ? map : null;
     await whenIdle(updateNewsCards);
+    newsLoadedAt = Date.now();
     if (newsOn) render();
   }
 
-  // Never rejects: callers wait on this before the first draw (a ?news=1 link), and a failure here (a bad vector, a post
-  // that does not parse) must show what there is, not "Posts could not be loaded". The next call tries again.
+  // Reuse an in-flight request. On re-entry, refresh data that is older than ten minutes.
   function ensureNews(): Promise<void> {
+    if (Date.now() - newsLoadedAt < 10 * 60 * 1000) return newsLoading ?? Promise.resolve();
     return (newsLoading ??= loadNews().catch((err) => {
       console.error('news failed', err);
-      newsLoading = null;
       if (!newsItems.length) newsPhase = 'failed';
       if (newsOn) render();
+    }).finally(() => {
+      newsLoading = null;
     }));
   }
 
@@ -1107,13 +1107,12 @@ const tabBtn =
   }
 
   // Unread count and the Mark all action, for the current tab and filters.
-  function updateCounts() {
-    const inView = baseItems();
+  function updateCounts(inView = baseItems()) {
     const unread = inView.filter((i) => !isRead(read, i.link)).length;
     savedCountEl.textContent = Object.keys(saved).length ? String(Object.keys(saved).length) : '';
     const markAll = unread > 0 || !inView.length;
     markAllBtn.innerHTML = `${iconSvg(markAll ? 'checkCheck' : 'undo')}${markAll ? 'Mark all as read' : 'Mark all as unread'}`;
-    markAllBtn.disabled = !inView.length || !fullLoaded;
+    markAllBtn.disabled = !inView.length || (view !== 'saved' && !newsOn && !fullLoaded);
     const newest = sortDir === 'desc';
     const label = view === 'saved' ? (newest ? 'Recently saved' : 'Oldest saved') : newest ? 'Newest' : 'Oldest';
     sortEl.innerHTML = `${iconSvg(newest ? 'arrowDown' : 'arrowUp', 18)}${label}`;
@@ -1314,6 +1313,7 @@ const tabBtn =
       if (newsLane !== 'news') params.set('lane', newsLane);
       if (newsSection) params.set('section', newsSection);
       if (newsStory) params.set('story', newsStory);
+      if (newsStory && resumeSummary) params.set('summarise', '1');
     }
     if (noSources) params.set('source', 'none');
     else if (selected.size) params.set('source', [...selected].join(','));
@@ -1329,48 +1329,65 @@ const tabBtn =
   const sourcesInCategory = () =>
     sourceInfos.filter((s) => !muted.has(s.source) && (!chosen.size || chosen.has(meta.get(s.source)?.category ?? '') || allItems.some((i) => i.source === s.source && filterTopics(i).some((c) => chosen.has(c)))));
 
+  function loadStatus(): string {
+    if (view === 'saved') return '';
+    if (newsOn) {
+      const name = laneName(newsLane);
+      if (newsPhase === 'failed') return `${name} could not be loaded. Try again later.`;
+      if (newsPhase !== 'ready') return `Loading ${name.toLowerCase()}…`;
+      if (!newsItems.some((i) => laneOf(i) === newsLane)) return `No ${name.toLowerCase()} yet. It appears a few minutes after the first feeds are read.`;
+      return '';
+    }
+    if (readsPhase === 'failed') return LOAD_FAILED;
+    if (readsPhase === 'loading') return 'Loading posts…';
+    return '';
+  }
+
+  function emptyStatus(base: Item[]): string {
+    if (noSources && view !== 'saved') return 'No sources selected.\nSelect Tech to show posts from all sources.';
+    if (view === 'saved' && !Object.keys(saved).length) return 'Nothing saved yet.\nTap the bookmark on a post to keep it here.';
+    if (view === 'read' && base.length) return 'Nothing read yet.\nPosts you mark as read show up here.';
+    if (view === 'unread' && base.length) return "You're all caught up.\nNo unread posts left.";
+    return allItems.length || newsOn ? 'No posts match.' : 'No posts are available right now.';
+  }
+
+  function currentRss(): string {
+    if (newsOn) return `/reads/${newsLane}.xml`;
+    const [source] = selected;
+    if (source && selected.size === 1 && curatedInfos.some((s) => s.source === source)) return blogFeedPath(source);
+    const topics = [...chosen].filter((c) => !parentOf(c));
+    if (topics.length === 1 && [...TOPICS, OTHER_TOPIC].includes(topics[0]!)) return topicFeedPath(topics[0]!);
+    return '/reads.xml';
+  }
+
   function render() {
-    updateCounts();
     const base = baseItems();
+    updateCounts(base);
     const filtered = view === 'read' ? base.filter((i) => isRead(read, i.link)) : view === 'unread' ? base.filter((i) => !isRead(read, i.link)) : [...base];
     const dir = sortDir === 'asc' ? 1 : -1;
     const key = (i: Item) => (view === 'saved' && saved[i.link] ? saved[i.link].at : Date.parse(i.date));
     const searchOn = searching();
     if (!searchOn) filtered.sort((a, b) => dir * (key(a) - key(b)));
-    searchEmpty.hidden = !(searchOn && !filtered.length);
+    const feedStatus = filtered.length ? '' : loadStatus();
+    searchEmpty.hidden = !searchOn || !!filtered.length || !!feedStatus;
     searchEmptyTitle.textContent = `No posts match “${query}”`;
     const scope = [{ all: 'All', read: 'Read', unread: 'Unread', saved: 'Saved' }[view], ...(view === 'saved' ? [] : newsOn ? [laneName(newsLane)] : [...chosen])].join(' · ');
     searchInfo.textContent = searchOn && filtered.length
       ? `${closeMatches ? 'Close matches: ' : ''}${filtered.length} result${filtered.length === 1 ? '' : 's'} in ${scope} · best match first`
       : '';
-    status.textContent = filtered.length || searchOn
-      ? ''
-      : newsOn && view !== 'saved' && !newsItems.some((i) => laneOf(i) === newsLane)
-        ? newsPhase === 'failed' ? `${laneName(newsLane)} could not be loaded. Try again later.` : newsPhase === 'ready' ? `No ${laneName(newsLane).toLowerCase()} yet. It appears a few minutes after the first feeds are read.` : `Loading ${laneName(newsLane).toLowerCase()}…`
-      : noSources && view !== 'saved'
-        ? 'No sources selected.\nOpen Sources in the menu and pick at least one.'
-      : view === 'saved' && !Object.keys(saved).length
-        ? 'Nothing saved yet.\nTap the bookmark on a post to keep it here.'
-        : view === 'read' && base.length
-          ? 'Nothing read yet.\nPosts you mark as read show up here.'
-          : view === 'unread' && base.length
-            ? "You're all caught up.\nNo unread posts left."
-            : allItems.length
-              ? 'No posts match.'
-              : loadFailed
-                ? LOAD_FAILED
-                : 'No posts are available right now.';
+    status.textContent = feedStatus || (filtered.length || searchOn ? '' : emptyStatus(base));
     list.replaceChildren(...filtered.slice(0, visible).map(renderItem));
     const remaining = filtered.length - visible;
     morePosts.hidden = remaining <= 0;
     loadMoreBtn.textContent = `Load ${Math.min(PAGE_SIZE, Math.max(remaining, 0))} more`;
     shownInfo.textContent = `Showing ${Math.min(visible, filtered.length)} of ${filtered.length}`;
 
-    for (const [name, tab] of tabs) tab.setAttribute('aria-selected', String(view === name));
-    // In News, Environment or Invention the menu's RSS link is that lane's own feed.
-    // In Tech, one topic chip or one blog chosen gives that topic's or blog's own feed.
-    const topLevelChosen = [...chosen].filter((c) => !parentOf(c));
-    rssLink.setAttribute('href', newsOn ? `/reads/${newsLane}.xml` : selected.size === 1 && curatedInfos.some((s) => s.source === [...selected][0]) ? blogFeedPath([...selected][0]!) : topLevelChosen.length === 1 && [...TOPICS, OTHER_TOPIC].includes(topLevelChosen[0]!) ? topicFeedPath(topLevelChosen[0]!) : '/reads.xml');
+    for (const [name, tab] of tabs) {
+      tab.setAttribute('aria-selected', String(view === name));
+      tab.tabIndex = view === name ? 0 : -1;
+    }
+    const rss = currentRss();
+    for (const link of rssLinks) link.setAttribute('href', rss);
     categoryBar.hidden = view === 'saved';
     syncChips(categoryChips);
     // The row's edges only change when News opens or closes (or its sections arrive), not on every redraw.
@@ -1382,7 +1399,7 @@ const tabBtn =
     lastScrollY = window.scrollY;
     drawScrollRead();
     buildSourceRail();
-    syncUrl();
+    if (firstDrawn) syncUrl();
   }
 
   const chipClass =
@@ -1392,7 +1409,7 @@ const tabBtn =
   function toggleCategory(value: string) {
     newsOn = false;
     newsSection = '';
-    newsStory = '';
+    selectNewsStory();
     if (!value) chosen.clear();
     else if (!chosen.delete(value)) chosen.add(value);
     selected.clear();
@@ -1401,8 +1418,7 @@ const tabBtn =
     go();
   }
 
-  // The News and Environment chips open their view: every post of the lane newest first, under a strip of the stories several
-  // outlets covered. Pressing the chip of the open view closes it; pressing the other one switches.
+  // Pressing an active lane chip goes back to Tech. Pressing another one switches lanes.
   function laneChip(lane: Lane) {
     const btn = el('button', chipClass, laneName(lane));
     btn.setAttribute('type', 'button');
@@ -1412,13 +1428,11 @@ const tabBtn =
       newsOn = !(newsOn && newsLane === lane);
       useLane(lane);
       newsSection = '';
-      newsStory = '';
+      selectNewsStory();
       chosen.clear();
       selected.clear();
       noSources = false;
       visible = PAGE_SIZE;
-      // News older than ten minutes is fetched again (the browser's own copy may still answer).
-      if (newsOn && Date.now() - newsLoadedAt > 10 * 60 * 1000) newsLoading = null;
       if (newsOn) void ensureNews();
       go();
     });
@@ -1473,7 +1487,7 @@ const tabBtn =
       el('span', 'text-xs text-zinc-600 dark:text-zinc-400', `Started ${ago(now, c.firstAt)} · updated ${ago(now, c.latestAt)}`),
     );
     btn.addEventListener('click', () => {
-      newsStory = newsStory === c.id ? '' : c.id;
+      selectNewsStory(newsStory === c.id ? '' : c.id);
       visible = PAGE_SIZE;
       go();
     });
@@ -1527,7 +1541,7 @@ const tabBtn =
     btn.dataset.sectionLane = lane;
     btn.addEventListener('click', () => {
       newsSection = newsSection === section ? '' : section;
-      newsStory = '';
+      selectNewsStory();
       selected.clear();
       noSources = false;
       visible = PAGE_SIZE;
@@ -1698,7 +1712,7 @@ const tabBtn =
     if (name) selected = toggleSource(selected, railSources().map((s) => s.source), name, noSources);
     else selected.clear();
     noSources = false;
-    newsStory = '';
+    selectNewsStory();
     visible = PAGE_SIZE;
     go();
   });
@@ -1706,6 +1720,23 @@ const tabBtn =
   const keepKnown = (names: Iterable<string>) => new Set([...names].filter((c) => categories.includes(c)));
 
   for (const [name, tab] of tabs) tab.addEventListener('click', () => { view = name; visible = PAGE_SIZE; go(); });
+  $('view-tabs').addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const current = tabs.findIndex(([, tab]) => tab === e.target);
+    if (current < 0) return;
+    let next: number;
+    switch (e.key) {
+      case 'ArrowLeft': next = (current + tabs.length - 1) % tabs.length; break;
+      case 'ArrowRight': next = (current + 1) % tabs.length; break;
+      case 'Home': next = 0; break;
+      case 'End': next = tabs.length - 1; break;
+      default: return;
+    }
+    e.preventDefault();
+    const [, tab] = tabs[next]!;
+    tab.focus();
+    tab.click();
+  });
   sortEl.addEventListener('click', () => { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; visible = PAGE_SIZE; setMenu(false); go(); });
   loadMoreBtn.addEventListener('click', () => { visible += PAGE_SIZE; render(); });
 
@@ -1751,20 +1782,22 @@ const tabBtn =
     if (!moreBtn.parentElement!.contains(e.target as Node)) setMenu(false);
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') setMenu(false);
+    if (e.key === 'Escape' && !moreMenu.hidden) {
+      setMenu(false);
+      moreBtn.focus();
+    }
   });
 
   // The sheet only adds feeds; the sources are picked in the rail under the topics.
   $('open-feed').addEventListener('click', () => { setMenu(false); sheet.showModal(); });
-  $('sheet-close').addEventListener('click', () => sheet.close());
   $('open-sources').addEventListener('click', () => { setMenu(false); openSources(); });
-  $('sources-close').addEventListener('click', () => sourcesSheet.close());
-  sourcesSheet.addEventListener('click', (e) => {
-    if (e.target === sourcesSheet) sourcesSheet.close();
-  });
-  sheet.addEventListener('click', (e) => {
-    if (e.target === sheet) sheet.close();
-  });
+  for (const [dialog, closeId] of [[sheet, 'sheet-close'], [sourcesSheet, 'sources-close']] as const) {
+    $(closeId).addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('close', () => moreBtn.focus());
+  }
 
   // Mark read when scrolled past (a setting, off by default, synced in the muted set as `pref:scroll-read`). A row counts when it left the
   // top of the screen during a scroll down; rows already above it (a reload part-way down, a redraw) and scrolling up never mark.
@@ -1990,25 +2023,34 @@ const tabBtn =
     for (const i of newsItems) byLink.set(i.link, i);
     buildCategories();
     chosen = keepKnown(chosen);
-    const known = new Set(allItems.map((i) => i.source));
-    selected = new Set([...selected].filter((n) => known.has(n) || newsItems.some((i) => i.source === n)));
+    selected = sourceSelection(selected);
     refreshSources();
   }
 
-  // The filters, tab, sort and search the address describes. Used for the first draw and when Back or Forward is pressed.
-  function applyUrl(params: URLSearchParams, known: Set<string>) {
+  function sourceSelection(names: Iterable<string>): Set<string> {
+    const known = newsOn
+      ? new Set([
+          ...newsMeta.filter((o) => o.lane === newsLane).map((o) => o.outlet),
+          ...newsItems.filter((i) => laneOf(i) === newsLane).map((i) => i.source),
+        ])
+      : new Set(allItems.map((i) => i.source));
+    return new Set([...names].filter((name) => known.has(name)));
+  }
+
+  // The filters, tab, sort and search the address describes. Used on the first draw and on Back or Forward.
+  function applyUrl(params: URLSearchParams) {
     const wanted = params.get('view') ?? (params.get('unread') === '1' ? 'unread' : 'all');
     view = tabs.find(([name]) => name === wanted)?.[0] ?? 'all';
-    chosen = keepKnown(params.getAll('category'));
-    newsOn = params.get('news') === '1' && newsItems.length > 0;
-    useLane(newsOn && hasEnvironment && params.get('lane') === 'environment' ? 'environment' : newsOn && hasInvention && params.get('lane') === 'invention' ? 'invention' : 'news');
-    newsSection = newsOn && sectionsOf(newsLane).includes(params.get('section') ?? '') ? params.get('section')! : '';
+    newsOn = params.get('news') === '1';
+    chosen = newsOn ? new Set() : keepKnown(params.getAll('category'));
+    useLane(newsOn ? laneOf({ lane: params.get('lane') ?? undefined }) : 'news');
+    const section = params.get('section') ?? '';
+    newsSection = newsOn && sectionsOf(newsLane).includes(section) ? section : '';
     newsStory = newsOn ? (params.get('story') ?? '').slice(0, 200) : '';
-    resumeSummary = newsOn && !!newsStory && params.get('summarise') === '1';
-    if (newsStory && !newsCards.some((c) => c.id === newsStory)) newsStory = '';
-    if (newsOn) chosen = new Set();
+    if (newsStory && newsCardsFrom?.[0] === newsItems && !newsCards.some((c) => c.id === newsStory)) newsStory = '';
+    resumeSummary = !!newsStory && params.get('summarise') === '1';
     noSources = !newsOn && params.get('source') === 'none';
-    selected = new Set((params.get('source') ?? '').split(',').filter((n) => known.has(n) || (newsOn && newsItems.some((i) => i.source === n))));
+    selected = sourceSelection((params.get('source') ?? '').split(','));
     sortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
     query = (params.get('q') ?? '').trim().slice(0, 100);
     searchInput.value = query;
@@ -2018,64 +2060,48 @@ const tabBtn =
   let firstDrawn = false;
   window.addEventListener('popstate', () => {
     if (!firstDrawn) return;
-    applyUrl(new URLSearchParams(location.search), new Set(allItems.map((i) => i.source)));
+    applyUrl(new URLSearchParams(location.search));
+    if (newsOn) void ensureNews();
     visible = PAGE_SIZE;
     render();
   });
 
-  async function fetchReads(url: string): Promise<Reads> {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.json();
+  function draw() {
+    if (!firstDrawn) {
+      applyUrl(new URLSearchParams(location.search));
+      firstDrawn = true;
+    }
+    render();
   }
 
-  // Asks for the newest posts and the whole list together and draws as soon as the first of them arrives; the
-  // full list then replaces the short one. Resolves after that first draw, so signing in does not wait for the rest.
-  async function load() {
-    const params = new URLSearchParams(location.search);
-    // The newest posts alone cannot answer a category, source or search link, so those wait for the full list.
-    const narrow = params.has('category') || params.has('news') || params.has('source') || !!params.get('q')?.trim();
-    let drawn = false;
-    let failed = 0;
-    let firstDraw!: () => void;
-    const started = new Promise<void>((resolve) => (firstDraw = resolve));
-
-    function show(data: Reads, complete: boolean) {
-      if (fullLoaded) return;
-      fullLoaded = complete;
-      curatedItems = data.items;
-      curatedInfos = data.sources;
-      for (const s of data.sources) {
-        const m = meta.get(s.source) ?? {};
-        if (s.logo && !m.logo) meta.set(s.source, { ...m, logo: s.logo });
-      }
-      rebuildAll();
-      if (!drawn) {
-        drawn = true;
-        applyUrl(params, new Set(data.items.map((i) => i.source)));
-      }
-      render();
-      firstDrawn = true;
-      firstDraw();
-    }
-
+  // The first successful response draws the list. The full list replaces the shorter one when it arrives.
+  function loadReads(narrow: boolean): Promise<void> {
     const requests = [{ url: '/reads.json', complete: true }, ...(narrow ? [] : [{ url: '/reads-head.json', complete: false }])];
-    // A link into the news view needs the news too, for the same reason.
-    const newsReady = params.get('news') === '1' ? ensureNews() : Promise.resolve();
-    for (const { url, complete } of requests) {
-      fetchReads(url).then(async (data) => {
-        if (complete) await newsReady;
-        show(data, complete);
-      }).catch(() => {
-        failed += 1;
-        if (failed === requests.length && !drawn) {
-          loadFailed = true;
-          status.textContent = LOAD_FAILED;
-          firstDraw();
-        }
-      });
-    }
-    return started;
+    let remaining = requests.length;
+    return new Promise<void>((resolve) => {
+      for (const { url, complete } of requests) {
+        void fetchJson<Reads>(url).then((data) => {
+          remaining -= 1;
+          if (data && Array.isArray(data.items) && Array.isArray(data.sources) && !fullLoaded) {
+            fullLoaded = complete;
+            readsPhase = 'ready';
+            curatedItems = data.items;
+            curatedInfos = data.sources;
+            for (const s of data.sources) {
+              const m = meta.get(s.source) ?? {};
+              if (s.logo && !m.logo) meta.set(s.source, { ...m, logo: s.logo });
+            }
+            rebuildAll();
+          } else if (readsPhase !== 'loading' || remaining > 0) {
+            return;
+          } else {
+            readsPhase = 'failed';
+          }
+          draw();
+          resolve();
+        });
+      }
+    });
   }
 
   // The visitor's own feeds. Never throws: if the endpoint is missing they are simply not shown.
@@ -2164,10 +2190,24 @@ const tabBtn =
     }
   });
 
-  load().then(() => {
-    void checkNews();
-    return startSync();
-  });
+  async function startPage() {
+    const params = new URLSearchParams(location.search);
+    if (params.get('news') === '1') {
+      // Direct news links render independently of the curated feed.
+      newsAvailable = true;
+      buildCategories();
+      void ensureNews();
+      draw();
+      void loadReads(true);
+    } else {
+      const narrow = params.has('category') || params.has('source') || !!params.get('q')?.trim();
+      await loadReads(narrow);
+      void checkNews();
+    }
+    await startSync();
+  }
+
+  void startPage();
 </script>
 
 <style is:global>

@@ -290,6 +290,11 @@ export async function runIngest(
     }
     // Keep the last good items so a temporary failure does not empty the list.
     const { reason } = outcome;
+    const permanent = reason instanceof FeedError && !reason.retryable;
+    const wait = reason instanceof FeedError ? reason.retryAfterMs ?? 0 : 0;
+    const retryAt = wait > (permanent ? CACHE_TTL_MS : RETRY_AFTER_MS)
+      ? new Date(now.getTime() + Math.min(wait, MAX_RETRY_AFTER_MS)).toISOString()
+      : undefined;
     return {
       meta: {
         name: source.name,
@@ -298,9 +303,8 @@ export async function runIngest(
         fetched: was?.meta.fetched,
         ok: false,
         error: message(reason),
-        permanent: reason instanceof FeedError && !reason.retryable,
-        // A site that says how long to wait (Retry-After) is left alone at least that long, up to a day.
-        retryAt: reason instanceof FeedError && (reason.retryAfterMs ?? 0) > CACHE_TTL_MS ? new Date(now.getTime() + Math.min(reason.retryAfterMs!, MAX_RETRY_AFTER_MS)).toISOString() : undefined,
+        permanent,
+        retryAt,
         checkedAt,
         count: was?.meta.count ?? 0,
       },

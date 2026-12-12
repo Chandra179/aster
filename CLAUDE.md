@@ -8,12 +8,12 @@ Aster (`aster`, https://aster.chan179.com): an Astro static page plus one Cloudf
 
 ```sh
 npm test                      # all unit tests (node:test, no build needed; the SQL tests need Node 22 for node:sqlite; Astro 7 needs Node 22.23.4 or newer)
-node --disable-warning=ExperimentalWarning --test --experimental-strip-types src/lib/trending.test.ts   # one test file
+node --disable-warning=ExperimentalWarning --test --experimental-strip-types src/lib/stories.test.ts   # one test file
 npx astro check               # type-check .astro and .ts (the Worker has its own tsconfig: npm run typecheck:worker; npm run build runs both)
 npm run test:page             # after `npm run build`: drives the built page in headless Chromium against fake API routes (e2e/page.e2e.ts; needs Playwright installed, skips itself without it)
 npm run build                 # astro check + astro build -> dist/
 make local                    # build, then run the Worker at http://127.0.0.1:8787 (wrangler dev --local)
-make ingest                   # with `make local` running: trigger every source once
+make ingest                   # with `make local` running: trigger scheduled checks for due curated feeds
 make deploy                   # test, build, apply D1 migrations, wrangler deploy
 npm run eval:rules            # score the word-rule topic classifier on worker/eval/labels.json
 ```

@@ -121,6 +121,16 @@ test('fetchWithRetry does not retry permanent errors', async () => {
   assert.equal(calls, 1);
 });
 
+test('fetchWithRetry leaves a long Retry-After to the scheduler', async () => {
+  const unavailable = new FeedError('HTTP 503', true, 2 * 60 * 60_000);
+  await assert.rejects(
+    fetchWithRetry(src, { sleep: async () => assert.fail('retry was scheduled too soon') }, async () => {
+      throw unavailable;
+    }),
+    (error) => error === unavailable,
+  );
+});
+
 const rssOf = (items: [string, string][]) =>
   `<rss version="2.0"><channel>${items.map(([t, d]) => `<item><title>${t}</title><link>https://e.com/${t}</link><pubDate>${d}</pubDate></item>`).join('')}</channel></rss>`;
 

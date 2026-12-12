@@ -181,6 +181,24 @@ test('a permanent failure (404) is not retried after the retry time, only after 
   assert.equal(calls.length, 2);
 });
 
+test('a transient 503 waits for Retry-After even if it is shorter than the cache time', async () => {
+  const { kv } = fakeKv();
+  const env = envWith(kv);
+  const one = [sources[0]];
+  const wait = 120 * MIN;
+  let calls = 0;
+  const failing = async () => {
+    calls += 1;
+    throw new FeedError('HTTP 503', true, wait);
+  };
+  await runIngest(env, one, failing, T0);
+  await runIngest(env, one, failing, after(RETRY_AFTER_MS));
+  await runIngest(env, one, failing, after(wait - MIN));
+  assert.equal(calls, 1);
+  await runIngest(env, one, failing, after(wait));
+  assert.equal(calls, 2);
+});
+
 test('a source cached under an older code version is fetched again, and records how many posts the feed listed', async () => {
   const { kv, store } = fakeKv();
   const calls: string[] = [];

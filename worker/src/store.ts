@@ -35,7 +35,7 @@ export interface SourceMeta {
   // What the server sent with the last good fetch, handed back so an unchanged feed answers "not modified".
   etag?: string;
   lastModified?: string;
-  // A failing site asked us to wait (Retry-After) longer than the usual cache time: not read before this time.
+  // A failing site asked us to wait longer than the usual retry delay. Do not read before this time.
   retryAt?: string;
 }
 

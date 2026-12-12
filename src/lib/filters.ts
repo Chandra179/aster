@@ -41,8 +41,7 @@ export function topicChipPressed(value: string, chosen: ReadonlySet<string>, new
 
 // The source filter after tapping one source in the rail. `all` lists the sources that have posts under the current
 // topics. Tapping adds the source, or drops it when it is already chosen; an empty result, or every source chosen,
-// means no source filter, which is also what the rail shows as "All". `noSources` (everything unticked in the sheet)
-// starts from nothing chosen, so the tap picks just that source.
+// means no source filter, which the rail shows as "All". Older links with source=none start with nothing chosen.
 export function toggleSource(selected: ReadonlySet<string>, all: readonly string[], name: string, noSources = false): Set<string> {
   const next = new Set(noSources ? [] : selected);
   if (!next.delete(name)) next.add(name);

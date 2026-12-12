@@ -3,7 +3,7 @@
 // `word:<text>` or `follow:<text>` so that it can never be a blog's name.
 export type WordKind = 'word' | 'follow';
 const WORD_PREFIX = 'word:';
-export const FOLLOW_PREFIX = 'follow:';
+const FOLLOW_PREFIX = 'follow:';
 const PREFIX: Record<WordKind, string> = { word: WORD_PREFIX, follow: FOLLOW_PREFIX };
 
 // Whether a name in the muted set is a word entry and not a blog. A blog with such a name cannot be muted.
