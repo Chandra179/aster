@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fakeD1, skip } from './test-db.ts';
-import { collect, copied, discussions, serveSocial, topics } from './discovery.ts';
+import { collect, copied, discussions, fillFeed, serveSocial, topics } from './discovery.ts';
 import type { Env } from './ingest.ts';
 import { hour, config } from '../../src/lib/social.ts';
 
@@ -106,4 +106,17 @@ test('automatic feed includes recent single-author topics without promoting them
   assert.match(posts[0].item.link, /user1\/post/);
   assert.deepEqual(await topics(d1, at), []);
   db.close();
+});
+
+test('cold feed samples configured topics, tolerates partial failure and deduplicates', async () => {
+  const calls: string[] = [];
+  const result = await fillFeed([], now, async (seed) => {
+    calls.push(seed);
+    if (seed === 'climate') throw Error('offline');
+    return Response.json({ posts: [post(1), post(2, 'Banjir Jakarta Selatan, jalan ditutup 1')] });
+  });
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0].regions, ['id']);
+  assert.equal(result[0].seed, 'technology');
+  assert.deepEqual(calls, ['technology', 'climate', 'Indonesia', 'breaking news']);
 });

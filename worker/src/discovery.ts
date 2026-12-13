@@ -197,12 +197,40 @@ export async function recentFeed(db: D1Database, now: number) {
   }));
 }
 
+// Fill gaps during a cold start or a missed cron. Only fixed, configured
+// phrases can reach AppView. Keep these samples out of the ranking tables.
+export async function fillFeed(posts: Awaited<ReturnType<typeof recentFeed>>, now: number, lookup = fetchBluesky) {
+  const missing = ['technology', 'climate', 'Indonesia', 'breaking news'].filter((seed) =>
+    seeds.includes(seed) && !posts.some((p) => p.seed === seed));
+  const groups = await Promise.all(missing.map(async (seed) => {
+    try {
+      const response = await lookup(seed, now);
+      if (!response.ok) return [];
+      return originals(await response.json(), now).flatMap(({ item, langs }) => {
+        const text = (item.discussion.external?.title ?? '') + ' ' + item.discussion.text;
+        const ids = classify(text, langs);
+        if (!ids.length || Date.parse(item.date) <= now - windowMs || terms(text).length < 2) return [];
+        return [{ item, seed, regions: ids }];
+      }).slice(0, 8);
+    } catch { return []; }
+  }));
+  const seen = new Set<string>();
+  return [...posts, ...groups.flat()].filter(({ item }) => {
+    const key = item.discussion.external ? canonical(item.discussion.external.url) : tokens(item.discussion.text).join(' ');
+    if (seen.has(item.link) || seen.has(key)) return false;
+    seen.add(item.link);
+    seen.add(key);
+    return true;
+  });
+}
+
 export async function serveSocial(request: Request, env: Env, ctx: ExecutionContext) {
   const refused = readOnlyMethod(request);
   if (refused) return refused;
   const path = new URL(request.url).pathname;
+  const feed = path === '/api/social/feed';
   const id = /^\/api\/social\/stories\/([a-f0-9]{24})$/.exec(path)?.[1];
-  if (!id && path !== '/api/social/feed' && path !== '/api/social/stories' && path !== '/api/social/regions') return new Response(null, { status: 404 });
+  if (!id && !feed && path !== '/api/social/stories' && path !== '/api/social/regions') return new Response(null, { status: 404 });
   const db = env.DB;
   if (!db) return new Response(null, { status: 503 });
   return (await viaEdge(request, ctx, undefined, async () => {
@@ -212,10 +240,14 @@ export async function serveSocial(request: Request, env: Env, ctx: ExecutionCont
         HAVING COUNT(DISTINCT did)>=?3 AND COUNT(DISTINCT fingerprint)>=2`).bind(id, now - windowMs, config.minimumAccounts).first()) {
       return new Response(null, { status: 404 });
     }
+    if (feed) {
+      const stored = await recentFeed(db, now);
+      const posts = env.BLUESKY_LIMIT ? await fillFeed(stored, now) : stored;
+      return Response.json({ posts }, { headers: { 'cache-control': 'public, max-age=' + ttl / 1000 } });
+    }
     const body = id ? { items: await discussions(db, id, now) } :
-      path.endsWith('/feed') ? { posts: await recentFeed(db, now) } :
       path.endsWith('/regions') ? { regions: regions.map(({ id, label }) => ({ id, label })), defaults: config.defaultRegions } :
       { stories: await topics(db, now), model: modelOf(env), sampledAt: now };
     return Response.json(body, { headers: { 'cache-control': 'public, max-age=' + ttl / 1000 } });
-  }))!;
+  }, feed ? String(Math.floor(Date.now() / ttl)) : undefined))!;
 }

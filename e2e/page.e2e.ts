@@ -812,7 +812,7 @@ describe('page script', { skip }, () => {
       date: new Date().toISOString(), discussion: { author: 'example.id', text: 'New technology in Jakarta',
         accounts: 1, posts: [{ author: 'example.id', link }] } };
     let requests = 0;
-    await page.route('**/api/social/feed', (route: any) => {
+    await page.route('**/api/social/feed*', (route: any) => {
       requests++;
       return route.fulfill({ json: { posts: [{ item, regions: ['id'], seed: 'technology' }] } });
     });

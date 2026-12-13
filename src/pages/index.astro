@@ -1705,7 +1705,7 @@ const tabBtn =
   async function loadAutoFeed() {
     if (Date.now() < nextFeed) return;
     nextFeed = Date.now() + ttl;
-    const body = await fetchJson<{ posts: FeedPost[] }>('/api/social/feed');
+    const body = await fetchJson<{ posts: FeedPost[] }>('/api/social/feed?slot=' + Math.floor(Date.now() / ttl));
     if (Array.isArray(body?.posts)) {
       autoPosts = body.posts.filter((p) => p?.item?.source === BLUESKY && p.item.discussion &&
         p.item.link?.startsWith('https://bsky.app/profile/') && Array.isArray(p.regions));

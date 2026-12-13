@@ -190,7 +190,9 @@ News carousel and automatic feed and are saved locally under `aster.stories`. Ev
 minutes the feed reads one recent post per topic, up to eight per search phrase, including
 topics below the carousel threshold. Tech uses the technology sample and Environment uses
 climate. News mixes all samples with articles in All, shows only articles in Coverage and
-only posts in Discussions. Section, topic and outlet filters exclude automatic posts.
+only posts in Discussions. On a cache miss, missing technology, climate, Indonesia and
+breaking news samples can be filled directly from Bluesky without changing rankings.
+Section, topic and outlet filters exclude automatic posts.
 
 Apply migration 0018 during deployment. The Worker can also initialize the same tables
 on first use. Public post metadata, text, links and author IDs expire after 24 hours.
