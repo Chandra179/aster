@@ -90,3 +90,20 @@ test('separate runs track both hours, reject incomplete coverage and preserve da
   assert.equal((await res.json() as { items: unknown[] }).items.length, 5);
   db.close();
 });
+
+test('automatic feed includes recent single-author topics without promoting them', { skip }, async () => {
+  const { db, d1 } = fakeD1();
+  const env = { DB: d1 } as Env;
+  const at = Date.now();
+  const batch = [post(1), post(2), post(3, 'Jakarta concert cancelled')].map((p, i) =>
+    ({ ...p, record: { ...p.record, createdAt: new Date(at - (i === 2 ? 7 * hour : i * 1000)).toISOString() } }));
+  await collect(env, at, lookup(batch));
+  const response = await serveSocial(new Request('https://aster.example/api/social/feed'), env, {} as ExecutionContext);
+  assert.match(response.headers.get('cache-control')!, /max-age=600/);
+  const { posts } = await response.json() as { posts: { regions: string[]; item: { link: string } }[] };
+  assert.equal(posts.length, 1);
+  assert.deepEqual(posts[0].regions, ['id']);
+  assert.match(posts[0].item.link, /user1\/post/);
+  assert.deepEqual(await topics(d1, at), []);
+  db.close();
+});

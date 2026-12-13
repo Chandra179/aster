@@ -653,7 +653,7 @@ const tabBtn =
     return box;
   }
 
-  const itemFor = (link: string): Item | undefined => social?.items.find((i) => i.link === link) ?? byLink.get(link) ?? (saved[link] ? { source: saved[link].item.source, title: saved[link].item.title, date: saved[link].item.date, link, summary: '' } : undefined);
+  const itemFor = (link: string): Item | undefined => social?.items.find((i) => i.link === link) ?? autoPosts.find((p) => p.item.link === link)?.item ?? byLink.get(link) ?? (saved[link] ? { source: saved[link].item.source, title: saved[link].item.title, date: saved[link].item.date, link, summary: '' } : undefined);
 
   // Redraws one post's row (its card and button), and keeps the keyboard focus on its Summarise button.
   function refreshRow(link: string) {
@@ -1112,7 +1112,11 @@ const tabBtn =
           ? newsMatches()
           : allItems.filter(matches);
     const local = searching() ? ranked(items) : items;
-    if (!social) return local;
+    if (!social) {
+      if (!autoEnabled()) return local;
+      const posts = automaticItems();
+      return autoMode() === 'Social' ? posts : [...posts, ...local];
+    }
     if (social.story && searching()) {
       const { links } = searchLinks(buildIndex(social.items, () => []), query);
       const matches = new Set(links);
@@ -1127,7 +1131,7 @@ const tabBtn =
   // Typed queries require Enter. Story searches send only public headline terms.
   const storyCache = new Map<string, { expires: number; items: Item[] }>();
   let social: { story?: string; query: string; controller: AbortController; items: Item[]; status: string } | undefined;
-  const canSearchSocial = () => view !== 'saved' && !newsStory && !selectedTopic &&
+  const canSearchSocial = () => !(canDiscover() && storyPrefs.mode === 'News') && view !== 'saved' && !newsStory && !selectedTopic &&
     !noSources && !selected.size && !!normalizeSearch(query);
 
   function clearSocial() {
@@ -1137,11 +1141,12 @@ const tabBtn =
 
   function syncSocial() {
     if (!canDiscover()) selectedTopic = undefined;
+    if (autoEnabled()) void loadAutoFeed();
     if (selectedTopic && view !== 'saved') {
       if (social?.story !== 'social:' + selectedTopic.id) void openTopic(selectedTopic);
       return;
     }
-    const card = newsOn && newsStory && view !== 'saved' && !noSources && !selected.size
+    const card = autoMode() !== 'News' && newsOn && newsStory && view !== 'saved' && !noSources && !selected.size
       ? newsCards.find((c) => c.id === newsStory) : undefined;
     if (!card) {
       if (social && (social.story || social.query !== query || !canSearchSocial())) clearSocial();
@@ -1256,7 +1261,7 @@ const tabBtn =
       meta1.append(badge);
     }
     if (followed) meta1.append(el('span', 'shrink-0 rounded bg-amber-50 px-1.5 text-xs font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300', `Following: ${followed}`));
-    const buttons = el('div', '-my-1 -mr-2 flex shrink-0');
+    const buttons = el('div', '-my-1 sm:-mr-2 flex shrink-0');
     // A post whose site is not on the summary allow-list (worker/src/summary.ts) gets no Summarise button.
     for (const attr of !hostAllowed(item.link, summaryHosts) ? ['save', 'toggle'] : ['summarise', 'save', 'toggle']) {
       const b = el('button', `inline-flex h-10 items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 ${attr === 'summarise' ? 'min-w-10 gap-1.5 px-2.5 text-sm font-semibold' : 'w-10'}`);
@@ -1508,13 +1513,23 @@ const tabBtn =
     syncSocial();
     const base = baseItems();
     updateCounts(base);
-    const filtered = view === 'read' ? base.filter((i) => isRead(read, i.link)) : view === 'unread' ? base.filter((i) => !isRead(read, i.link)) : [...base];
+    let filtered = view === 'read' ? base.filter((i) => isRead(read, i.link)) : view === 'unread' ? base.filter((i) => !isRead(read, i.link)) : [...base];
     const dir = sortDir === 'asc' ? 1 : -1;
     const key = (i: Item) => (view === 'saved' && saved[i.link] ? saved[i.link].at : Date.parse(i.date));
     const searchOn = searching();
     if (!searchOn) filtered.sort((a, b) =>
       (social?.story ? Number(b.source === BLUESKY) - Number(a.source === BLUESKY) : 0) || dir * (key(a) - key(b)));
-    const feedStatus = filtered.length ? '' : loadStatus();
+    if (autoEnabled() && autoMode() === 'All' && dir === -1) {
+      const posts = filtered.filter((i) => i.discussion);
+      if (posts.length) {
+        const articles = filtered.filter((i) => !i.discussion);
+        posts.forEach((post, index) => articles.splice(index * 4, 0, post));
+        filtered = articles;
+      }
+    }
+    const feedStatus = filtered.length ? '' : autoEnabled() && autoMode() === 'Social'
+      ? autoStatus || (base.length ? '' : 'No recent Bluesky posts in the selected regions.')
+      : loadStatus();
     searchEmpty.hidden = !searchOn || !!filtered.length || !!feedStatus;
     searchEmptyTitle.textContent = `No posts match “${query}”`;
     const scope = [{ all: 'All', read: 'Read', unread: 'Unread', saved: 'Saved' }[view], ...(view === 'saved' ? [] : newsOn ? [laneName(newsLane)] : [...chosen])].join(' · ');
@@ -1672,6 +1687,36 @@ const tabBtn =
   let discoveryStatus = 'Loading social stories…';
   let nextDiscovery = 0;
   const canDiscover = () => newsOn && newsLane === 'news' && !newsSection && !noSources && !selected.size;
+  type FeedPost = { item: Item; seed: string; regions: string[] };
+  let autoPosts: FeedPost[] = [];
+  let autoStatus = 'Loading Bluesky posts…';
+  let nextFeed = 0;
+  const autoMode = () => canDiscover() ? storyPrefs.mode : 'All';
+  const autoEnabled = () => view !== 'saved' && !query.trim() && !noSources && !selected.size &&
+    !newsStory && !selectedTopic && autoMode() !== 'News' && (newsOn ? !newsSection : !chosen.size);
+
+  function automaticItems() {
+    const seed = !newsOn ? 'technology' : newsLane === 'environment' ? 'climate' : '';
+    const cutoff = Date.now() - windowMs;
+    return autoPosts.filter((p) => (!seed || p.seed === seed) && Date.parse(p.item.date) > cutoff &&
+      p.regions.some((id) => storyPrefs.regions.includes(id))).map((p) => p.item);
+  }
+
+  async function loadAutoFeed() {
+    if (Date.now() < nextFeed) return;
+    nextFeed = Date.now() + ttl;
+    const body = await fetchJson<{ posts: FeedPost[] }>('/api/social/feed');
+    if (Array.isArray(body?.posts)) {
+      autoPosts = body.posts.filter((p) => p?.item?.source === BLUESKY && p.item.discussion &&
+        p.item.link?.startsWith('https://bsky.app/profile/') && Array.isArray(p.regions));
+      autoStatus = '';
+    } else {
+      autoStatus = 'Bluesky posts are temporarily unavailable.';
+      nextFeed = Date.now() + 60000;
+    }
+    if (autoEnabled()) render();
+  }
+
   async function loadDiscovery() {
     if (Date.now() < nextDiscovery) return;
     nextDiscovery = Date.now() + ttl;
@@ -1857,7 +1902,7 @@ const tabBtn =
       });
     });
     if (mode === 'Social') newsNote.textContent = entries.length ? 'Top stories people are discussing on Bluesky.' :
-      discoveryStatus || 'No qualifying discussions in the selected regions yet.';
+      discoveryStatus || (autoEnabled() && automaticItems().length ? 'Recent Bluesky posts' : 'No qualifying discussions in the selected regions yet.');
     if (mode === 'All' && entries.some((e) => !e.card)) {
       const rising = entries.filter(({ card }) => card && risingIds.has(card.id)).length;
       newsNote.textContent = 'Top stories from news outlets and Bluesky discussions' + (rising ? ' · ' + rising + ' rising' : '');
@@ -1879,6 +1924,7 @@ const tabBtn =
   }
 
   setInterval(() => {
+    if (!document.hidden && autoEnabled()) void loadAutoFeed();
     if (!document.hidden && canDiscover() && view !== 'saved' && storyPrefs.mode !== 'News') void loadDiscovery();
   }, ttl);
 

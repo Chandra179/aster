@@ -185,9 +185,12 @@ refreshes every 10 minutes. Counts reflect sampled public posts, not platform to
 
 Edit `src/data/social.json` to configure enabled regions, plain search phrases, entity names,
 language codes, ranking weights, thresholds and slots. Global covers the remaining matching
-global languages. Regional matches require a configured entity. Reader choices affect the
-News carousel's social topics only and are saved locally under `aster.stories`. Environment,
-section and outlet filters keep their existing article scope.
+global languages. Regional matches require a configured entity. Region choices apply to the
+News carousel and automatic feed and are saved locally under `aster.stories`. Every ten
+minutes the feed reads one recent post per topic, up to eight per search phrase, including
+topics below the carousel threshold. Tech uses the technology sample and Environment uses
+climate. News mixes all samples with articles in All, shows only articles in Coverage and
+only posts in Discussions. Section, topic and outlet filters exclude automatic posts.
 
 Apply migration 0018 during deployment. The Worker can also initialize the same tables
 on first use. Public post metadata, text, links and author IDs expire after 24 hours.
@@ -196,6 +199,6 @@ account count, growth, freshness and text diversity. Trending also requires enou
 samples in both hours. English embeddings have a separate estimated 60,000-token daily
 ceiling. Indonesian uses lexical and entity matching with bilingual event terms.
 
-Read-only endpoints are `/api/social/regions`, `/api/social/stories` and
+Read-only endpoints are `/api/social/feed`, `/api/social/regions`, `/api/social/stories` and
 `/api/social/stories/<id>`. Check the scheduled logs and inspect `social_samples` after
 deployment. The first cycle may return an empty list. Disabling every region stops collection.

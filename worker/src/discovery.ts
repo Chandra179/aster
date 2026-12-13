@@ -178,12 +178,31 @@ export async function discussions(db: D1Database, id: string, now: number) {
   return [...grouped.values()].map((g) => g.item);
 }
 
+// One recent representative per topic, including topics below the Top Stories
+// threshold. Limit each seed separately so a busy news cycle cannot crowd out tech.
+export async function recentFeed(db: D1Database, now: number) {
+  const { results } = await db.prepare(`WITH recent AS (
+    SELECT p.link,p.at,t.seed,t.regions,
+      ROW_NUMBER() OVER (PARTITION BY p.topic ORDER BY p.at DESC,p.link) AS position
+    FROM social_posts p JOIN social_topics t ON t.id=p.topic WHERE p.at>?1
+  ), sample AS (
+    SELECT *, ROW_NUMBER() OVER (PARTITION BY seed ORDER BY at DESC,link) AS slot
+    FROM recent WHERE position=1
+  )
+  SELECT p.item,s.seed,s.regions FROM sample s JOIN social_posts p ON p.link=s.link
+  WHERE s.slot<=8 ORDER BY s.at DESC,s.link LIMIT 100`).bind(now - windowMs)
+    .all<{ item: string; seed: string; regions: string }>();
+  return results.map(({ item, seed, regions }) => ({
+    item: JSON.parse(item) as SocialPost, seed, regions: regions.split(','),
+  }));
+}
+
 export async function serveSocial(request: Request, env: Env, ctx: ExecutionContext) {
   const refused = readOnlyMethod(request);
   if (refused) return refused;
   const path = new URL(request.url).pathname;
   const id = /^\/api\/social\/stories\/([a-f0-9]{24})$/.exec(path)?.[1];
-  if (!id && path !== '/api/social/stories' && path !== '/api/social/regions') return new Response(null, { status: 404 });
+  if (!id && path !== '/api/social/feed' && path !== '/api/social/stories' && path !== '/api/social/regions') return new Response(null, { status: 404 });
   const db = env.DB;
   if (!db) return new Response(null, { status: 503 });
   return (await viaEdge(request, ctx, undefined, async () => {
@@ -194,6 +213,7 @@ export async function serveSocial(request: Request, env: Env, ctx: ExecutionCont
       return new Response(null, { status: 404 });
     }
     const body = id ? { items: await discussions(db, id, now) } :
+      path.endsWith('/feed') ? { posts: await recentFeed(db, now) } :
       path.endsWith('/regions') ? { regions: regions.map(({ id, label }) => ({ id, label })), defaults: config.defaultRegions } :
       { stories: await topics(db, now), model: modelOf(env), sampledAt: now };
     return Response.json(body, { headers: { 'cache-control': 'public, max-age=' + ttl / 1000 } });

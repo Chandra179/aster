@@ -182,6 +182,7 @@ function startSite(behaviour: Behaviour): Promise<Server> {
       if (behaviour.newsStatus !== 200) return reply(res, behaviour.newsStatus, { error: 'down' });
       return reply(res, 200, { items: behaviour.stories ? [...newsPosts(now), ...fillerNews(now), ...(behaviour.rising ? [risingPost(now)] : [])] : newsPosts(now), feeds: [] });
     }
+    if (path === '/api/social/feed') return reply(res, 200, { posts: [] });
     if (path === '/api/social/stories') return reply(res, 200, { stories: [] });
     if (path === '/api/bluesky-card') return reply(res, 200, null);
     if (path === '/api/bluesky') return reply(res, 200, { items: [] });
@@ -802,6 +803,37 @@ describe('page script', { skip }, () => {
     await opened.page.locator('#story-sum').waitFor();
     return opened;
   }
+
+  it('mixes automatic posts without a search and respects modes and regions', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    const link = 'https://bsky.app/profile/example.id/post/1';
+    const item = { link, source: 'Bluesky · Unverified', title: 'New technology in Jakarta', summary: '',
+      date: new Date().toISOString(), discussion: { author: 'example.id', text: 'New technology in Jakarta',
+        accounts: 1, posts: [{ author: 'example.id', link }] } };
+    let requests = 0;
+    await page.route('**/api/social/feed', (route: any) => {
+      requests++;
+      return route.fulfill({ json: { posts: [{ item, regions: ['id'], seed: 'technology' }] } });
+    });
+    await page.reload();
+    await rows(page).first().getByText('@example.id').waitFor();
+    await waitForRows(page, 20);
+    await page.click('button[data-news]');
+    await rows(page).first().getByText('@example.id').waitFor();
+    await rows(page).nth(1).waitFor();
+    await page.click('[data-story-mode="News"]');
+    assert.doesNotMatch(await page.locator('#reads-list').innerText(), /@example.id/);
+    await page.click('[data-story-mode="Social"]');
+    await waitForRows(page, 1);
+    assert.match(await page.locator('#reads-list').innerText(), /@example.id.*Unverified/s);
+    await page.click('#region-label');
+    await page.uncheck('#story-regions input[value="id"]');
+    await waitForRows(page, 0);
+    assert.equal(requests, 1);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
 
   it('discovers a social story before news coverage and saves region preferences', async () => {
     const { page, context, problems } = await open('/');
