@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS bluesky_history (
+  q TEXT PRIMARY KEY, sampled INTEGER NOT NULL, since INTEGER NOT NULL, events TEXT NOT NULL
+);

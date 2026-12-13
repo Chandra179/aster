@@ -1,9 +1,11 @@
 import config from '../data/social.json' with { type: 'json' };
+import type { CardActivity } from './bluesky.ts';
 import type { StoryCard } from './news.ts';
 
 export { config };
 export const regions = config.regions.filter((r) => r.enabled);
 export const hour = 3600000;
+export const trendWindow = config.trending.windowMinutes * 60000;
 export const ttl = config.refreshMinutes * 60000;
 export const windowMs = config.discoveryWindowHours * hour;
 export type Mode = 'All' | 'News' | 'Social';
@@ -66,20 +68,31 @@ export function classify(text: string, langs: string[]) {
 }
 
 export function rank(accounts: number, recent: number, previous: number, distinct: number, age: number, covered: boolean) {
+  if (!accounts) return { score: 0, trending: false };
   const w = config.weights;
   const score = w.accounts * Math.min(1, Math.log2(1 + accounts) / 6) +
-    w.velocity * Math.max(0, (recent - previous) / accounts) +
+    w.velocity * (covered ? Math.max(0, (recent - previous) / accounts) : 0) +
     w.freshness * Math.exp(-age / (2 * hour)) + w.diversity * Math.min(1, distinct / accounts);
-  return { score, trending: covered && recent >= config.trendingAccounts && recent >= config.growthFactor * previous };
+  return { score, trending: covered && recent >= config.trending.minimumAccounts && recent >= config.trending.growthFactor * previous };
 }
 
 export function similar(x: Int8Array, y: Int8Array) {
   return x.length === y.length && x.reduce((sum, v, i) => sum + v * y[i], 0) >= 0.92 * 127 ** 2;
 }
 
-export interface Entry { card?: StoryCard; topic?: Topic }
-export function combine(cards: StoryCard[], topics: Topic[], mode: Mode, semantic?: (card: StoryCard, topic: Topic) => boolean): Entry[] {
-  const news: Entry[] = cards.map((card) => ({ card }));
+export interface Entry { card?: StoryCard; topic?: Topic; newsRank?: number; socialRank?: number }
+type Ranking = typeof config.ranking;
+
+export function fusion(entry: Entry, options: Ranking = config.ranking) {
+  const { newsWeight, socialWeight, rankConstant: k } = options;
+  return (entry.newsRank ? newsWeight / (k + entry.newsRank) : 0) +
+    (entry.socialRank ? socialWeight / (k + entry.socialRank) : 0);
+}
+
+export function combine(cards: StoryCard[], topics: Topic[], mode: Mode,
+  semantic?: (card: StoryCard, topic: Topic) => boolean,
+  activity: ReadonlyMap<StoryCard, CardActivity> = new Map(), options: Ranking = config.ranking): Entry[] {
+  const news: Entry[] = cards.map((card, i) => ({ card, newsRank: i + 1 }));
   if (mode === 'News') return news;
   const social: Entry[] = [];
   for (const topic of topics) {
@@ -90,9 +103,25 @@ export function combine(cards: StoryCard[], topics: Topic[], mode: Mode, semanti
     if (match) match.topic = topic;
     social.push(match ?? { topic });
   }
-  const count = config.newsSlots + config.socialSlots;
+  const { maxStories: count, socialSlots } = options;
+  // Card lookups are global. Only independent, region-filtered topics qualify
+  // for Discussions. In All, use a card sample when no matched topic exists.
+  if (mode === 'All') {
+    for (const e of news) if (!e.topic && activity.get(e.card!)?.accounts) social.push(e);
+  }
+  const signal = (e: Entry) => e.topic ?? activity.get(e.card!)!;
+  social.sort((a, b) => Number(signal(b).trending) - Number(signal(a).trending) ||
+    (signal(b).score ?? 0) - (signal(a).score ?? 0) || signal(b).accounts - signal(a).accounts);
+  social.forEach((e, i) => { e.socialRank = i + 1; });
   if (mode === 'Social') return social.slice(0, count);
   const standalone = social.filter((entry) => !entry.card);
-  const n = Math.min(news.length, count - Math.min(config.socialSlots, standalone.length));
-  return [...news.slice(0, n), ...standalone.slice(0, count - n)];
+  const n = Math.min(news.length, count - Math.min(socialSlots, standalone.length));
+  if (options.algorithm === 'news-first') return [...news.slice(0, n), ...standalone.slice(0, count - n)];
+  const result = news.sort((a, b) => fusion(b, options) - fusion(a, options)).slice(0, n);
+  // Reserve evenly spaced discovery positions. Otherwise unmatched topics
+  // with only one contributing rank would nearly always land at the end.
+  const reserved = standalone.slice(0, count - n);
+  const size = n + reserved.length;
+  reserved.forEach((entry, i) => result.splice(Math.floor(size * (i + 1) / (reserved.length + 1)), 0, entry));
+  return result;
 }

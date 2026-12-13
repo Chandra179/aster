@@ -1,4 +1,4 @@
-import { canonical, classify, config, hour, rank, regions, related, similar, terms, tokens, ttl, windowMs, type Topic } from '../../src/lib/social.ts';
+import { canonical, classify, config, hour, rank, regions, related, similar, terms, tokens, trendWindow, ttl, windowMs, type Topic } from '../../src/lib/social.ts';
 import { normalizeSearch, type SocialPost } from '../../src/lib/bluesky.ts';
 import { decodeVector, encodeVector } from '../../src/lib/stories.ts';
 import { aiOn, embed, estimateTokens, modelOf } from './ai-classify.ts';
@@ -144,18 +144,19 @@ export async function topics(db: D1Database, now: number): Promise<Topic[]> {
     HAVING COUNT(DISTINCT did)>=?4 AND COUNT(DISTINCT fingerprint)>=2
   )
   SELECT id,headline,regions,vector,latest,accounts,diversity,discussions,recent,previous,
-    (SELECT COUNT(*) FROM social_samples WHERE seed=t.seed AND at>?3 AND at<=?2 AND complete=1) priorSamples,
-    (SELECT COUNT(*) FROM social_samples WHERE seed=t.seed AND at>?2 AND complete=1) recentSamples,
+    (SELECT COUNT(*) FROM social_samples WHERE seed=t.seed AND at>?3 AND at<=?2) priorSamples,
+    (SELECT COUNT(*) FROM social_samples WHERE seed=t.seed AND at>?2) recentSamples,
+    (SELECT COUNT(*) FROM social_samples WHERE seed=t.seed AND at>?3 AND complete=0) gaps,
     (SELECT json_group_array(destination) FROM (SELECT DISTINCT destination FROM social_posts
       WHERE topic=t.id AND at>?1 AND destination IS NOT NULL LIMIT 12)) urls
     FROM activity JOIN social_topics t ON t.id=activity.topic ORDER BY latest DESC LIMIT 80`)
-    .bind(now - windowMs, now - hour, now - 2 * hour, config.minimumAccounts)
-    .all<Cluster & { accounts: number; diversity: number; discussions: number; recent: number; previous: number; priorSamples: number; recentSamples: number; urls: string }>();
+    .bind(now - windowMs, now - trendWindow, now - 2 * trendWindow, config.minimumAccounts)
+    .all<Cluster & { accounts: number; diversity: number; discussions: number; recent: number; previous: number; gaps: number; priorSamples: number; recentSamples: number; urls: string }>();
   return results.map((r) => ({
     id: r.id, headline: r.headline, vector: r.vector ?? undefined, latest: r.latest, regions: r.regions.split(','), links: JSON.parse(r.urls) as string[],
     accounts: r.accounts, discussions: r.discussions,
     ...rank(r.accounts, r.recent, r.previous, r.diversity, now - r.latest,
-      Math.min(r.priorSamples, r.recentSamples) >= Math.max(1, Math.floor(hour / (interval * seeds.length)))),
+      !r.gaps && Math.min(r.priorSamples, r.recentSamples) >= Math.max(1, Math.floor(trendWindow / (interval * seeds.length)))),
   })).sort((a, b) => b.score - a.score);
 }
 

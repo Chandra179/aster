@@ -166,7 +166,11 @@ Top Story cards request activity from `POST /api/bluesky-card` with up to 12 pub
 The Worker derives the search from D1 titles and samples up to 25 recent posts. Discussed means at
 least one matching discussion. The count groups identical article destinations and counts distinct
 authors separately by DID. Trending needs at least five distinct authors in the last hour and twice
-the preceding hour's count. A full page that does not cover both hours cannot earn Trending.
+the preceding hour's count. A capped result needs overlapping samples covering both hours
+to earn Trending or a growth bonus. Migration 0019 (also created on demand) keeps up to 500
+timestamps and per-query hashed account and discussion identifiers per search in
+`bluesky_history`. Each refresh keeps events inside two comparison windows. The cron removes
+inactive samples after two windows. A gap resets the comparison.
 The open story lists up to ten discussions, so card totals can be higher.
 
 The fourth cron (`* * * * *`) refreshes up to two due searches each minute. The first request
@@ -176,6 +180,27 @@ last ten minutes. A failed lookup can reuse the previous sample for ten more min
 No new secret or manual migration is needed. Anonymous search depends on the provider. If unavailable, local
 results remain usable. No Bluesky credentials are configured.
 
+
+### Top Stories ranking
+
+Edit `src/data/social.json` and redeploy the site and Worker together. Under `ranking`,
+`weighted-rrf` scores news candidates in All using one-based ranks. Missing ranks contribute zero.
+
+    newsWeight / (rankConstant + newsRank) + socialWeight / (rankConstant + socialRank)
+
+Defaults are 0.65, 0.35 and 5 respectively. Use nonnegative weights and a positive constant.
+`news-first` restores the previous order. Coverage always uses the existing news order including
+Rising. Discussions sorts regional topics by Trending, then the configured social score and
+unique accounts. All uses the same ordering for its social rank, adding global card samples
+where no regional topic matched. A match contributes once. Card activity is batched before
+reordering. Standalone topics take up to `socialSlots` evenly spaced reserved positions
+(3 and 6 by default) among `maxStories` cards, and can fill vacant news positions.
+Keep slots between zero and maxStories. The news candidate count also uses maxStories.
+
+The `trending` settings apply to both signals. Use positive `minimumAccounts` and
+`growthFactor`, and a `windowMinutes` long enough for a full discovery cycle with two
+windows fitting in `discoveryWindowHours`. Social score weights live in `weights`.
+Counts are sampled and may understate activity when pages fill between refreshes.
 
 ### Independent social discovery
 

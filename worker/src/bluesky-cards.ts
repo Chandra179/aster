@@ -1,30 +1,68 @@
 import { CARD_LINKS, CARD_TTL, matchesStory, storyQuery, type CardActivity } from '../../src/lib/bluesky.ts';
 import { fetchBluesky, originals } from './bluesky.ts';
-import { json, readTextUpTo, sameOrigin } from './http.ts';
+import { canonical, rank, trendWindow } from '../../src/lib/social.ts';
+import { sha256Hex, json, readTextUpTo, sameOrigin } from './http.ts';
 import type { Env } from './ingest.ts';
 
 export const CARD_CRON = '* * * * *';
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 
-// Compare distinct authors in adjacent hours. Never infer a spike from a full
-// result page that cuts off the comparison hour. No account IDs are stored.
-export function activity(data: unknown, q: string, now: number): CardActivity {
+type Event = [at: number, author: string, discussion: string];
+type History = { sampled: number; since: number; events: string };
+
+function observations(data: unknown, q: string, now: number) {
   const posts = originals(data, now);
-  const accounts = new Set<string>(), discussions = new Set<string>();
-  const recent = new Set<string>(), previous = new Set<string>();
+  const events: Event[] = [];
   for (const { item, did } of posts) {
     if (!matchesStory(q, item.discussion)) continue;
-    accounts.add(did);
-    discussions.add(item.discussion.external?.url ?? item.link);
-    const age = now - Date.parse(item.date);
-    if (age < HOUR) recent.add(did);
-    else if (age < 2 * HOUR) previous.add(did);
+    events.push([Date.parse(item.date), did, canonical(item.discussion.external?.url ?? item.link)]);
   }
-  const complete = (data as { posts: unknown[] }).posts.length < 25 ||
-    posts.some(({ item }) => Date.parse(item.date) <= now - 2 * HOUR);
-  const trending = complete && recent.size >= 5 && recent.size >= 2 * previous.size;
-  return { accounts: accounts.size, discussions: discussions.size, trending, sampledAt: now };
+  // A full page only establishes coverage back to its oldest usable event.
+  const since = (data as { posts: unknown[] }).posts.length < 25 ? now - 24 * HOUR :
+    Math.min(now, ...posts.map(({ item }) => Date.parse(item.date)));
+  return { events, since };
+}
+
+function summarize(events: Event[], since: number, now: number): CardActivity {
+  const accounts = new Set<string>(), discussions = new Set<string>();
+  const recent = new Set<string>(), previous = new Set<string>();
+  let latest = 0;
+  for (const [at, author, discussion] of events) {
+    accounts.add(author);
+    discussions.add(discussion);
+    latest = Math.max(at, latest);
+    if (now - at < trendWindow) recent.add(author);
+    else if (now - at < 2 * trendWindow) previous.add(author);
+  }
+  const covered = since <= now - 2 * trendWindow;
+  const { score, trending } = rank(accounts.size, recent.size, previous.size, discussions.size, now - latest, covered);
+  return { accounts: accounts.size, discussions: discussions.size, trending, sampledAt: now,
+    recent: recent.size, previous: previous.size, covered, score };
+}
+
+export function activity(data: unknown, q: string, now: number): CardActivity {
+  const { events, since } = observations(data, q, now);
+  return summarize(events, since, now);
+}
+
+// Hash identifiers per query. Keep only two windows of history, and only
+// use it to extend a capped page where consecutive samples overlap.
+async function accumulate(db: D1Database, data: unknown, q: string, now: number) {
+  const { events, since } = observations(data, q, now);
+  const hash = async (value: string) => (await sha256Hex(q + '\n' + value)).slice(0, 24);
+  const current = await Promise.all(events.map(async ([at, a, d]): Promise<Event> =>
+    [at, await hash(a), await hash(d)]));
+  const history = await db.prepare('SELECT sampled,since,events FROM bluesky_history WHERE q=?1').bind(q).first<History>();
+  const overlap = history && since <= history.sampled;
+  const start = overlap ? Math.min(history.since, since) : since;
+  const prior: Event[] = overlap ? JSON.parse(history.events) : [];
+  const merged = [...current, ...prior.filter(([at]) => at < since && at > now - 2 * trendWindow)];
+  const retained = merged.filter(([at]) => at > now - 2 * trendWindow).slice(0, 500);
+  const boundary = retained.length === 500 ? Math.max(start, retained[499][0]) : start;
+  await db.prepare('INSERT OR REPLACE INTO bluesky_history(q,sampled,since,events) VALUES(?1,?2,?3,?4)')
+    .bind(q, now, boundary, JSON.stringify(retained)).run();
+  return summarize(merged, start, now);
 }
 
 // This disposable cache also works on Workers Builds deployments that skip migrations.
@@ -33,6 +71,9 @@ async function init(db: D1Database) {
   if (ready.has(db)) return;
   await db.prepare(`CREATE TABLE IF NOT EXISTS bluesky_cards (
     q TEXT PRIMARY KEY, seen INTEGER NOT NULL, due INTEGER NOT NULL, result TEXT
+  )`).run();
+  await db.prepare(`CREATE TABLE IF NOT EXISTS bluesky_history (
+    q TEXT PRIMARY KEY, sampled INTEGER NOT NULL, since INTEGER NOT NULL, events TEXT NOT NULL
   )`).run();
   ready.add(db);
 }
@@ -47,7 +88,7 @@ async function sample(db: D1Database, q: string, now: number, lookup: Lookup) {
   try {
     const response = await lookup(q, now);
     if (!response.ok) return null;
-    const result = activity(await response.json(), q, now);
+    const result = await accumulate(db, await response.json(), q, now);
     await db.prepare('UPDATE bluesky_cards SET result=?1, due=?2 WHERE q=?3 AND due=?4')
       .bind(JSON.stringify(result), now + CARD_TTL, q, now + MINUTE).run();
     return result;
@@ -59,6 +100,7 @@ async function sample(db: D1Database, q: string, now: number, lookup: Lookup) {
 export async function refreshCards(db: D1Database, now = Date.now(), lookup: Lookup = fetchBluesky) {
   await init(db);
   await db.prepare('DELETE FROM bluesky_cards WHERE seen < ?1').bind(now - HOUR).run();
+  await db.prepare('DELETE FROM bluesky_history WHERE sampled < ?1').bind(now - 2 * trendWindow).run();
   const { results } = await db.prepare('SELECT q FROM bluesky_cards WHERE due<=?1 ORDER BY due LIMIT 2')
     .bind(now).all<{ q: string }>();
   await Promise.all(results.map(({ q }) => sample(db, q, now, lookup)));

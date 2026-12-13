@@ -876,6 +876,11 @@ describe('page script', { skip }, () => {
     await page.click('button[data-news]');
     const card = page.locator('#news-stories li button').first();
     await card.getByText('🔥 Trending').waitFor();
+    await page.locator('#news-stories button[data-news-rank="1"][data-social-rank="1"]').waitFor();
+    await page.click('[data-story-mode="News"]');
+    assert.equal(await card.getAttribute('data-social-rank'), null);
+    await page.click('[data-story-mode="All"]');
+    await card.getByText('🔥 Trending').waitFor();
     assert.match(await card.innerText(), /4 discussions · 7 accounts/);
     assert.match(await card.getAttribute('aria-label'), /2 outlets.*Discussed on Bluesky.*Trending/);
     assert.doesNotMatch(await card.innerText(), /Rising/);

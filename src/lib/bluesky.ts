@@ -52,6 +52,10 @@ export interface CardActivity {
   accounts: number;
   trending: boolean;
   sampledAt: number;
+  score?: number;
+  recent?: number;
+  previous?: number;
+  covered?: boolean;
 }
 
 export const CARD_TTL = 10 * 60_000;

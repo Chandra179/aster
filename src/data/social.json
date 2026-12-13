@@ -7,11 +7,16 @@
   "discoveryWindowHours":6,
   "minimumAccounts":5,
   "refreshMinutes":10,
-  "newsSlots":6,
-  "socialSlots":2,
+  "ranking":{
+    "algorithm":"weighted-rrf",
+    "newsWeight":0.65,
+    "socialWeight":0.35,
+    "rankConstant":5,
+    "socialSlots":2,
+    "maxStories":8
+  },
   "weights":{"accounts":0.35,"velocity":0.3,"freshness":0.2,"diversity":0.15},
   "dailyEmbeddingTokens":60000,
   "embeddingLanguages":["en"],
-  "trendingAccounts":5,
-  "growthFactor":2
+  "trending":{"windowMinutes":60,"minimumAccounts":5,"growthFactor":2}
 }

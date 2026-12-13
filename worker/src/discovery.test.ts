@@ -84,6 +84,8 @@ test('separate runs track both hours, reject incomplete coverage and preserve da
     db.prepare('INSERT INTO social_samples VALUES(?,?,1)').run(seed!, at - minutes * 60000);
   }
   assert.equal((await topics(d1, at))[0].trending, true);
+  db.prepare('INSERT INTO social_samples VALUES(?,?,0)').run(seed!, at - 10 * 60000);
+  assert.equal((await topics(d1, at))[0].trending, false);
   await assert.rejects(collect(env, at + 120000, async () => new Response('', { status: 429 })), /429/);
   const res = await serveSocial(new Request('https://aster.example/api/social/stories/' + topic.id), env, {} as ExecutionContext);
   assert.equal(res.status, 200);

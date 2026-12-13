@@ -219,7 +219,7 @@ const tabBtn =
   import { decodeVector } from '../lib/stories.ts';
   import { firstReports, growthPoints, momentum, RISING_WINDOW_MS, type Momentum } from '../lib/story-momentum.ts';
   import { FOLLOW_TOPIC, matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
-  import { combine, preferences, regions, similar, ttl, windowMs, type Topic } from '../lib/social.ts';
+  import { combine, config, preferences, regions, similar, ttl, windowMs, type Topic } from '../lib/social.ts';
   import { BLUESKY, CARD_LINKS, CARD_TTL, type CardActivity, matchesStory, normalizeSearch, storyQuery, type Discussion } from '../lib/bluesky.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
   import { hostAllowed } from '../lib/summary-hosts.ts';
@@ -1642,8 +1642,8 @@ const tabBtn =
   }
 
   // Reuse requests when filters, summaries or reading state redraw the same cards.
-  const cardActivity = new WeakMap<StoryCard, { until: number; result: Promise<CardActivity | null> }>();
-  function showActivity(card: StoryCard, btn: HTMLButtonElement, row: HTMLElement) {
+  const cardActivity = new WeakMap<StoryCard, { until: number; result: Promise<CardActivity | null>; data?: CardActivity | null }>();
+  function requestActivity(card: StoryCard) {
     const now = Date.now();
     let entry = cardActivity.get(card);
     if (!entry || entry.until <= now) {
@@ -1654,8 +1654,17 @@ const tabBtn =
       }).then(async (res) => res.ok ? await res.json() as CardActivity | null : null).catch(() => null);
       entry = { until: now + CARD_TTL, result };
       cardActivity.set(card, entry);
+      const pending = entry;
+      void result.then((data) => {
+        pending.data = data && Number.isInteger(data.accounts) && Number.isInteger(data.discussions) &&
+          Date.now() - data.sampledAt < 2 * CARD_TTL ? data : null;
+      });
     }
-    void entry.result.then((data) => {
+    return entry;
+  }
+
+  function showActivity(card: StoryCard, btn: HTMLButtonElement, row: HTMLElement) {
+    void requestActivity(card).result.then((data) => {
       if (!btn.isConnected || !data || !Number.isInteger(data.discussions) || !Number.isInteger(data.accounts) ||
           Date.now() - data.sampledAt >= 2 * CARD_TTL) return;
       if (data.discussions === 0) {
@@ -1667,7 +1676,8 @@ const tabBtn =
       const badges = el('span', 'flex flex-wrap items-center gap-1.5');
       badges.append(el('span', 'rounded bg-sky-50 px-1.5 py-0.5 text-xs font-semibold text-sky-800 dark:bg-sky-950 dark:text-sky-200', '🦋 Discussed'));
       if (data.trending) badges.append(el('span', 'rounded bg-orange-50 px-1.5 py-0.5 text-xs font-semibold text-orange-800 dark:bg-orange-950 dark:text-orange-200', '🔥 Trending'));
-      row.title = 'Sample of up to 25 recent Bluesky posts in the last day. Trending requires at least 5 accounts in the last hour and twice the previous hour’s count.';
+      const { minimumAccounts, windowMinutes, growthFactor } = config.trending;
+      row.title = `Sampled Bluesky activity. Trending requires at least ${minimumAccounts} accounts in ${windowMinutes} minutes and ${growthFactor}× the previous period’s count.`;
       row.append(badges, el('span', 'text-xs text-zinc-600 dark:text-zinc-400', 'Bluesky · ' + counts));
       btn.setAttribute('aria-label', btn.getAttribute('aria-label') + ', Discussed on Bluesky, ' + counts + (data.trending ? ', Trending' : ''));
     });
@@ -1869,7 +1879,9 @@ const tabBtn =
     return li;
   }
 
+  let rankingGeneration = 0;
   function renderNewsBar() {
+    const generation = ++rankingGeneration;
     newsBar.hidden = !newsOn || view === 'saved';
     if (newsBar.hidden) {
       return;
@@ -1893,6 +1905,20 @@ const tabBtn =
     for (const b of $('story-modes').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.storyMode === mode));
     if (enabled && mode !== 'News') void loadDiscovery();
     const topics = discovered.filter((t) => nowMs - t.latest < windowMs && t.regions.some((id) => storyPrefs.regions.includes(id)));
+    // Paint immediately in news order, then apply a single complete batch.
+    // A newer render (including a filter change) supersedes pending work.
+    const signals = new Map<StoryCard, CardActivity>();
+    if (mode === 'All' && config.ranking.algorithm === 'weighted-rrf') {
+      const pending = [];
+      for (const card of cards) {
+        const entry = requestActivity(card);
+        if (entry.data === undefined) pending.push(entry.result);
+        else if (entry.data && nowMs - entry.data.sampledAt < 2 * CARD_TTL) signals.set(card, entry.data);
+      }
+      if (pending.length) void Promise.all(pending).then(() => {
+        if (generation === rankingGeneration) renderNewsBar();
+      });
+    }
     const entries = combine(cards, topics, mode, (card, topic) => {
       if (!vectorModel || vectorModel !== discoveryModel || !topic.vector) return false;
       const vector = decodeVector(topic.vector);
@@ -1900,14 +1926,24 @@ const tabBtn =
         const article = newsVectors?.get(link);
         return !!article && similar(vector, article);
       });
-    });
+    }, signals);
     if (mode === 'Social') newsNote.textContent = entries.length ? 'Top stories people are discussing on Bluesky.' :
       discoveryStatus || (autoEnabled() && automaticItems().length ? 'Recent Bluesky posts' : 'No qualifying discussions in the selected regions yet.');
     if (mode === 'All' && entries.some((e) => !e.card)) {
       const rising = entries.filter(({ card }) => card && risingIds.has(card.id)).length;
       newsNote.textContent = 'Top stories from news outlets and Bluesky discussions' + (rising ? ' · ' + rising + ' rising' : '');
     }
-    newsStoriesEl.replaceChildren(...entries.map(({ card, topic }) => card ? newsStoryCard(card, topic) : topicCard(topic!)));
+    const focused = newsStoriesEl.contains(document.activeElement) ? document.activeElement?.closest('li')?.dataset.storyId : undefined;
+    newsStoriesEl.replaceChildren(...entries.map(({ card, topic, newsRank, socialRank }) => {
+      const li = card ? newsStoryCard(card, topic) : topicCard(topic!);
+      li.dataset.storyId = card?.id ?? topic!.id;
+      const button = li.querySelector('button')!;
+      if (newsRank) button.dataset.newsRank = String(newsRank);
+      if (socialRank) button.dataset.socialRank = String(socialRank);
+      return li;
+    }));
+    if (focused) Array.from(newsStoriesEl.querySelectorAll('li')).find((li) => li.dataset.storyId === focused)
+      ?.querySelector('button')?.focus({ preventScroll: true });
     const picked = newsCards.find((c) => c.id === newsStory);
     newsStateBox.hidden = !picked && !selectedTopic;
     storySum.hidden = !picked;

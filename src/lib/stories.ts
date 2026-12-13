@@ -1,3 +1,4 @@
+import socialConfig from '../data/social.json' with { type: 'json' };
 // Stories by meaning, for the News and Environment views. Posts from the last two days are placed by their embedding (the
 // worker makes one per post, see worker/src/news.ts) and posts about the same thing from different outlets form a story.
 // Words are not counted, so a name every outlet uses brings nothing together unless the posts under it are about the same thing.
@@ -45,7 +46,7 @@ const COUNTRY_BONUS = 0.1;
 const COUNTRY_BONUS_MAX = 3;
 const HOUR = 60 * 60 * 1000;
 
-export const NEWS_STORIES: StoryOptions = { minCount: 2, maxGroups: 8, windowHours: NEWS_WINDOW_HOURS };
+export const NEWS_STORIES: StoryOptions = { minCount: 2, maxGroups: socialConfig.ranking.maxStories, windowHours: NEWS_WINDOW_HOURS };
 
 const norm = (v: ArrayLike<number>): number => {
   let sum = 0;

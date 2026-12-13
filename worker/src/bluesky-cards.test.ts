@@ -19,8 +19,11 @@ const five = Array.from({ length: 5 }, (_, i) => post(i));
 
 test('counts separate discussions and unique authors, excluding irrelevant posts and duplicate shares', () => {
   const text = q + ' https://example.org/news';
-  assert.deepEqual(activity({ posts: [post(1, 0, text), post(1, 0, text), post(2, 0, text), post(2, 0, q, 33), post(3, 0, 'senate race')] }, q, now),
-    { accounts: 2, discussions: 2, trending: false, sampledAt: now });
+  const result = activity({ posts: [post(1, 0, text), post(1, 0, text), post(2, 0, text), post(2, 0, q, 33), post(3, 0, 'senate race')] }, q, now);
+  assert.equal(result.accounts, 2);
+  assert.equal(result.discussions, 2);
+  assert.equal(result.trending, false);
+  assert.equal(result.sampledAt, now);
 });
 
 test('Trending requires five distinct authors, doubling and coverage of the preceding hour', () => {
@@ -78,5 +81,28 @@ test('only public articles from distinct outlets qualify and card limits are iso
   const limit = async ({ key }: { key: string }) => ({ success: !key.startsWith('cards:') });
   assert.equal((await serveCard(request(), { ...env, BLUESKY_LIMIT: { limit } }, now, lookup)).status, 429);
   assert.equal(calls, 0);
+  db.close();
+});
+
+test('overlapping full pages recover coverage, deduplicate and reset on a sampling gap', { skip }, async () => {
+  const { db, env } = setup();
+  const read = async (at: number, posts: ReturnType<typeof post>[]) =>
+    (await serveCard(request(), env, at, async () => Response.json({ posts }))).json() as Promise<CardActivity>;
+  const earlier = [post(90, hour), ...five];
+  await read(now, earlier);
+  const full = [...five, ...Array.from({ length: 20 }, (_, i) => post(10 + i, -CARD_TTL))];
+  const joined = await read(now + CARD_TTL, full);
+  assert.equal(joined.covered, true);
+  assert.equal(joined.accounts, 26);
+  assert.equal(joined.previous, 1);
+  assert.equal(joined.recent, 25);
+  assert.equal(joined.trending, true);
+  assert.doesNotMatch(String(db.prepare('SELECT events FROM bluesky_history').get()?.events), /did:|bsky.app/);
+  const gap = await read(now + 3 * CARD_TTL, Array.from({ length: 25 }, (_, i) => post(i, -3 * CARD_TTL)));
+  assert.equal(gap.covered, false);
+  assert.equal(gap.trending, false);
+  assert.equal(gap.accounts, 25);
+  await refreshCards(env.DB, now + 3 * hour);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM bluesky_history').get()?.n, 0);
   db.close();
 });
