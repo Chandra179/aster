@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 // The page's own address check must refuse everything the Worker refuses.
 import { checkFeedUrl } from '../../src/lib/feed-url.ts';
 import { FeedError } from '../../src/lib/feeds.ts';
@@ -11,6 +13,7 @@ import { endlessUpload } from './test-upload.ts';
 import {
   FEED_ADDS_PER_USER_DAY,
   FEED_ADDS_SITE_DAY,
+  FEED_REFRESH_CRON,
   FRESH_MS,
   MAX_FEEDS,
   MAX_FEED_BYTES,
@@ -18,6 +21,7 @@ import {
   fetchUserFeed,
   handleFeeds,
   isFeedDue,
+  isUserFeedSchedule,
   normalizeFeedUrl,
   refreshUserFeed,
   type UserFeed,
@@ -27,6 +31,23 @@ import {
 const ORIGIN = 'https://site.example';
 const NOW = Date.UTC(2026, 9, 29, 12);
 const HOUR = 60 * 60 * 1000;
+
+test('four triggers preserve the curated and user feed refresh minutes', () => {
+  const path = fileURLToPath(new URL('../wrangler.jsonc', import.meta.url));
+  const { config, error } = ts.readConfigFile(path, ts.sys.readFile);
+  assert.equal(error, undefined);
+  assert.deepEqual(config.triggers.crons, [FEED_REFRESH_CRON, '*/2 * * * *', '* * * * *', '1-59/2 * * * *']);
+
+  const [minutes, ...fields] = FEED_REFRESH_CRON.split(' ');
+  assert.deepEqual(fields, ['*', '*', '*', '*']);
+  const scheduled = minutes.split(',').map(Number);
+  const isUserFeedMinute = (minute: number) => isUserFeedSchedule(FEED_REFRESH_CRON, NOW + minute * 60_000);
+  const curated = Array.from({ length: 12 }, (_, slot) => slot * 5);
+  assert.deepEqual(scheduled.filter(isUserFeedMinute), curated.map((minute) => minute + 2));
+  assert.deepEqual(scheduled.filter((minute) => !isUserFeedMinute(minute)), curated);
+  assert.equal(isUserFeedSchedule('2-59/5 * * * *', NOW), true);
+  assert.equal(isUserFeedSchedule('*/5 * * * *', NOW + 2 * 60_000), false);
+});
 
 const rss = (title = 'Example', n = 2) => `<?xml version="1.0"?><rss version="2.0"><channel><title>${title}</title>${Array.from(
   { length: n },

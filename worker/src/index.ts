@@ -8,7 +8,7 @@ import { handleCallback, handleLogin, handleLogout } from './auth.ts';
 import { handleGetState, handleMeWithState, handlePostState } from './state.ts';
 import { BLOG_FEED_PREFIX, TOPIC_FEED_PREFIX } from '../../src/lib/feed-slug.ts';
 import { serveFilteredRss, serveReadsJson, serveRss } from './reads.ts';
-import { handleFeeds, refreshUserFeed, USER_FEEDS_CRON } from './userfeeds.ts';
+import { handleFeeds, isUserFeedSchedule, refreshUserFeed } from './userfeeds.ts';
 import { viaEdge } from './edge.ts';
 import { json, readOnlyMethod } from './http.ts';
 import { aiOn, aiStatus, ensureTopics, makeClassifier } from './ai-classify.ts';
@@ -99,7 +99,7 @@ export default {
   },
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    // Separate invocations give each cron its own CPU budget.
+    // Run one job per invocation to give it the full CPU budget.
     if (controller.cron === DISCOVERY_CRON) {
       if (env.DB && env.BLUESKY_LIMIT) ctx.waitUntil(collect(env, controller.scheduledTime));
       return;
@@ -112,7 +112,7 @@ export default {
       ctx.waitUntil(runNews(env, newsSources));
       return;
     }
-    if (controller.cron === USER_FEEDS_CRON) {
+    if (isUserFeedSchedule(controller.cron, controller.scheduledTime)) {
       ctx.waitUntil(refreshUserFeed(env));
       return;
     }
