@@ -8,8 +8,20 @@ test "$(stat -c %a "$secrets")" = 600
 for key in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET CLOUDFLARE_ACCOUNT_ID WORKERS_AI_TOKEN; do
   grep -q "^$key=." "$secrets" || { echo "Missing $key" >&2; exit 1; }
 done
-python3 -B deploy/test_initialize.py
-podman build --cpu-period=100000 --cpu-quota=75000 --memory=1400m --ignorefile deploy/compose/ignore -f deploy/compose/Containerfile -t localhost/aster:latest .
+revision=$(git rev-parse --verify HEAD)
+image="ghcr.io/chandra179/aster:$revision"
+auth="$HOME/.config/containers/auth.json"
+if [ -s "$auth" ]; then
+  export REGISTRY_AUTH_FILE="$auth"
+fi
+timeout -k 10 180 podman pull --retry=1 "$image"
+actual=$(podman image inspect --format '{{ index .Labels "org.opencontainers.image.revision" }}' "$image")
+[ "$actual" = "$revision" ] || { echo "Unexpected Aster image revision" >&2; exit 1; }
+
+previous=$(podman container inspect --format '{{.Image}}' aster 2>/dev/null || :)
+if [ -n "$previous" ]; then
+  podman tag "$previous" localhost/aster:previous
+fi
 if [ -s "$data/aster.db" ]; then
   python3 deploy/backup.py
 else
@@ -20,10 +32,16 @@ install -Dm644 -t "$HOME/.config/systemd/user" deploy/compose/aster.service depl
 systemctl --user daemon-reload
 systemctl --user enable --now aster-backup.timer
 systemctl --user enable aster.service
-systemctl --user restart aster.service
-curl -fsS --max-time 5 --retry 20 --retry-delay 2 --retry-all-errors http://127.0.0.1:8500/ready
-for path in / /api/news /api/social/stories; do
-  curl -fsS --max-time 30 -o /dev/null "http://127.0.0.1:8500$path"
-done
-# A new database has no cached feeds. Retry while the first sources populate.
-curl -fsS --max-time 30 --retry 6 --retry-delay 10 -o /dev/null http://127.0.0.1:8500/reads.json
+
+activate() {
+  podman tag "$1" localhost/aster:latest &&
+  systemctl --user restart aster.service &&
+  sh deploy/compose/check-service
+}
+if ! activate "$image"; then
+  if [ -n "$previous" ]; then
+    echo "Restoring previous Aster image" >&2
+    activate "$previous"
+  fi
+  exit 1
+fi

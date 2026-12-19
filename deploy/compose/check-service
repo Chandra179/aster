@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+curl -fsS --max-time 5 --retry 45 --retry-delay 2 --retry-all-errors http://127.0.0.1:8500/ready
+for path in / /api/news /api/social/stories; do
+  curl -fsS --max-time 30 -o /dev/null "http://127.0.0.1:8500$path"
+done
+# A new database has no cached feeds. Retry while the first sources populate.
+curl -fsS --max-time 30 --retry 6 --retry-delay 10 -o /dev/null http://127.0.0.1:8500/reads.json

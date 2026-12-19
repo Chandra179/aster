@@ -3,7 +3,7 @@ Description=Aster reader and scheduler
 After=network-online.target
 
 [Service]
-ExecStart=/usr/bin/podman run --rm --replace --name aster --userns=keep-id:uid=1000,gid=1000 --user 1000:1000 --read-only --cap-drop=all --security-opt=no-new-privileges --cpus=0.50 --memory=512m --env-file=%h/.config/secrets/aster.env -v %h/.local/share/aster:/data:Z -p 127.0.0.1:8500:8080 localhost/aster:latest
+ExecStart=/usr/bin/podman run --rm --replace --pull=never --name aster --userns=keep-id:uid=1000,gid=1000 --user 1000:1000 --read-only --cap-drop=all --security-opt=no-new-privileges --cpus=0.50 --memory=512m --env-file=%h/.config/secrets/aster.env -v %h/.local/share/aster:/data:Z -p 127.0.0.1:8500:8080 localhost/aster:latest
 ExecStop=/usr/bin/podman stop --time 90 aster
 TimeoutStopSec=105
 Restart=always

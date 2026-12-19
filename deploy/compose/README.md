@@ -5,17 +5,29 @@ first deploy starts fresh. Accounts, sessions, saves and feed history from
 Cloudflare are not imported. The old stores stay intact. Subsequent deployments
 back up the local database and apply pending migrations.
 
-## Before merging
+## Image publishing and deployment
 
 Use ~/.config/secrets/aster.env with permissions 0600. See aster.env.example.
 Supply the existing Google OAuth client ID and secret, Cloudflare account ID
 and Workers AI token. Keep the callback at https://aster.chan179.com/auth/callback.
 
-Build the branch on the host before merging. This runs the test suite.
+GitHub Actions tests and builds the container, then checks the running image
+with disposable SQLite data. Pushes and manual runs on main publish
+`ghcr.io/chandra179/aster:<commit-sha>` using the workflow token. Pull requests
+only build and test. Runtime secrets remain on the VPS.
+
+For private images, log in once as the deployment user using a GitHub classic
+token with read:packages and access to the Aster package.
 
 ```sh
-podman build --cpu-period=100000 --cpu-quota=75000 --memory=1400m --ignorefile deploy/compose/ignore -f deploy/compose/Containerfile -t localhost/aster:preflight .
+install -d -m 700 "$HOME/.config/containers"
+podman login --authfile "$HOME/.config/containers/auth.json" ghcr.io
 ```
+
+The installer pulls the exact commit and verifies its revision label before
+touching the service. The runner retries if the image is still building.
+Failed health checks trigger an attempt to restart the previous image.
+Database rollback is manual to preserve new writes.
 
 After the runner deploys main, allow time for feeds to refill. Check the local
 API before moving the domain. Disable the old Worker triggers at cutover.
