@@ -9,12 +9,13 @@ RUN npm prune --omit=dev --no-audit --no-fund
 
 FROM docker.io/library/node:24-bookworm-slim
 WORKDIR /app
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-COPY package.json ./
-COPY migrations migrations
-COPY worker worker
-COPY src src
-COPY vps vps
+COPY --chown=1000:1000 --from=build /app/node_modules ./node_modules
+COPY --chown=1000:1000 --from=build /app/dist ./dist
+COPY --chown=1000:1000 package.json ./
+COPY --chown=1000:1000 migrations migrations
+COPY --chown=1000:1000 worker worker
+COPY --chown=1000:1000 src src
+COPY --chown=1000:1000 vps vps
 USER node
+RUN node --test vps/*.test.mjs
 CMD ["node", "--max-old-space-size=300", "vps/server.mjs"]
