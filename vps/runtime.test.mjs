@@ -47,5 +47,5 @@ test('serve existing accounts, sessions, saves, feeds and news after migration',
       assert.match(body, /example.org\/saved/);
     }
   }
-  await assert.rejects(fetch('https://127.0.0.1/'));
+  await assert.rejects(fetch('https://127.0.0.1/'), error => error.cause?.message === 'Only public HTTPS domains supported');
 });

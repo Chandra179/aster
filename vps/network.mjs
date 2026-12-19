@@ -1,4 +1,4 @@
-import { Agent, buildConnector } from 'undici';
+import { Agent, buildConnector, setGlobalDispatcher } from 'undici';
 import { BlockList, isIP } from 'node:net';
 import { lookup } from 'node:dns';
 
@@ -23,5 +23,6 @@ const dispatcher = new Agent({
     });
   },
 });
-const nativeFetch = globalThis.fetch;
-globalThis.fetch = (input, init) => nativeFetch(input, { ...init, dispatcher });
+// Undici installs the compatibility adapter for Node's built-in fetch.
+// Passing the v8 agent directly bypasses that adapter on Node 24.
+setGlobalDispatcher(dispatcher);
