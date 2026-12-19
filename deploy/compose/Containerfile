@@ -1,0 +1,20 @@
+FROM docker.io/library/node:24-bookworm-slim AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+ENV ASTRO_TELEMETRY_DISABLED=1
+RUN npm test && npm run build && node --test vps/*.test.mjs
+RUN npm prune --omit=dev --no-audit --no-fund
+
+FROM docker.io/library/node:24-bookworm-slim
+WORKDIR /app
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY package.json ./
+COPY migrations migrations
+COPY worker worker
+COPY src src
+COPY vps vps
+USER node
+CMD ["node", "--max-old-space-size=300", "vps/server.mjs"]

@@ -1,3 +1,5 @@
+> VPS deployment instructions are in [deploy/compose](deploy/compose/README.md). The Cloudflare design below describes the original deployment.
+
 # Architecture
 
 Aster (repo `aster`, served at <https://aster.chan179.com>) aggregates posts from 52 engineering, research, news and community feeds into one fast, filterable reading list. It runs entirely on the **Cloudflare free plan**: one Worker, one KV namespace, one D1 database and the Workers AI binding. Most design decisions follow from that plan's limits (10 ms CPU per invocation, 1,000 KV writes/day, 50 subrequests, 10,000 AI neurons/day).

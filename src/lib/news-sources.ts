@@ -1,5 +1,5 @@
-import news from '../data/news-sources.json';
-import environment from '../data/environment-sources.json';
+import news from '../data/news-sources.json' with { type: 'json' };
+import environment from '../data/environment-sources.json' with { type: 'json' };
 import type { Lane, NewsSource } from './news.ts';
 
 type FeedConfig = Omit<NewsSource, 'role'> & { role?: string; trust?: string };

@@ -1,0 +1,7 @@
+[Unit]
+Description=Snapshot Aster SQLite
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/work/aster/deploy/backup.py
+Nice=15

@@ -1,0 +1,12 @@
+.git
+.gitignore
+**/__pycache__
+node_modules
+dist
+.astro
+.wrangler
+.env*
+.dev.vars*
+**/*.db*
+**/*.pem
+**/*.key

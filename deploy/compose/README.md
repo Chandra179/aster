@@ -1,0 +1,52 @@
+# Aster on the shared VPS
+
+The shared runner tracks main and calls deploy/compose/install-service. The
+first deploy starts fresh. Accounts, sessions, saves and feed history from
+Cloudflare are not imported. The old stores stay intact. Subsequent deployments
+back up the local database and apply pending migrations.
+
+## Before merging
+
+Use ~/.config/secrets/aster.env with permissions 0600. See aster.env.example.
+Supply the existing Google OAuth client ID and secret, Cloudflare account ID
+and Workers AI token. Keep the callback at https://aster.chan179.com/auth/callback.
+
+Build the branch on the host before merging. This runs the test suite.
+
+```sh
+podman build --cpu-period=100000 --cpu-quota=75000 --memory=1400m --ignorefile deploy/compose/ignore -f deploy/compose/Containerfile -t localhost/aster:preflight .
+```
+
+After the runner deploys main, allow time for feeds to refill. Check the local
+API before moving the domain. Disable the old Worker triggers at cutover.
+
+```sh
+systemctl --user is-active aster.service
+curl -fsS http://127.0.0.1:8500/ready
+curl -fsS -o /dev/null http://127.0.0.1:8500/reads.json
+curl -fsS -o /dev/null http://127.0.0.1:8500/api/news
+```
+
+## Routing and operations
+
+Install only the Aster site from the infra checkout on the existing loopback Caddy listener.
+
+```sh
+sudo install -m 644 ~/work/infra/caddy/sites/aster.caddy /etc/caddy/sites/aster.caddy &&
+sudo -u caddy caddy validate --config /etc/caddy/Caddyfile &&
+sudo systemctl reload caddy &&
+curl -fsS -H 'Host: aster.chan179.com' http://127.0.0.1:8080/ready
+```
+
+Replace the Worker custom domain with a route to the existing Cloudflare Tunnel
+at http://127.0.0.1:8080 preserving Host. Keep the original hostname for browser
+state and cookies. Check the public endpoints again. Leave Worker triggers off.
+After accepting new writes, reconcile SQLite changes before any rollback to D1.
+
+The container runs with a 0.5 CPU and 512 MiB limit. The SQLite volume lives in
+~/.local/share/aster. Daily and pre-deploy snapshots share a 14-snapshot retention
+window in ~/.local/share/aster-backups. Arrange encrypted off-host copies separately.
+Restore with the service stopped, preserving the entire old data directory including
+WAL files and placing the verified snapshot alone in a fresh directory as aster.db.
+Check journalctl --user -u aster.service and systemctl --user list-timers.
+Use the shared deploy runner for future updates. make deploy still targets Cloudflare.
