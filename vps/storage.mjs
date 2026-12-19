@@ -16,7 +16,7 @@ function transaction(db, fn) {
 export function storage(filename) {
   const db = new DatabaseSync(filename, { open: false });
   // Deployment must never bootstrap an empty replacement database.
-  if (!statSync(filename).size) throw Error('Missing import');
+  if (!statSync(filename).size) throw Error('Empty SQLite database');
   db.open();
   db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON');
   transaction(db, () => {

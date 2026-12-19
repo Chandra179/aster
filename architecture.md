@@ -1,4 +1,4 @@
-> VPS deployment and migration instructions are in [deploy/compose](deploy/compose/README.md). The Cloudflare design below describes the original deployment.
+> VPS deployment instructions are in [deploy/compose](deploy/compose/README.md). The Cloudflare design below describes the original deployment.
 
 # Architecture
 

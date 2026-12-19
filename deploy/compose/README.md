@@ -1,50 +1,31 @@
 # Aster on the shared VPS
 
-The current Worker stays live until cutover. The user cron runner already tracks
-Chandra179/aster main. The installer exits inactive before the initial import.
-Run the first deployment manually after importing, even if cron recorded a successful skip.
+The shared runner tracks main and calls deploy/compose/install-service. The
+first deploy starts fresh. Accounts, sessions, saves and feed history from
+Cloudflare are not imported. The old stores stay intact. Subsequent deployments
+back up the local database and apply pending migrations.
 
-## Prepare before pausing writes
+## Before merging
 
-Run from ~/work/aster as the rootless deployment user. Store runtime credentials
-and temporary migration credentials separately. Keep the existing Google OAuth
-client and callback https://aster.chan179.com/auth/callback. Use a Workers AI
-token for runtime and a separate account-scoped token for D1 export, D1 read
-queries and KV reads. No tunnel or DNS credentials belong in the container.
+Use ~/.config/secrets/aster.env with permissions 0600. See aster.env.example.
+Supply the existing Google OAuth client ID and secret, Cloudflare account ID
+and Workers AI token. Keep the callback at https://aster.chan179.com/auth/callback.
 
-```sh
-install -d -m 700 ~/.config/secrets
-for name in aster aster-import; do
-  file="$HOME/.config/secrets/$name.env"
-  test -e "$file" || install -m 600 "deploy/compose/$name.env.example" "$file"
-done
-```
-
-Fill both files privately with plain KEY=value lines. Check D1 reads are available
-for count verification. Test the import logic and prebuild before downtime.
+Build the branch on the host before merging. This runs the test suite.
 
 ```sh
-python3 -B deploy/test_migrate.py
-podman build --cpu-period=100000 --cpu-quota=75000 --memory=1400m --ignorefile deploy/compose/ignore -f deploy/compose/Containerfile -t localhost/aster:latest .
+podman build --cpu-period=100000 --cpu-quota=75000 --memory=1400m --ignorefile deploy/compose/ignore -f deploy/compose/Containerfile -t localhost/aster:preflight .
 ```
 
-## Final copy
-
-Pause all Worker requests and cron triggers, wait for running jobs to finish and
-KV updates to propagate, and keep writes paused throughout validation. Do not
-remove D1 or KV. Keep a private export off the host for recovery. In a subshell
-load the trusted import credentials, then run the installer.
+After the runner deploys main, allow time for feeds to refill. Check the local
+API before moving the domain. Disable the old Worker triggers at cutover.
 
 ```sh
-( set -ea; . "$HOME/.config/secrets/aster-import.env"; python3 deploy/migrate.py --writers-stopped ) &&
-deploy/compose/install-service
+systemctl --user is-active aster.service
+curl -fsS http://127.0.0.1:8500/ready
+curl -fsS -o /dev/null http://127.0.0.1:8500/reads.json
+curl -fsS -o /dev/null http://127.0.0.1:8500/api/news
 ```
-
-The importer verifies the table inventory, every table count, migration history,
-foreign keys, integrity and KV keys. It refuses to replace an existing database.
-Revoke the temporary token after verification. Check the signed-in account,
-saved articles, subscriptions and news before opening access. If checks fail,
-stop aster.service and restore the Worker route and schedules before accepting writes.
 
 ## Routing and operations
 
