@@ -8,9 +8,26 @@
   // Keep the two minute expressions distinct for schedule.ts. Cards run every minute (*).
   // The other trigger (0-59) alternates news on even minutes and Bluesky discovery on odd minutes.
   "triggers": { "crons": ["0,2,5,7,10,12,15,17,20,22,25,27,30,32,35,37,40,42,45,47,50,52,55,57 * * * *", "* * * * *", "0-59 * * * *"] },
-  "ratelimits": [{ "name": "BLUESKY_LIMIT", "namespace_id": "17901", "simple": { "limit": 12, "period": 60 } }],
+  "ai": {
+    "binding": "AI"
+  },
+  "ratelimits": [
+    {
+      "name": "BLUESKY_LIMIT",
+      "namespace_id": "17901",
+      "simple": {
+        "limit": 12,
+        "period": 60
+      }
+    }
+  ],
   // Create with: npx wrangler kv namespace create FEEDS, then paste the id here.
-  "kv_namespaces": [{ "binding": "FEEDS", "id": "e4e812a74d65486abfaa76400d2b8f57" }],
+  "kv_namespaces": [
+    {
+      "binding": "FEEDS",
+      "id": "e4e812a74d65486abfaa76400d2b8f57"
+    }
+  ],
   "assets": {
     "directory": "../dist",
     "binding": "ASSETS",
@@ -34,8 +51,6 @@
     "SUMMARY_PER_USER_DAY": "20",
     "SUMMARY_MODEL": "@cf/meta/llama-3.2-3b-instruct"
   },
-  // Free allowance: 10,000 Neurons a day, no API key. Used only while AI_CLASSIFY is "on".
-  "ai": { "binding": "AI" },
   // Runs the Worker close to D1 and KV when a request makes several calls to them (sign-in), instead of near the visitor.
   // Cloudflare decides from real traffic, so the effect shows up some minutes after deploy.
   "placement": { "mode": "smart" },
