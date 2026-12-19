@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../.."
+secrets="$HOME/.config/secrets/aster.env"
+if ! test -s "$HOME/.local/share/aster/aster.db" || ! test -s "$secrets"; then
+  echo "Aster inactive until verified migration and runtime secrets are installed."
+  exit 0
+fi
+test "$(stat -c %a "$secrets")" = 600
+for key in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET CLOUDFLARE_ACCOUNT_ID WORKERS_AI_TOKEN; do
+  grep -q "^$key=." "$secrets" || { echo "Missing $key" >&2; exit 1; }
+done
+podman build --cpu-period=100000 --cpu-quota=75000 --memory=1400m --ignorefile deploy/compose/ignore -f deploy/compose/Containerfile -t localhost/aster:latest .
+python3 deploy/backup.py
+install -Dm644 -t "$HOME/.config/systemd/user" deploy/compose/aster.service deploy/compose/aster-backup.*
+systemctl --user daemon-reload
+systemctl --user enable --now aster-backup.timer
+systemctl --user enable aster.service
+systemctl --user restart aster.service
+curl -fsS --max-time 5 --retry 20 --retry-delay 2 --retry-all-errors http://127.0.0.1:8500/ready
+for path in / /api/news /api/social/stories /reads.json; do
+  curl -fsS --max-time 30 -o /dev/null "http://127.0.0.1:8500$path"
+done

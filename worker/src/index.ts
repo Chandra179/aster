@@ -1,7 +1,7 @@
 import { collect, serveSocial } from './discovery.ts';
 import { refreshCards, serveCard } from './bluesky-cards.ts';
 import { searchBluesky } from './bluesky.ts';
-import sources from '../../src/data/sources.json';
+import sources from '../../src/data/sources.json' with { type: 'json' };
 import { newsSources } from '../../src/lib/news-sources.ts';
 import { fetchFeedConditional, fetchWithRetry } from '../../src/lib/feeds.ts';
 import { handleCallback, handleLogin, handleLogout } from './auth.ts';
@@ -18,7 +18,7 @@ import { allowedHosts, handleSummary } from './summary.ts';
 import { evaluate, type Label } from './ai-eval.ts';
 import { LANE_FEED_PATHS, runNews, serveLaneRss, serveNews } from './news.ts';
 import { scheduledJob } from './schedule.ts';
-import labels from '../eval/labels.json';
+import labels from '../eval/labels.json' with { type: 'json' };
 
 const summaryHosts = allowedHosts([...sources, ...newsSources]);
 // Public endpoints that only read. They are served from the edge copy when there is one, so other methods are refused up front.

@@ -10,3 +10,8 @@ dist/
 .dev.vars.*
 *.pem
 *.key
+
+__pycache__/
+*.db
+*.db-wal
+*.db-shm
