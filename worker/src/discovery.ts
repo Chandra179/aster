@@ -7,7 +7,6 @@ import { readOnlyMethod, sha256Hex } from './http.ts';
 import { viaEdge } from './edge.ts';
 import type { Env } from './ingest.ts';
 
-export const DISCOVERY_CRON = '1-59/2 * * * *';
 const interval = 120000;
 const seeds = [...new Set(regions.flatMap((r) => r.queries).map(normalizeSearch).filter((q): q is string => !!q))];
 interface Cluster { id: string; seed: string; headline: string; regions: string; words: string; vector: string | null; latest: number }

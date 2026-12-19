@@ -9,7 +9,7 @@ import { viaEdge, type Edge } from './edge.ts';
 import { publicError } from './public-error.ts';
 import { utcDay } from './usage.ts';
 
-// News Trending's data: general news feeds (and the Environment view's, told apart by `lane`), read by their own cron into D1, with one embedding per post. The page loads it
+// News Trending's data: general news feeds (and the Environment view's, told apart by `lane`), read on even minutes into D1, with one embedding per post. The page loads it
 // only when the News view is opened (GET /api/news, then /api/news-vectors) and groups the posts in the browser, as for
 // blogs (src/lib/stories.ts).
 //
@@ -17,8 +17,7 @@ import { utcDay } from './usage.ts';
 // one source per five minutes. News is read every few minutes, its feeds are long, and nothing in it needs to outlive four
 // days.
 
-// Every two minutes, one feed: a lap of the news and environment feeds (39) takes 78 minutes when all are due. Its own cron, so it gets its own CPU budget.
-export const NEWS_CRON = '*/2 * * * *';
+// Every two minutes, one feed: a lap of the news and environment feeds (39) takes 78 minutes when all are due. Each run gets its own CPU budget.
 // A news feed lists the newest posts first and is read often, so only the start of it is parsed. Guardian and New York
 // Times feeds take 8 to 10 ms to parse whole and 3 ms at this size, against the 10 ms a scheduled run may use.
 export const NEWS_FEED_CHARS = 40_000;

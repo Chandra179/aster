@@ -5,9 +5,9 @@
   "compatibility_date": "2026-10-01",
   // FEED_REFRESH_CRON interleaves curated refreshes at :00, :05, … with user refreshes at :02, :07, …
   // Each job runs every five minutes with one feed per invocation.
-  // NEWS_CRON reads one general news or environment feed and embeds its new posts into D1.
-  // CARD_CRON refreshes active Top Story discussion counts. DISCOVERY_CRON samples public discovery queries.
-  "triggers": { "crons": ["0,2,5,7,10,12,15,17,20,22,25,27,30,32,35,37,40,42,45,47,50,52,55,57 * * * *", "*/2 * * * *", "* * * * *", "1-59/2 * * * *"] },
+  // Keep the two minute expressions distinct for schedule.ts. Cards run every minute (*).
+  // The other trigger (0-59) alternates news on even minutes and Bluesky discovery on odd minutes.
+  "triggers": { "crons": ["0,2,5,7,10,12,15,17,20,22,25,27,30,32,35,37,40,42,45,47,50,52,55,57 * * * *", "* * * * *", "0-59 * * * *"] },
   "ratelimits": [{ "name": "BLUESKY_LIMIT", "namespace_id": "17901", "simple": { "limit": 12, "period": 60 } }],
   // Create with: npx wrangler kv namespace create FEEDS, then paste the id here.
   "kv_namespaces": [{ "binding": "FEEDS", "id": "e4e812a74d65486abfaa76400d2b8f57" }],

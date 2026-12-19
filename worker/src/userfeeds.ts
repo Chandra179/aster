@@ -28,16 +28,6 @@ export const RETRY_BASE_MS = 15 * 60 * 1000;
 const RETRY_MAX_MS = 24 * 60 * 60 * 1000;
 // Posts of an unfollowed feed are removed right away; this only tidies up after anything missed.
 const KV_TTL_SECONDS = 30 * 24 * 60 * 60;
-// The shared trigger interleaves curated refreshes at :00, :05, … with user refreshes at :02, :07, …
-// Each invocation still refreshes one kind of feed so each job gets its own CPU budget.
-export const FEED_REFRESH_CRON = '0,2,5,7,10,12,15,17,20,22,25,27,30,32,35,37,40,42,45,47,50,52,55,57 * * * *';
-// Accept the previous user-feed schedule while Cloudflare propagates trigger updates.
-export const USER_FEEDS_CRON = '2-59/5 * * * *';
-
-export function isUserFeedSchedule(cron: string, scheduledTime: number): boolean {
-  return cron === USER_FEEDS_CRON ||
-    (cron === FEED_REFRESH_CRON && new Date(scheduledTime).getUTCMinutes() % 5 === 2);
-}
 
 export interface UserFeedEnv extends AuthEnv {
   FEEDS: KVNamespace;

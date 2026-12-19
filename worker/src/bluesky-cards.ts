@@ -4,7 +4,6 @@ import { canonical, rank, trendWindow } from '../../src/lib/social.ts';
 import { sha256Hex, json, readTextUpTo, sameOrigin } from './http.ts';
 import type { Env } from './ingest.ts';
 
-export const CARD_CRON = '* * * * *';
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 

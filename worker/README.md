@@ -21,7 +21,7 @@ retried after an hour. A feed that supports it is asked with `If-None-Match` / `
    - The Worker name in the dashboard must match `"name": "engineering-blog"` in `wrangler.jsonc`.
    - Under Builds, Variables and secrets, add the build variable `NODE_VERSION` = `22.23.4` (Astro 7 needs 22.23.4 or newer; the SQL tests need `node:sqlite`, which is in Node 22). No extra API token is needed: Workers Builds creates its own.
    - Every push to `main` then builds and deploys (check Deployments, Builds if one does not start). To deploy by hand instead, run `make deploy`.
-   - Aster uses four cron triggers. A Workers Free account allows five in total, so other Workers on the account can use up to one trigger alongside Aster.
+   - Aster uses three cron triggers. A Workers Free account allows five in total, so other Workers on the account can use up to two triggers alongside Aster.
 
    Settings stay in `wrangler.jsonc`: a deploy overwrites the Worker's bindings and variables with the file, so the KV id and `SITE_URL` live in the repo (neither is a secret). Real secrets go in with `npx wrangler secret put NAME`, never in `vars`.
 4. Check the first scheduled run in the Cloudflare dashboard (Workers, then this Worker, then Logs),
@@ -106,7 +106,7 @@ curl http://127.0.0.1:8787/reads.json
   (the attempt note and `aggregate`) and 2 more (`reads-json`, `reads-head`) when what the page shows changed. The user-feed
   cron writes one per refresh. Check the real count in the KV
   metrics of the dashboard.
-- News trigger (`*/2 * * * *`, `NEWS_CRON`): reads one general news feed per run into the D1 tables `news_feeds` and `news_posts`
+- News on even UTC minutes (shared `0-59 * * * *` trigger): reads one general news feed per run into the D1 tables `news_feeds` and `news_posts`
   (migration `0005_news.sql`: `wrangler d1 migrations apply`, which `make deploy` runs) and embeds its new posts, for the News view
   (`GET /api/news`, `/api/news-vectors`, `/api/news-status`). It needs `DB`, the AI binding and `AI_CLASSIFY` set to `"on"`; without
   them the News chip does not appear. The first fill takes about 50 minutes (24 feeds). Grouping settings are tuned after a few days of
@@ -205,7 +205,7 @@ Counts are sampled and may understate activity when pages fill between refreshes
 
 ### Independent social discovery
 
-The discovery trigger runs on odd minutes. It rotates one configured Bluesky search per invocation,
+Discovery shares the news trigger and runs on odd UTC minutes. It rotates one configured Bluesky search per invocation,
 independent of news clicks. The default 12 searches take 24 minutes to cycle. The carousel
 refreshes every 10 minutes. Counts reflect sampled public posts, not platform totals.
 

@@ -1,5 +1,5 @@
-import { collect, DISCOVERY_CRON, serveSocial } from './discovery.ts';
-import { CARD_CRON, refreshCards, serveCard } from './bluesky-cards.ts';
+import { collect, serveSocial } from './discovery.ts';
+import { refreshCards, serveCard } from './bluesky-cards.ts';
 import { searchBluesky } from './bluesky.ts';
 import sources from '../../src/data/sources.json';
 import { newsSources } from '../../src/lib/news-sources.ts';
@@ -8,7 +8,7 @@ import { handleCallback, handleLogin, handleLogout } from './auth.ts';
 import { handleGetState, handleMeWithState, handlePostState } from './state.ts';
 import { BLOG_FEED_PREFIX, TOPIC_FEED_PREFIX } from '../../src/lib/feed-slug.ts';
 import { serveFilteredRss, serveReadsJson, serveRss } from './reads.ts';
-import { handleFeeds, isUserFeedSchedule, refreshUserFeed } from './userfeeds.ts';
+import { handleFeeds, refreshUserFeed } from './userfeeds.ts';
 import { viaEdge } from './edge.ts';
 import { json, readOnlyMethod } from './http.ts';
 import { aiOn, aiStatus, ensureTopics, makeClassifier } from './ai-classify.ts';
@@ -16,7 +16,8 @@ import { runIngest, type Env } from './ingest.ts';
 import { handleStorySummary } from './story-summary.ts';
 import { allowedHosts, handleSummary } from './summary.ts';
 import { evaluate, type Label } from './ai-eval.ts';
-import { LANE_FEED_PATHS, NEWS_CRON, runNews, serveLaneRss, serveNews } from './news.ts';
+import { LANE_FEED_PATHS, runNews, serveLaneRss, serveNews } from './news.ts';
+import { scheduledJob } from './schedule.ts';
 import labels from '../eval/labels.json';
 
 const summaryHosts = allowedHosts([...sources, ...newsSources]);
@@ -100,19 +101,20 @@ export default {
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     // Run one job per invocation to give it the full CPU budget.
-    if (controller.cron === DISCOVERY_CRON) {
+    const job = scheduledJob(controller.cron, controller.scheduledTime);
+    if (job === 'discovery') {
       if (env.DB && env.BLUESKY_LIMIT) ctx.waitUntil(collect(env, controller.scheduledTime));
       return;
     }
-    if (controller.cron === CARD_CRON) {
+    if (job === 'cards') {
       if (env.DB && env.BLUESKY_LIMIT) ctx.waitUntil(refreshCards(env.DB));
       return;
     }
-    if (controller.cron === NEWS_CRON) {
+    if (job === 'news') {
       ctx.waitUntil(runNews(env, newsSources));
       return;
     }
-    if (isUserFeedSchedule(controller.cron, controller.scheduledTime)) {
+    if (job === 'user') {
       ctx.waitUntil(refreshUserFeed(env));
       return;
     }
