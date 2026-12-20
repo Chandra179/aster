@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleCallback, handleLogin, handleLogout, pkceChallenge, safeNext, sessionCookieName, verifyIdTokenClaims, type AuthEnv } from './auth.ts';
 import { endlessUpload } from './test-upload.ts';
@@ -85,8 +85,8 @@ test('without configuration sign-in reports itself as off', async () => {
   assert.equal((await handleLogin(get('/auth/login'), {})).status, 503);
 });
 
-test('login redirects to Google with PKCE, state and a path-scoped HttpOnly cookie', { skip }, async () => {
-  const res = await handleLogin(get('/auth/login'), envWith(fakeD1().d1));
+test('login redirects to Google with PKCE, state and a path-scoped HttpOnly cookie', async () => {
+  const res = await handleLogin(get('/auth/login'), envWith({} as D1Database));
   assert.equal(res.status, 302);
   const url = new URL(res.headers.get('location')!);
   assert.equal(url.origin + url.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
@@ -129,9 +129,9 @@ test('signing in twice with the same Google account keeps one user', { skip }, a
   assert.equal((db.prepare('SELECT name FROM users').get() as { name: string }).name, 'Ada L.');
 });
 
-test('a callback with the wrong state, wrong nonce or no cookie is rejected and creates no session', { skip }, async () => {
-  const { d1, db } = fakeD1();
-  const env = envWith(d1);
+test('a callback with the wrong state, wrong nonce or no cookie is rejected and creates no session', async () => {
+  const prepare = mock.fn(() => { throw new Error('unexpected database access'); });
+  const env = envWith({ prepare } as unknown as D1Database);
   const failed = (res: Response) => {
     assert.equal(res.status, 302);
     assert.equal(res.headers.get('location'), '/?signin=failed');
@@ -140,10 +140,10 @@ test('a callback with the wrong state, wrong nonce or no cookie is rejected and 
   failed((await signIn(env, {}, 'forged')).res);
   failed((await signIn(env, { nonce: 'forged' })).res);
   failed(await handleCallback(get('/auth/callback?code=abc&state=x'), env, async () => Response.json({}), NOW));
-  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n, 0);
+  assert.equal(prepare.mock.callCount(), 0);
 });
 
-test('a database failure during sign-in sends the visitor back with the banner flag', { skip }, async () => {
+test('a database failure during sign-in sends the visitor back with the banner flag', async () => {
   const broken = {
     prepare() {
       throw new Error('no such table: users');

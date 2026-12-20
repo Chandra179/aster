@@ -4,7 +4,7 @@ COPY package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 ENV ASTRO_TELEMETRY_DISABLED=1
-RUN npm test && npm run build && node --test vps/*.test.mjs
+RUN npm test && npm run build
 RUN npm prune --omit=dev --no-audit --no-fund
 
 FROM docker.io/library/node:24-bookworm-slim

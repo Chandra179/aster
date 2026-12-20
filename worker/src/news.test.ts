@@ -272,12 +272,17 @@ test('a failed call is counted too', { skip }, async () => {
   assert.ok((db.prepare("SELECT tokens FROM ai_usage WHERE day = ? AND kind = 'news'").get(TODAY)!.tokens as number) > 0);
 });
 
-test('nothing runs without the database or without AI', { skip }, async () => {
-  const noDb = setup({ DB: undefined });
+function newsConfig(overrides: Partial<Env> = {}) {
+  const DB = { prepare: () => { throw new Error('unexpected database access'); } } as unknown as D1Database;
+  return { AI: {} as Ai, AI_CLASSIFY: 'on', DB, ...overrides } as Env;
+}
+
+test('nothing runs without the database or without AI', async () => {
+  const noDb = newsConfig({ DB: undefined });
   const { fetcher, asked } = serving({ CNBC: [item('One', 1)] });
-  assert.deepEqual(await runNews(noDb.env, FEEDS, fetcher, NOW), { added: 0, embedded: 0 });
-  const noAi = setup({ AI_CLASSIFY: 'off' });
-  assert.deepEqual(await runNews(noAi.env, FEEDS, fetcher, NOW), { added: 0, embedded: 0 });
+  assert.deepEqual(await runNews(noDb, FEEDS, fetcher, NOW), { added: 0, embedded: 0 });
+  const noAi = newsConfig({ AI_CLASSIFY: 'off' });
+  assert.deepEqual(await runNews(noAi, FEEDS, fetcher, NOW), { added: 0, embedded: 0 });
   assert.equal(asked.length, 0);
 });
 
@@ -365,13 +370,11 @@ test('/api/news is a 404 where news is not set up, and an empty list is only cac
   assert.match(empty.headers.get('cache-control')!, /max-age=60$/);
 });
 
-test('/api/news-status says whether news is set up, without reading the database', { skip }, async () => {
+test('/api/news-status says whether news is set up, without reading the database', async () => {
   const asked = async (env: Env) => (await (await serveNews(new Request('https://site.example/api/news-status'), env, ctx(), 'status', edge(), NOW)).json()) as { on: boolean };
-  assert.deepEqual(await asked(setup().env), { on: true });
-  assert.deepEqual(await asked(setup({ AI_CLASSIFY: 'off' }).env), { on: false });
-  assert.deepEqual(await asked(setup({ DB: undefined }).env), { on: false });
-  const unreadable = { ...setup().env, DB: { prepare: () => { throw new Error('database read'); } } as unknown as D1Database };
-  assert.deepEqual(await asked(unreadable), { on: true });
+  assert.deepEqual(await asked(newsConfig()), { on: true });
+  assert.deepEqual(await asked(newsConfig({ AI_CLASSIFY: 'off' })), { on: false });
+  assert.deepEqual(await asked(newsConfig({ DB: undefined })), { on: false });
 });
 
 test('a feed of the environment lane stores its posts under that lane, and /api/news serves the lane with each post', { skip }, async () => {
@@ -426,8 +429,8 @@ test('each lane has its own RSS feed with its newest posts, from the edge copy w
   assert.doesNotMatch(await empty.text(), /<item>/);
 });
 
-test('a lane feed is a 404 where news is not set up', { skip }, async () => {
-  const { env } = setup({ AI_CLASSIFY: 'off' });
+test('a lane feed is a 404 where news is not set up', async () => {
+  const env = newsConfig({ AI_CLASSIFY: 'off' });
   const res = await serveLaneRss(new Request('https://site.example/reads/news.xml'), env, ctx(), 'news', edge(), NOW);
   assert.equal(res.status, 404);
 });
