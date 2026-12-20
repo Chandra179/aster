@@ -33,6 +33,7 @@
   },
   "overrides": {
     "vite": "$vite",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "css-what": "^8.0.1"
   }
 }
