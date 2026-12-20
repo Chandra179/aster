@@ -203,13 +203,14 @@ const tabBtn =
 <script>
   import { checkFeedUrl } from '../lib/feed-url.ts';
   import {
-    PENDING_KEY, SAVED_KEY, SAVED_PENDING_KEY, STORAGE_KEY, applyPending, applySavePending, getSyncedUser, isRead, loadPending,
+    PENDING_KEY, SAVED_KEY, SAVED_PENDING_KEY, STORAGE_KEY, applyPending, applySavePending, isRead, loadPending,
     loadRead, loadSavePending, loadSaved, markAllRead, markAllUnread, markRead, markUnread, recordChange, recordSave, saveRead,
-    savePending, saveSaved, saveSavePending, setSaved, setSyncedUser, unsetSaved, type SavedItem,
+    savePending, saveSaved, saveSavePending, setSaved, unsetSaved, type SavedItem,
   } from '../lib/read-state.ts';
-  import { getMe } from '../lib/account.ts';
+  import { forAccount, getMe } from '../lib/account.ts';
+  import { accountStorage, ACTIVE_ACCOUNT, importGuest } from '../lib/account-storage.ts';
   import { isHttpUrl } from '../lib/url.ts';
-  import { fetchServerState, pushPending } from '../lib/sync.ts';
+  import { fetchServerState, pushPending, type Me } from '../lib/sync.ts';
   import { parentOf, TOPICS } from '../lib/categories.ts';
   import { blogFeedPath, topicFeedPath } from '../lib/feed-slug.ts';
   import { keyAction, moveIndex } from '../lib/keys.ts';
@@ -218,7 +219,7 @@ const tabBtn =
   import { applyMutePending, loadMuted, loadMutePending, MUTE_PENDING_KEY, MUTED_KEY, recordMute, saveMuted, saveMutePending, toggleMuted } from '../lib/muted.ts';
   import { decodeVector } from '../lib/stories.ts';
   import { firstReports, growthPoints, momentum, RISING_WINDOW_MS, type Momentum } from '../lib/story-momentum.ts';
-  import { FOLLOW_TOPIC, matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
+  import { knownSelection, readSourceFilter, writeSourceFilter, FOLLOW_TOPIC, matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
   import { combine, config, preferences, regions, similar, ttl, windowMs, type Topic } from '../lib/social.ts';
   import { BLUESKY, CARD_LINKS, CARD_TTL, type CardActivity, matchesStory, normalizeSearch, storyQuery, type Discussion } from '../lib/bluesky.ts';
   import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
@@ -227,6 +228,8 @@ const tabBtn =
   import { dedupeByLink, storyTrustNote, tierOfPost, TRUST_TIERS, type TrustMap } from '../lib/trust.ts';
   import { ago, inSection, ENV_SECTIONS, LANES, laneOf, NEW_WITHIN_MS, NEWS_SECTIONS, newsTrends, sectionsOf, storyCards, type Lane, type NewsItem, type StoryCard } from '../lib/news.ts';
   import type { NewsOutlet } from '../lib/news-sources.ts';
+
+  import { personalLabels } from '../lib/feed-view.ts';
 
   interface Item { discussion?: Discussion; source: string; title: string; link: string; date: string; summary: string; categories?: string[] }
   type NewsPost = Item & { section: string; lane?: string };
@@ -289,13 +292,14 @@ const tabBtn =
   const searchEmptyTitle = $('search-empty-title');
 
   // localStorage can be missing or blocked (private windows); the page then just forgets on close.
-  const store = (() => {
+  const browserStore = (() => {
     try {
       return window.localStorage;
     } catch {
       return null;
     }
   })();
+  let { storage: store, key: storageKey } = accountStorage(browserStore, null);
   let read = loadRead(store);
   let saved = loadSaved(store);
   // Blogs the visitor muted: their posts are left out of allItems, so every Tech count, chip and search skips them.
@@ -326,9 +330,10 @@ const tabBtn =
   // Signed in: every change is also queued for the server. localStorage stays the instant copy, and
   // the queues survive a closed tab or a failed request.
   let signedIn = false;
-  const pending = loadPending(store);
-  const savePendingMap = loadSavePending(store);
-  const mutePending = loadMutePending(store);
+  let accountFetch: typeof fetch;
+  let pending = loadPending(null);
+  let savePendingMap = loadSavePending(null);
+  let mutePending = loadMutePending(null);
   let flushTimer: ReturnType<typeof setTimeout> | undefined;
   let flushing = false;
   const hasPending = () => Object.keys(pending).length > 0 || Object.keys(savePendingMap).length > 0 || Object.keys(mutePending).length > 0;
@@ -336,7 +341,7 @@ const tabBtn =
   async function flush() {
     if (!signedIn || flushing || !hasPending()) return;
     flushing = true;
-    const ok = await pushPending(pending, fetch, savePendingMap, mutePending);
+    const ok = await pushPending(pending, accountFetch, savePendingMap, mutePending);
     flushing = false;
     savePending(store, pending);
     saveSavePending(store, savePendingMap);
@@ -397,16 +402,26 @@ const tabBtn =
     const me = await getMe();
     const { authEnabled, user } = me;
     syncKnown = true;
+    if (authEnabled) {
+      try { browserStore?.setItem(ACTIVE_ACCOUNT, user?.id ?? ''); } catch { /* storage disabled */ }
+    }
     myFeedsHint.hidden = !authEnabled || !!user;
     myFeedsStatus.hidden = authEnabled || !!user;
     myFeedsStatus.textContent = 'Personal feeds are unavailable because sign-in is disabled or could not be reached.';
     if (!user) {
+      settlePersonalFilters();
       if (resumeSummary) {
         resumeSummary = false;
         syncUrl();
       }
       return;
     }
+    accountFetch = forAccount(user.id, () => location.reload());
+    ({ storage: store, key: storageKey } = accountStorage(browserStore, user.id));
+    pending = loadPending(store);
+    savePendingMap = loadSavePending(store);
+    mutePending = loadMutePending(store);
+    importGuest(browserStore, user.id, pending, savePendingMap, mutePending);
     signedIn = true;
     myFeeds.hidden = false;
     // A story that is already picked looks for its summary now that the reader is known.
@@ -415,23 +430,24 @@ const tabBtn =
     for (const e of early) recordChange(pending, e.link, e.done, e.at);
     for (const e of earlySaves) recordSave(savePendingMap, e.link, e.on, e.item, e.at);
     for (const e of earlyMutes) recordMute(mutePending, e.source, e.on, e.at);
-    if (getSyncedUser(store) !== user.id) {
-      const at = Date.now();
-      for (const [link, readAt] of Object.entries(read)) recordChange(pending, link, true, readAt || at);
-      for (const [link, s] of Object.entries(saved)) recordSave(savePendingMap, link, true, s.item, s.at);
-      for (const name of muted) recordMute(mutePending, name, true, at);
-      setSyncedUser(store, user.id);
-    }
-    // /api/me already carried the server's copy; it is only stale if this visit just sent changes of its own.
-    const sending = hasPending();
+    savePending(store, pending);
+    saveSavePending(store, savePendingMap);
+    saveMutePending(store, mutePending);
+    // Switch snapshots before yielding so edits during sync never overwrite the owner's
+    // local cache with the guest view. Keep this optimistic copy if the refresh fails.
+    applySnapshot(me.state);
+    if (!hasPending() && me.state) return;
     await flush();
-    const server = !sending && me.state ? me.state : await fetchServerState();
-    if (!server) return;
-    read = server.read;
-    saved = server.saved;
+    const server = await fetchServerState(accountFetch);
+    if (server) applySnapshot(server);
+  }
+
+  function applySnapshot(server: Me['state']) {
+    read = server?.read ?? loadRead(store);
+    saved = server?.saved ?? loadSaved(store);
     applyPending(read, pending);
     applySavePending(saved, savePendingMap);
-    muted = new Set(server.muted);
+    muted = server ? new Set(server.muted) : loadMuted(store);
     applyMutePending(muted, mutePending);
     saveMuted(store, muted);
     refreshWords();
@@ -496,6 +512,7 @@ const tabBtn =
   const meta = new Map<string, { logo?: string; icon?: string; color?: string; category?: string; kind?: string }>(
     Object.entries(JSON.parse($('source-meta').textContent ?? '{}')),
   );
+  const curatedNames = [...meta.keys()];
   const summaryHosts: string[] = JSON.parse($('summary-hosts').textContent ?? '[]');
   const newsMeta: NewsOutlet[] = JSON.parse($('news-outlets').textContent ?? '[]');
   // Outlets draw their square icon where a tech source draws its glyph (see logoEl): as a one-colour shape, or as it is.
@@ -1464,8 +1481,7 @@ const tabBtn =
       if (newsStory) params.set('story', newsStory);
       if (newsStory && resumeSummary) params.set('summarise', '1');
     }
-    if (noSources) params.set('source', 'none');
-    else if (selected.size) params.set('source', [...selected].join(','));
+    writeSourceFilter(params, selected, noSources);
     if (sortDir === 'asc') params.set('sort', 'asc');
     if (query) params.set('q', query);
     const qs = params.toString();
@@ -1685,7 +1701,7 @@ const tabBtn =
 
   const storyButtonClass = 'flex h-full w-full flex-col gap-2 rounded-xl border border-zinc-200 p-3 text-left hover:border-zinc-300 hover:bg-zinc-50 aria-pressed:border-zinc-900 aria-pressed:bg-zinc-50 aria-pressed:ring-1 aria-pressed:ring-zinc-900 dark:border-zinc-800 dark:hover:border-zinc-700 dark:hover:bg-zinc-900 dark:aria-pressed:border-zinc-100 dark:aria-pressed:bg-zinc-900 dark:aria-pressed:ring-zinc-100';
   const storyPrefs = (() => {
-    try { return preferences(store?.getItem('aster.stories') ?? null); }
+    try { return preferences(browserStore?.getItem('aster.stories') ?? null); }
     catch { return preferences(null); }
   })();
   const regionControls = $('story-regions');
@@ -1742,7 +1758,7 @@ const tabBtn =
     if (canDiscover()) renderNewsBar();
   }
   function setStoryFilter() {
-    try { store?.setItem('aster.stories', JSON.stringify(storyPrefs)); } catch { /* session only */ }
+    try { browserStore?.setItem('aster.stories', JSON.stringify(storyPrefs)); } catch { /* session only */ }
     selectedTopic = undefined;
     newsStory = '';
     resumeSummary = false;
@@ -2164,7 +2180,17 @@ const tabBtn =
     go();
   });
 
-  const keepKnown = (names: Iterable<string>) => new Set([...names].filter((c) => categories.includes(c)));
+  let personalPending = true;
+  const keepKnown = (names: Iterable<string>) => knownSelection(names, new Set(categories), personalPending);
+
+  function settlePersonalFilters() {
+    if (!personalPending) return;
+    personalPending = false;
+    if (newsOn || (!selected.size && !chosen.size)) return;
+    chosen = keepKnown(chosen);
+    selected = sourceSelection(selected);
+    render();
+  }
 
   for (const [name, tab] of tabs) tab.addEventListener('click', () => { view = name; visible = PAGE_SIZE; go(); });
   $('view-tabs').addEventListener('keydown', (e) => {
@@ -2393,34 +2419,38 @@ const tabBtn =
   list.addEventListener('auxclick', onOpen);
   // Keep other open tabs in step.
   window.addEventListener('storage', (e) => {
-    if (e.key === PENDING_KEY) {
+    if (e.key === ACTIVE_ACCOUNT || e.key === null) {
+      location.reload();
+      return;
+    }
+    if (e.key === storageKey(PENDING_KEY)) {
       for (const k of Object.keys(pending)) delete pending[k];
       Object.assign(pending, loadPending(store));
       return;
     }
-    if (e.key === SAVED_PENDING_KEY) {
+    if (e.key === storageKey(SAVED_PENDING_KEY)) {
       for (const k of Object.keys(savePendingMap)) delete savePendingMap[k];
       Object.assign(savePendingMap, loadSavePending(store));
       return;
     }
-    if (e.key === SAVED_KEY) {
+    if (e.key === storageKey(SAVED_KEY)) {
       saved = loadSaved(store);
       render();
       return;
     }
-    if (e.key === MUTE_PENDING_KEY) {
+    if (e.key === storageKey(MUTE_PENDING_KEY)) {
       for (const k of Object.keys(mutePending)) delete mutePending[k];
       Object.assign(mutePending, loadMutePending(store));
       return;
     }
-    if (e.key === MUTED_KEY) {
+    if (e.key === storageKey(MUTED_KEY)) {
       muted = loadMuted(store);
       refreshWords();
       rebuildAll();
       render();
       return;
     }
-    if (e.key !== STORAGE_KEY) return;
+    if (e.key !== storageKey(STORAGE_KEY)) return;
     read = loadRead(store);
     render();
   });
@@ -2449,8 +2479,10 @@ const tabBtn =
   // Combines curated and personal sources into what the page lists. A personal feed whose name matches a
   // curated source is shown as "Name (mine)" so the two stay apart.
   function rebuildAll() {
-    const taken = new Set(curatedInfos.map((s) => s.source));
-    const rename = (name: string) => (taken.has(name) ? `${name} (mine)` : name);
+    followedCache.clear();
+    const taken = new Set([...curatedNames, ...curatedInfos.map((s) => s.source), ...countryOf.keys()]);
+    const labels = personalLabels(myInfos.map((s) => s.source), taken);
+    const rename = (name: string) => labels.get(name) ?? name;
     for (const name of myNames) meta.delete(name);
     myNames = myInfos.map((s) => rename(s.source));
     for (const name of myNames) meta.set(name, { category: MY_CATEGORY });
@@ -2482,7 +2514,7 @@ const tabBtn =
           ...newsItems.filter((i) => laneOf(i) === newsLane).map((i) => i.source),
         ])
       : new Set(allItems.map((i) => i.source));
-    return new Set([...names].filter((name) => known.has(name)));
+    return knownSelection(names, known, !newsOn && personalPending);
   }
 
   // The filters, tab, sort and search the address describes. Used on the first draw and on Back or Forward.
@@ -2498,8 +2530,9 @@ const tabBtn =
     newsStory = newsOn ? (params.get('story') ?? '').slice(0, 200) : '';
     if (newsStory && newsCardsFrom?.[0] === newsItems && !newsCards.some((c) => c.id === newsStory)) newsStory = '';
     resumeSummary = !!newsStory && params.get('summarise') === '1';
-    noSources = !newsOn && params.get('source') === 'none';
-    selected = sourceSelection((params.get('source') ?? '').split(','));
+    const filter = readSourceFilter(params);
+    noSources = !newsOn && filter.none;
+    selected = sourceSelection(filter.ids);
     sortDir = params.get('sort') === 'asc' ? 'asc' : 'desc';
     query = (params.get('q') ?? '').trim().slice(0, 100);
     searchInput.value = query;
@@ -2553,20 +2586,24 @@ const tabBtn =
     });
   }
 
-  // The visitor's own feeds. Never throws: if the endpoint is missing they are simply not shown.
+  // Keep the current selection until the server returns the personal feed catalog.
   async function loadMyFeeds() {
     try {
-      const res = await fetch('/api/feeds', { credentials: 'same-origin' });
-      if (!res.ok) return;
+      const res = await accountFetch('/api/feeds', { credentials: 'same-origin' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { feeds: (MyFeed & { count: number })[]; items: Item[] };
+      if (!Array.isArray(data.feeds) || !Array.isArray(data.items)) throw new Error('Invalid feed catalog');
       myFeedList = data.feeds;
       myItems = data.items.filter((i) => isHttpUrl(i.link));
       myInfos = data.feeds.map((f) => ({ source: f.source, ok: f.ok, error: f.error, count: f.count }));
+      personalPending = false;
+      myFeedsStatus.hidden = true;
       rebuildAll();
       renderMyFeeds();
       render();
     } catch {
-      // keep what is shown
+      myFeedsStatus.textContent = 'Personal feeds could not be loaded. Reload to try again.';
+      myFeedsStatus.hidden = false;
     }
   }
 
@@ -2586,7 +2623,7 @@ const tabBtn =
       remove.addEventListener('click', async () => {
         remove.disabled = true;
         try {
-          const res = await fetch('/api/feeds', {
+          const res = await accountFetch('/api/feeds', {
             method: 'DELETE',
             credentials: 'same-origin',
             headers: { 'content-type': 'application/json' },
@@ -2617,7 +2654,7 @@ const tabBtn =
     feedAddBtn.disabled = true;
     feedMsg.textContent = 'Checking the feed…';
     try {
-      const res = await fetch('/api/feeds', {
+      const res = await accountFetch('/api/feeds', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
@@ -2649,7 +2686,7 @@ const tabBtn =
       draw();
       void loadReads(true);
     } else {
-      const narrow = params.has('category') || params.has('source') || !!params.get('q')?.trim();
+      const narrow = params.has('category') || params.has('source') || params.has('sourceId') || !!params.get('q')?.trim();
       await loadReads(narrow);
       void checkNews();
     }

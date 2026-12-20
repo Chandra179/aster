@@ -119,6 +119,7 @@ const year = new Date().getFullYear();
       import { getMe } from '../lib/account.ts';
       import { clearLocalState } from '../lib/read-state.ts';
       import { clearMuted } from '../lib/muted.ts';
+      import { accountStorage, ACTIVE_ACCOUNT } from '../lib/account-storage.ts';
 
       const signin = document.getElementById('signin')!;
       const signinDialog = document.getElementById('signin-dialog') as HTMLDialogElement;
@@ -171,10 +172,18 @@ const year = new Date().getFullYear();
         if (e.key === 'Escape') setMenu(false);
       });
       document.getElementById('signout')!.addEventListener('click', async () => {
+        const { user } = await getMe();
         try {
           await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
         } catch {}
-        try { clearLocalState(window.localStorage); clearMuted(window.localStorage); } catch {}
+        try {
+          if (user) {
+            const { storage } = accountStorage(window.localStorage, user.id);
+            clearLocalState(storage);
+            clearMuted(storage);
+          }
+          window.localStorage.setItem(ACTIVE_ACCOUNT, '');
+        } catch {}
         location.reload();
       });
     </script>

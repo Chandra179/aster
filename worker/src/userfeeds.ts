@@ -197,12 +197,13 @@ const cleanLabel = (value: unknown): string | null => {
 // The name a feed's posts show under: the user's label, else the feed's own title, else its host.
 // Two feeds with the same name get a number so they stay distinguishable.
 function displayNames(rows: FeedRow[]): string[] {
-  const seen = new Map<string, number>();
+  const taken = new Set<string>();
   return rows.map((r) => {
     const base = r.label || r.title || new URL(r.url).hostname;
-    const n = (seen.get(base) ?? 0) + 1;
-    seen.set(base, n);
-    return n === 1 ? base : `${base} (${n})`;
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base} (${n})`;
+    taken.add(name);
+    return name;
   });
 }
 

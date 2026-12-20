@@ -120,6 +120,24 @@ test('sign-in creates the user and a session, and /api/me recognises the cookie'
   assert.equal((await (await handleMeWithState(get('/api/me'), env, NOW)).json() as { user: unknown }).user, null);
 });
 
+test('state requests from stale tabs cannot read or mutate the new session', { skip }, async () => {
+  const { d1 } = fakeD1();
+  const env = envWith(d1);
+  const { cookie } = await signIn(env);
+  const request = get('/api/state', cookie);
+  request.headers.set('x-aster-account', 'previous-user');
+  assert.equal((await handleGetState(request, env, NOW)).status, 401);
+  const changes = [{ link: 'https://example.com/private', read: true, at: NOW }];
+  const write = post('/api/state', { changes }, cookie, { 'x-aster-account': 'previous-user' });
+  assert.equal((await handlePostState(write, env, NOW)).status, 401);
+  const me = await handleMeWithState(get('/api/me', cookie), env, NOW);
+  const { user } = await me.json() as { user: { id: string } };
+  request.headers.set('x-aster-account', encodeURIComponent(user.id));
+  const state = await handleGetState(request, env, NOW);
+  assert.equal(state.status, 200);
+  assert.deepEqual((await state.json() as { read: object }).read, {});
+});
+
 test('signing in twice with the same Google account keeps one user', { skip }, async () => {
   const { d1, db } = fakeD1();
   const env = envWith(d1);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchesTopics, OTHER_TOPIC, topicsOrOther, toggleSource, topicChipPressed, visibleTopics } from './filters.ts';
+import { readSourceFilter, writeSourceFilter, knownSelection, matchesTopics, OTHER_TOPIC, topicsOrOther, toggleSource, topicChipPressed, visibleTopics } from './filters.ts';
 
 const set = (...a: string[]) => new Set(a);
 const SUB = 'AI and ML: ML Systems';
@@ -70,4 +70,22 @@ test('a post with no topic is Other, and Other filters to just those posts', () 
   assert.deepEqual(topicsOrOther(['Data']), ['Data']);
   assert.equal(matchesTopics(topicsOrOther([]), set(OTHER_TOPIC)), true);
   assert.equal(matchesTopics(topicsOrOther(['Data']), set(OTHER_TOPIC)), false);
+});
+
+test('pending feed filters survive partial catalogs and resolve against the current selection', () => {
+  const pending = knownSelection(['', 'Personal', 'Deleted'], set('Curated'), true);
+  assert.deepEqual(pending, set('Personal', 'Deleted'));
+  assert.deepEqual(knownSelection(pending, set('Curated', 'Personal'), false), set('Personal'));
+  assert.deepEqual(knownSelection(pending, set('Curated'), false), set());
+  assert.deepEqual(knownSelection([], set('Personal'), false), set());
+});
+
+test('source filter URLs distinguish reserved personal names from legacy source lists', () => {
+  for (const ids of [[], ['A', 'B'], ['A, B'], ['none'], ['one', 'two, three']]) {
+    const params = new URLSearchParams();
+    writeSourceFilter(params, new Set(ids), false);
+    assert.deepEqual(readSourceFilter(new URLSearchParams(params.toString())), { none: false, ids });
+  }
+  assert.deepEqual(readSourceFilter(new URLSearchParams('source=none')), { none: true, ids: [] });
+  assert.deepEqual(readSourceFilter(new URLSearchParams('source=A,B')), { none: false, ids: ['A', 'B'] });
 });

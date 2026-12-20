@@ -237,6 +237,16 @@ test('feeds: two feeds with the same name stay distinguishable', { skip }, async
   assert.deepEqual(list.feeds.map((f: { source: string }) => f.source), ['Example', 'Example (2)']);
 });
 
+test('feeds: a literal numbered name cannot collide with an automatically numbered feed', { skip }, async () => {
+  const { env, user } = await setup();
+  const a = await user('a');
+  for (const [i, label] of ['Example', 'Example (2)', 'Example'].entries()) {
+    await call(env, 'POST', a, { url: `https://site${i}.example/feed`, label });
+  }
+  const list = await body(await call(env, 'GET', a));
+  assert.deepEqual(list.feeds.map((f: { source: string }) => f.source), ['Example', 'Example (2)', 'Example (3)']);
+});
+
 test('feeds: at most MAX_FEEDS per user', { skip }, async () => {
   const { env, user } = await setup();
   const a = await user('a');

@@ -203,7 +203,13 @@ function startSite(behaviour: Behaviour): Promise<Server> {
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
     createReadStream(file).pipe(res);
   });
-  return new Promise((done) => server.listen(0, '127.0.0.1', () => done(server)));
+  return new Promise((done, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', reject);
+      done(server);
+    });
+  });
 }
 
 // ---- the browser -------------------------------------------------------------------------------------------------------
@@ -404,6 +410,27 @@ describe('page script', { skip }, () => {
         el.getBoundingClientRect().left - el.parentElement!.getBoundingClientRect().right);
       assert.ok(gap >= 4, `Saved count gap was ${gap}px`);
     }
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('a different login cannot see or upload the expired account’s local state', async () => {
+    const { page, context, problems } = await open('/');
+    await waitForRows(page, 20);
+    await page.evaluate(() => {
+      const at = Date.now();
+      localStorage.setItem('reads:synced-user:v1', 'expired-account');
+      localStorage.setItem('reads:saved:v1', JSON.stringify({
+        'https://example.com/private': { at, item: { title: 'Private', source: 'Secret', date: new Date(at).toISOString() } },
+      }));
+      localStorage.setItem('reads:pending:v1', JSON.stringify({ 'https://example.com/private': { read: true, at } }));
+    });
+    behaviour.signedIn = true;
+    behaviour.serverMuted = ['pref:scroll-read'];
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('scroll-read')!.getAttribute('aria-checked') === 'true');
+    assert.equal(await page.locator('#saved-count').textContent(), '');
+    assert.deepEqual(behaviour.stateBodies, []);
     assert.deepEqual(problems, []);
     await context.close();
   });
@@ -742,6 +769,56 @@ describe('page script', { skip }, () => {
     await page.locator('#sources-sheet').waitFor();
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.activeElement?.id === 'more');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('keeps the personal source and My feeds topic on reload until subscriptions arrive', async () => {
+    const { page, context, problems } = await open('/', { signedIn: true });
+    const source = 'Personal Blog';
+    const url = 'https://personal.example/feed';
+    await page.route('**/api/feeds', async (route: any) => {
+      await route.fulfill({ json: {
+        feeds: [{ url, source, ok: true, count: 1 }],
+        items: [{ source, title: 'Private selection', link: 'https://personal.example/article', date: new Date().toISOString(), summary: '' }],
+      } });
+    });
+    await page.goto(base + '/?category=My+feeds&source=Personal+Blog');
+    await waitForRows(page, 1);
+    assert.deepEqual(await sourcesOf(page), ['Private selection']);
+    assert.equal(new URL(page.url()).searchParams.get('source'), source);
+    assert.equal(await pressed(page, 'button[data-category="My feeds"]'), 'true');
+    await page.reload();
+    await waitForRows(page, 1);
+    assert.equal(new URL(page.url()).searchParams.get('category'), 'My feeds');
+    assert.equal(new URL(page.url()).searchParams.get('source'), source);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  it('keeps the personal filter when a feed request fails on reload', async () => {
+    const { page, context, problems } = await open('/', { signedIn: true });
+    const source = 'Personal Blog';
+    const path = '/?category=My+feeds&source=Personal+Blog';
+    let available = false;
+    await page.route('**/api/feeds', async (route: any) => {
+      if (!available) {
+        await route.fulfill({ status: 503, json: { error: 'Unavailable' } });
+        return;
+      }
+      await route.fulfill({ json: {
+        feeds: [{ url: 'https://personal.example/feed', source, ok: true, count: 1 }],
+        items: [{ source, title: 'Private selection', link: 'https://personal.example/article', date: new Date().toISOString(), summary: '' }],
+      } });
+    });
+    await page.goto(base + path);
+    await page.waitForFunction(() => document.getElementById('my-feeds-status')?.textContent?.includes('could not be loaded'));
+    assert.equal(new URL(page.url()).searchParams.get('source'), source);
+    assert.equal(new URL(page.url()).searchParams.get('category'), 'My feeds');
+    available = true;
+    await page.reload();
+    await waitForRows(page, 1);
+    assert.deepEqual(await sourcesOf(page), ['Private selection']);
     assert.deepEqual(problems, []);
     await context.close();
   });

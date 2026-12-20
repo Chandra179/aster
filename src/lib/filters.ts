@@ -47,3 +47,24 @@ export function toggleSource(selected: ReadonlySet<string>, all: readonly string
   if (!next.delete(name)) next.add(name);
   return next.size === all.length ? new Set() : next;
 }
+
+// Until the personal catalog arrives a URL may refer to an unknown source or topic.
+// Validate the current selection when it settles so a later click wins over the URL.
+export function knownSelection(names: Iterable<string>, known: ReadonlySet<string>, pending: boolean) {
+  return new Set([...names].filter((name) => name && (pending || known.has(name))));
+}
+
+// Keep existing comma-separated URLs readable. Use a repeated parameter for
+// literal commas and the legacy "none" sentinel in a personal feed's title.
+export function writeSourceFilter(params: URLSearchParams, selected: ReadonlySet<string>, none: boolean) {
+  if (none) params.set('source', 'none');
+  else if ([...selected].some((s) => s.includes(',') || s === 'none')) {
+    for (const id of selected) params.append('sourceId', id);
+  } else if (selected.size) params.set('source', [...selected].join(','));
+}
+
+export function readSourceFilter(params: URLSearchParams) {
+  if (params.has('sourceId')) return { none: false, ids: params.getAll('sourceId') };
+  const value = params.get('source');
+  return { none: value === 'none', ids: value && value !== 'none' ? value.split(',') : [] };
+}

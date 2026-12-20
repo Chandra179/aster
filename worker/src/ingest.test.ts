@@ -598,3 +598,70 @@ test('a source with maxStored keeps only that many of its newest posts', async (
   const state = await runIngest(envWith(kv), short, fetcher, T0);
   assert.deepEqual(state.posts().map((p) => p.title), ['post9', 'post8', 'post7']);
 });
+
+test('a crash on the first source does not block bootstrap or legacy conversion', async () => {
+  for (const legacy of [false, true]) {
+    const { kv, store } = fakeKv();
+    if (legacy) store.set(KEY, '{"sources":{}}');
+    const interrupted = {
+      get: kv.get,
+      put: async (key: string, value: string) => {
+        await kv.put(key, value);
+        if (key === ATTEMPT_KEY) throw new Error('interrupted');
+      },
+    };
+    await assert.rejects(runIngest(envWith(interrupted), sources, async () => [], T0), /interrupted/);
+    const calls: string[] = [];
+    const fetcher = async (s: Source) => { calls.push(s.name); return []; };
+    const next = await runIngest(envWith(kv), sources, fetcher, after(5 * MIN));
+    assert.equal(find(next, 'A')?.error, CRASH_ERROR);
+    await runIngest(envWith(kv), sources, fetcher, after(10 * MIN));
+    assert.deepEqual(calls, ['B', 'C']);
+    assert.ok(store.has(READS_KEY));
+  }
+});
+
+test('a stale attempt marker does not delay bootstrap', async () => {
+  const { kv } = fakeKv({ [ATTEMPT_KEY]: JSON.stringify({ sources: { A: T0.toISOString() } }) });
+  const state = await runIngest(envWith(kv), sources, async () => [], after(CACHE_TTL_MS));
+  assert.equal(find(state, 'A')?.ok, true);
+});
+
+test('an overdue retry precedes a freshly expired cache despite its later last check', async () => {
+  const { kv, writes } = fakeKv();
+  const two = sources.slice(0, 2);
+  await runIngest(envWith(kv), two, async () => [], T0);
+  await runIngest(envWith(kv), two, async () => { throw new Error('HTTP 503'); }, after(MIN));
+  const calls: string[] = [];
+  const fetcher = async (s: Source) => { calls.push(s.name); return []; };
+  const before = writes();
+  await runIngest(envWith(kv), two, fetcher, after(CACHE_TTL_MS));
+  assert.deepEqual(calls, ['B']);
+  assert.equal(writes() - before, 4, 'no additional writes to track deadlines');
+  await runIngest(envWith(kv), two, fetcher, after(CACHE_TTL_MS + MIN));
+  assert.deepEqual(calls, ['B', 'A']);
+});
+
+test('fresh rules win and changed text invalidates AI answers even at the same link', async () => {
+  const { kv } = fakeKv();
+  const one = sources.slice(0, 1);
+  const posts = ['a', 'b', 'c', 'd'].map((title) => ({ ...item('A', title, T0.toISOString()), by: 'weak' as const }));
+  const ai = async (items: FeedItem[]) => ({ topics: new Map(items.map((i) => [i.link, ['Security']])), tokens: 10 });
+  await runIngest(envWith(kv), one, async () => posts, T0, ai);
+  const fresh = [
+    { ...posts[0], by: 'rules' as const, categories: ['Languages'] },
+    { ...posts[1], title: 'Edited' },
+    { ...posts[2], summary: 'Edited' },
+    posts[3],
+  ];
+  const next = await runIngest(envWith(kv), one, async () => fresh, after(CACHE_TTL_MS), async (items) => {
+    assert.deepEqual(items.map((i) => i.link), [posts[1].link, posts[2].link]);
+    return { topics: new Map([[posts[1].link, ['Data']]]), tokens: 5 };
+  });
+  const byLink = new Map(next.posts().map((p) => [p.link, p]));
+  assert.equal(byLink.get(posts[0].link)?.by, 'rules');
+  assert.deepEqual(byLink.get(posts[0].link)?.categories, ['Languages']);
+  assert.deepEqual(byLink.get(posts[1].link)?.categories, ['Data']);
+  assert.equal(byLink.get(posts[2].link)?.by, 'weak', 'an unanswered edit keeps the fresh rule result');
+  assert.deepEqual(byLink.get(posts[3].link)?.categories, ['Security']);
+});

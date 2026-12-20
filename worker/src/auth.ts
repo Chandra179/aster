@@ -207,7 +207,7 @@ export async function getSessionUser(request: Request, env: AuthEnv, now: number
   if (!authEnabled(env)) return null;
   const token = parseCookies(request.headers.get('cookie'))[sessionCookieName(request)];
   if (!token) return null;
-  return env
+  const user = await env
     .DB!.prepare(
       `SELECT u.id AS id, u.name AS name, u.picture AS picture
        FROM sessions s JOIN users u ON u.id = s.user_id
@@ -215,6 +215,9 @@ export async function getSessionUser(request: Request, env: AuthEnv, now: number
     )
     .bind(await sha256Hex(token), now)
     .first<SessionUser>();
+  // A tab may be syncing an earlier account after another tab replaced the cookie.
+  const expected = request.headers.get('x-aster-account');
+  return user && expected !== null && expected !== encodeURIComponent(user.id) ? null : user;
 }
 
 export async function handleLogout(request: Request, env: AuthEnv): Promise<Response> {

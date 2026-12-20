@@ -38,7 +38,7 @@ export const RSS_ITEMS = 50;
 // Bump when fetching, parsing or the topic rules change (caps, summary length, the word lists and source labels in
 // categories.ts and sources.json): cached sources from an older version are fetched again instead of waiting out the
 // cache time, and the posts they kept are sorted into topics again.
-export const CACHE_VERSION = 12;
+export const CACHE_VERSION = 13;
 // A source that fetched fine, or failed for good (404, 406, bad body), is cached for 6 hours; one that failed for a
 // transient reason is tried again after an hour. Every retry costs KV writes, and the free plan allows 1,000 a day.
 export const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -156,14 +156,15 @@ export function refreshAfterMs(items: { date: string }[], foundNew: boolean, bou
   return foundNew ? Math.min(ttl, bounds.fallback) : ttl;
 }
 
-function isDue(meta: SourceMeta | undefined, source: Source, now: Date): boolean {
-  if (!meta?.checkedAt || meta.feedUrl !== feedKey(source)) return true;
-  if (meta.retryAt && now.getTime() < Date.parse(meta.retryAt)) return false;
-  // A new code version re-reads the sources that work at once. One that is failing keeps its own schedule (a site's
-  // Retry-After, an hour, or the full cache time); its kept posts are sorted again when that read ends.
-  if (meta.ok && meta.version !== CACHE_VERSION) return true;
-  const age = now.getTime() - Date.parse(meta.checkedAt);
-  return age >= (meta.ok ? (meta.ttlMs ?? CACHE_TTL_MS) : meta.permanent ? CACHE_TTL_MS : RETRY_AFTER_MS);
+// A zero deadline gives new and replaced feeds first priority. Otherwise sort by
+// deadline so a long-lived cache that just expired cannot jump ahead of an overdue retry.
+function dueAt(meta: SourceMeta | undefined, source: Source): number {
+  if (!meta?.checkedAt || meta.feedUrl !== feedKey(source)) return 0;
+  const retryAt = Date.parse(meta.retryAt ?? '') || 0;
+  const checked = Date.parse(meta.checkedAt) || 0;
+  if (meta.ok && meta.version !== CACHE_VERSION) return Math.max(checked, retryAt);
+  const wait = meta.ok ? (meta.ttlMs ?? CACHE_TTL_MS) : meta.permanent ? CACHE_TTL_MS : RETRY_AFTER_MS;
+  return Math.max(checked + wait, retryAt);
 }
 
 // When each source's read started, for reads that may not have finished. Notes written before sources were
@@ -199,30 +200,36 @@ export async function runIngest(
   // Stored state in the old format (one JSON object, too big to read in the free CPU time) is not read: start over,
   // and keep serving the list built from it until every source has been read again.
   const hold = prev ? !!prev.header.hold : text !== null;
-  const changed = new Set<string>();
+  let changed = false;
   const result = (aiUsage?: Header['aiUsage']): IngestResult => ({
     sources: publicSources(sources, lines),
     ...(aiUsage ? { aiUsage } : {}),
     posts: () => sources.flatMap((s) => (lines.has(s.name) ? readPosts(lines.get(s.name)!.posts) : [])).sort(newestFirst),
   });
 
-  // Only against a stored state: with none (a fresh deploy) there is nothing the note could be compared to.
+  // A timeout can kill the very first run before it writes an aggregate. Honor its
+  // marker too, but don't let an old note block a restored or re-added source.
+  const nowMs = now.getTime();
   const crashed = withFeeds.filter((s) => {
     const started = Date.parse(attempt[s.name] ?? '');
-    return prev && started <= now.getTime() && (Date.parse(lines.get(s.name)?.meta.checkedAt ?? '') || 0) < started;
+    return started <= nowMs && nowMs - started < CACHE_TTL_MS && (Date.parse(lines.get(s.name)?.meta.checkedAt ?? '') || 0) < started;
   });
   for (const s of crashed) {
     const before = lines.get(s.name);
     // The kept posts are not touched here, so the line does not claim the current version: the next read sorts them again.
     const meta: SourceMeta = { name: s.name, feedUrl: feedKey(s), version: before?.meta.version, fetched: before?.meta.fetched, ok: false, error: CRASH_ERROR, permanent: true, checkedAt, count: before?.meta.count ?? 0 };
     lines.set(s.name, { meta, posts: before?.posts ?? NO_POSTS });
-    changed.add(s.name);
+    changed = true;
   }
-  const age = (s: Source) => Date.parse(lines.get(s.name)?.meta.checkedAt ?? '') || 0;
-  const picks = withFeeds
-    .filter((s) => isDue(lines.get(s.name)?.meta, s, now))
-    .sort((a, b) => age(a) - age(b))
-    .slice(0, SOURCES_PER_RUN);
+  const due = withFeeds
+    .map((source) => ({ source, deadline: dueAt(lines.get(source.name)?.meta, source) }))
+    .filter(({ deadline }) => deadline <= nowMs)
+    .sort((a, b) => a.deadline - b.deadline);
+  const picks = due.slice(0, SOURCES_PER_RUN).map(({ source }) => source);
+  if (due.length > picks.length) {
+    const oldest = due.slice(picks.length).find(({ deadline }) => deadline > 0);
+    console.log('ingest backlog', { queued: due.length - picks.length, oldestOverdueMs: oldest ? nowMs - oldest.deadline : 0 });
+  }
 
   if (prev && picks.length === 0 && !crashed.length && !hold && !sourcesChanged && withFeeds.every((s) => lines.has(s.name))) return result(prev.header.aiUsage);
 
@@ -239,49 +246,57 @@ export async function runIngest(
     return m?.ok && m.feedUrl === feedKey(s) && m.version === CACHE_VERSION && (m.etag || m.lastModified) ? { etag: m.etag, lastModified: m.lastModified } : undefined;
   };
   const results = await Promise.allSettled(picks.map(async (s) => asResult(await fetcher(s, validators(s)))));
-  const before = new Map(picks.map((s) => [s.name, lines.get(s.name)]));
-  const old = new Map(picks.map((s) => [s.name, before.get(s.name) ? readPosts(before.get(s.name)!.posts) : []]));
-  // Kept posts stored under an older version are sorted into topics again; the ones the feed still lists are replaced by
-  // fresh copies below, so this matters for the archive.
-  const current = (s: Source) => before.get(s.name)?.meta.version === CACHE_VERSION;
-  const archive = new Map(picks.map((s) => [s.name, current(s) ? old.get(s.name)! : old.get(s.name)!.map((i) => recategorize(i, s.category))]));
-  const archivePosts = (s: Source) => (before.get(s.name) && !current(s) ? writePosts(archive.get(s.name)!) : before.get(s.name)?.posts ?? NO_POSTS);
+  const reads = picks.map((source, i) => {
+    const previous = lines.get(source.name);
+    const posts = readPosts(previous?.posts ?? NO_POSTS);
+    const current = previous?.meta.version === CACHE_VERSION;
+    return { source, outcome: results[i], previous, posts, current };
+  });
 
   // Posts the rules were unsure about (weak match or only the blog's label) go to the AI stage, newest first, unless
-  // the AI already placed them on an earlier fetch (that answer is kept, so a post is never embedded twice).
+  // the AI already placed the same text on an earlier fetch.
   const today = checkedAt.slice(0, 10);
   const usedToday = prev?.header.aiUsage?.day === today ? prev.header.aiUsage.tokens : 0;
   // An AI answer from an older code version is not kept: the topic list or the rules changed, so the post is decided again.
-  const stored = new Map(picks.flatMap((s) => (current(s) ? old.get(s.name)! : [])).map((i) => [i.link, i]));
+  const stored = new Map(reads.flatMap((read) => read.current ? read.posts : []).map((i) => [i.link, i]));
+  const cachedTopics = (item: FeedItem) => {
+    const known = stored.get(item.link);
+    return known?.by === 'ai' && known.title === item.title && known.summary === item.summary
+      ? known.categories : undefined;
+  };
   let aiTopics = new Map<string, string[]>();
   let aiTokens = 0;
   if (ai) {
     const candidates = results
       .flatMap((r) => (r.status === 'fulfilled' ? r.value.items ?? [] : []))
-      .filter((i) => (i.by === 'weak' || i.by === 'label') && stored.get(i.link)?.by !== 'ai')
+      .filter((i) => (i.by === 'weak' || i.by === 'label') && !cachedTopics(i))
       .sort((a, b) => b.date.valueOf() - a.date.valueOf());
     if (candidates.length) ({ topics: aiTopics, tokens: aiTokens } = await ai(candidates, DAILY_TOKEN_CAP - usedToday));
   }
 
   // The stored line of a source after this run, from what its read came back with.
-  const lineOf = (source: Source, outcome: PromiseSettledResult<FetchResult>, was: StoredLine | undefined): StoredLine => {
+  const lineOf = ({ source, outcome, previous: was, posts, current }: typeof reads[number]): StoredLine => {
+    // Recheck kept posts when the topic rules change. Fresh posts replace matching links below.
+    const archive = current ? posts : posts.map((item) => recategorize(item, source.category));
+    const archivePosts = was && !current ? writePosts(archive) : was?.posts ?? NO_POSTS;
     if (outcome.status === 'fulfilled' && outcome.value.items === null) {
       // Not modified: the stored posts stand; only the check time and the answer are new, which the page does not show.
       const kept = was ?? { meta: { name: source.name, ok: true, checkedAt, count: 0 }, posts: NO_POSTS };
       return {
         meta: { ...kept.meta, feedUrl: feedKey(source), version: CACHE_VERSION, ok: true, error: undefined, permanent: undefined, retryAt: undefined, checkedAt, etag: outcome.value.etag ?? kept.meta.etag, lastModified: outcome.value.lastModified ?? kept.meta.lastModified },
-        posts: archivePosts(source),
+        posts: archivePosts,
       };
     }
     if (outcome.status === 'fulfilled') {
       const fresh = outcome.value.items!;
-      const oldLinks = new Set(old.get(source.name)!.map((i) => i.link));
+      const oldLinks = new Set(posts.map((item) => item.link));
       const items = mergeItems(
-        archive.get(source.name)!,
+        archive,
         fresh.map((item) => {
-          const base = { ...item, date: item.date.toISOString() };
-          const known = stored.get(item.link);
-          if (known?.by === 'ai' && known.categories) return { ...base, categories: known.categories, by: 'ai' as const };
+          const base = { ...item, source: source.name, date: item.date.toISOString() };
+          if (item.by === 'rules') return base;
+          const cached = cachedTopics(item);
+          if (cached) return { ...base, categories: cached, by: 'ai' as const };
           const picked = aiTopics.get(item.link);
           return picked ? { ...base, categories: withSubtopics(picked, { tags: [], title: item.title, summary: item.summary }), by: 'ai' as const } : base;
         }),
@@ -309,16 +324,15 @@ export async function runIngest(
         checkedAt,
         count: was?.meta.count ?? 0,
       },
-      posts: archivePosts(source),
+      posts: archivePosts,
     };
   };
 
-  picks.forEach((source, i) => {
-    const was = before.get(source.name);
-    const line = lineOf(source, results[i], was);
-    lines.set(source.name, line);
-    if (shows(was, line)) changed.add(source.name);
-  });
+  for (const read of reads) {
+    const line = lineOf(read);
+    lines.set(read.source.name, line);
+    changed ||= shows(read.previous, line);
+  }
 
   const ordered = withFeeds.filter((s) => lines.has(s.name)).map((s) => lines.get(s.name)!);
   const ready = withFeeds.every((s) => lines.has(s.name));
@@ -327,7 +341,7 @@ export async function runIngest(
   // The finished /reads.json and /reads-head.json bodies, so a visitor's request can send them as they are. They are
   // written before the state: if this run dies in between, the next one reads the same source again and loses nothing.
   // A repeated failure with the same message changes only the check time, which the page does not show.
-  if (!holdNext && (changed.size > 0 || hold || sourcesChanged)) {
+  if (!holdNext && (changed || hold || sourcesChanged)) {
     const published = publishedTexts(sources, lines);
     await env.FEEDS.put(READS_KEY, published.full);
     await env.FEEDS.put(HEAD_KEY, published.head);
