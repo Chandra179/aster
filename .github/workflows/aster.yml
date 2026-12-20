@@ -12,7 +12,7 @@ on:
 
 concurrency:
   group: aster-image-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   image:
@@ -25,17 +25,29 @@ jobs:
     env:
       IMAGE: ghcr.io/chandra179/aster:${{ github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Test and build the Aster image
+      - name: Test deployment and prepare the build context
         run: |
           sh deploy/compose/test-deploy
           python3 -B deploy/test_initialize.py
-          podman build --ignorefile deploy/compose/ignore -f deploy/compose/Containerfile \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            -t "$IMAGE" .
+          cp deploy/compose/ignore .dockerignore
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build the tested image with cached dependency layers
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: deploy/compose/Containerfile
+          tags: ${{ env.IMAGE }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=aster
+          cache-to: type=gha,scope=aster,mode=max
+          outputs: type=docker,dest=${{ runner.temp }}/aster.tar
+      - name: Import the exact build for Podman tests and publication
+        run: podman load -i "$RUNNER_TEMP/aster.tar"
       - name: Check the non-root image with disposable SQLite data
         run: |
           data=$(mktemp -d)
