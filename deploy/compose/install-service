@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/../.."
+[ "$PWD" = "$HOME/work/aster" ] || { echo "Expected $HOME/work/aster" >&2; exit 1; }
+[ "$(id -u)" != 0 ] || { echo "Run as the deployment user" >&2; exit 1; }
 secrets="$HOME/.config/secrets/aster.env"
 data="$HOME/.local/share/aster"
 test -s "$secrets" || { echo "Missing Aster runtime credentials" >&2; exit 1; }
@@ -14,9 +16,29 @@ auth="$HOME/.config/containers/auth.json"
 if [ -s "$auth" ]; then
   export REGISTRY_AUTH_FILE="$auth"
 fi
-timeout -k 10 180 podman pull --retry=1 "$image"
+if ! podman image exists "$image"; then
+  timeout -k 10 180 podman pull --retry=1 "$image"
+fi
 actual=$(podman image inspect --format '{{ index .Labels "org.opencontainers.image.revision" }}' "$image")
 [ "$actual" = "$revision" ] || { echo "Unexpected Aster image revision" >&2; exit 1; }
+
+expected=$(podman image inspect --format '{{.Id}}' "$image")
+test -n "$expected"
+running_image() {
+  podman container inspect --format '{{.Image}} {{.State.Running}}' aster 2>/dev/null || :
+}
+check_route() {
+  status=$(curl -q -sS --max-time 10 -o /dev/null -w '%{http_code}' -H 'Host: aster.chan179.com' http://127.0.0.1:8080/ready)
+  [ "$status" = 200 ] || { echo "Aster Caddy /ready HTTP $status" >&2; return 1; }
+}
+
+# A retry must not rotate SQLite backups or restart a running revision.
+if [ "$(running_image)" = "$expected true" ] && systemctl --user is-active --quiet aster.service; then
+  systemctl --user is-active --quiet aster-backup.timer
+  sh deploy/compose/check-service
+  check_route
+  exit 0
+fi
 
 previous=$(podman container inspect --format '{{.Image}}' aster 2>/dev/null || :)
 if [ -n "$previous" ]; then
@@ -36,12 +58,16 @@ systemctl --user enable aster.service
 activate() {
   podman tag "$1" localhost/aster:latest &&
   systemctl --user restart aster.service &&
-  sh deploy/compose/check-service
+  sh deploy/compose/check-service &&
+  [ "$(running_image)" = "$1 true" ]
 }
-if ! activate "$image"; then
+if ! activate "$expected"; then
   if [ -n "$previous" ]; then
     echo "Restoring previous Aster image" >&2
     activate "$previous"
   fi
   exit 1
 fi
+# Caddy and timer failures are independent of the image.
+systemctl --user is-active --quiet aster-backup.timer
+check_route

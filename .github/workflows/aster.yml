@@ -4,9 +4,19 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      redeploy:
+        description: Deploy the existing main image without rebuilding
+        type: boolean
+        default: false
+
+concurrency:
+  group: aster-image-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   image:
+    if: github.event_name != 'workflow_dispatch' || !inputs.redeploy
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -20,6 +30,7 @@ jobs:
           persist-credentials: false
       - name: Test and build the Aster image
         run: |
+          sh deploy/compose/test-deploy
           python3 -B deploy/test_initialize.py
           podman build --ignorefile deploy/compose/ignore -f deploy/compose/Containerfile \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
@@ -51,3 +62,65 @@ jobs:
         run: |
           echo "$TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           podman push "$IMAGE"
+
+  deploy:
+    needs: image
+    permissions:
+      id-token: write
+    if: >-
+      !cancelled() && github.repository == 'Chandra179/aster' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (needs.image.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && inputs.redeploy && needs.image.result == 'skipped'))
+    environment: production
+    concurrency:
+      group: aster-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Join the tailnet with GitHub OIDC
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
+        with:
+          oauth-client-id: ${{ vars.TS_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci-aster
+          use-cache: 'false'
+      - name: Activate the published revision and verify readiness
+        shell: bash
+        env:
+          HOST: ${{ vars.VPS_TS_IP }}
+          HOST_KEY: ${{ vars.VPS_HOST_KEY }}
+          ASTER_SSH_KEY: ${{ secrets.ASTER_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          python3 -c 'import ipaddress,os,sys; sys.exit(ipaddress.ip_address(os.environ["HOST"]) not in ipaddress.ip_network("100.64.0.0/10"))'
+          [[ "$HOST_KEY" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+$ ]]
+          printf '%s %s\n' "$HOST" "$HOST_KEY" > "$dir/known_hosts"
+          if [[ -z "$ASTER_SSH_KEY" ]]; then
+            echo "::error::Missing ASTER_DEPLOY_KEY in production"
+            exit 1
+          fi
+          printf '%s\n' "$ASTER_SSH_KEY" | tr -d '\r' > "$dir/key"
+          unset ASTER_SSH_KEY
+          if ! ssh-keygen -y -P '' -f "$dir/key" >/dev/null 2>&1; then
+            echo "::error::Invalid production SSH key"
+            exit 1
+          fi
+          for delay in 15 45 90 0; do
+            rc=0
+            ssh -F /dev/null -T -i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" \
+              -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=20 \
+              -o ServerAliveCountMax=3 "koala@$HOST" "$GITHUB_SHA" || rc=$?
+            case "$rc" in
+              0) exit 0 ;;
+              75|255) if (( delay == 0 )); then exit "$rc"; fi ;;
+              *) exit "$rc" ;;
+            esac
+            sleep "$delay"
+          done

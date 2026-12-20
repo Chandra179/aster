@@ -1,0 +1,55 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export HOME="$tmp" PATH="$tmp/bin:$PATH"
+dest="$tmp/work/aster/deploy/compose"
+mkdir -p "$dest" "$tmp/bin" "$tmp/.config/secrets" "$tmp/.local/share/aster"
+cp install-service check-service aster.service aster-backup.* "$dest/"
+echo data > "$tmp/.local/share/aster/aster.db"
+for key in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET CLOUDFLARE_ACCOUNT_ID WORKERS_AI_TOKEN; do
+  echo "$key=test"
+done > "$tmp/.config/secrets/aster.env"
+chmod 600 "$tmp/.config/secrets/aster.env"
+echo old > "$tmp/live"
+cat > "$tmp/bin/mock" <<'EOF'
+#!/bin/sh
+echo "${0##*/} $*" >> "$HOME/events"
+case "${0##*/} $*" in
+  "id -u") echo 1000 ;;
+  "git rev-parse"*) echo sha ;;
+  "podman image exists"*) test -f "$HOME/cached" ;;
+  "podman pull"*) touch "$HOME/cached" ;;
+  "podman image inspect"*Labels*) echo "${LABEL:-sha}" ;;
+  "podman image inspect"*) echo new ;;
+  "podman container inspect"*Running*) echo "$(cat "$HOME/live") true" ;;
+  "podman container inspect"*) cat "$HOME/live" ;;
+  "podman tag "*:latest) echo "$2" > "$HOME/live" ;;
+  "systemctl "*aster-backup.timer) test -z "${DOWN:-}" ;;
+  "systemctl "*|"podman tag "*|"python3 deploy/backup.py") ;;
+  "curl "*"Host: aster.chan179.com http://127.0.0.1:8080/ready") echo "${STATUS:-200}" ;;
+  "curl "*8500/*) test -z "${FAIL:-}" || test "$(cat "$HOME/live")" = old ;;
+  *) exit 1 ;;
+esac
+EOF
+chmod +x "$tmp/bin/mock"
+for tool in git podman systemctl curl python3 id; do ln -s mock "$tmp/bin/$tool"; done
+cd "$tmp/work/aster"
+if LABEL=bad sh deploy/compose/install-service; then exit 1; fi
+if grep -Eq '^(python3|systemctl|podman tag)' "$tmp/events"; then exit 1; fi
+if FAIL=1 sh deploy/compose/install-service; then exit 1; fi
+test "$(cat "$tmp/live")" = old
+test "$(grep -c '^systemctl --user restart ' "$tmp/events")" = 2
+: > "$tmp/events"
+sh deploy/compose/install-service
+test "$(cat "$tmp/live")" = new
+grep -qx 'python3 deploy/backup.py' "$tmp/events"
+test "$(grep -c '^systemctl --user restart ' "$tmp/events")" = 1
+: > "$tmp/events"
+sh deploy/compose/install-service
+grep -q '8080/ready' "$tmp/events"
+if STATUS=403 sh deploy/compose/install-service; then exit 1; fi
+if DOWN=1 sh deploy/compose/install-service; then exit 1; fi
+if FAIL=1 sh deploy/compose/install-service; then exit 1; fi
+if grep -Eq '^(python3|systemctl --user restart|podman (pull|tag))' "$tmp/events"; then exit 1; fi
