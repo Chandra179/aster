@@ -17,7 +17,7 @@ import type { AddressInfo } from 'node:net';
 import { createRequire } from 'node:module';
 import { extname, join, normalize, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { encodeVector } from '../src/lib/stories.ts';
+import { encodeVector } from '../src/lib/news/stories.ts';
 
 const DIST = resolve(process.env.DIST_DIR ?? 'dist');
 const HOUR = 3_600_000;
@@ -29,7 +29,7 @@ interface Post { source: string; title: string; link: string; date: string; summ
 // Topics need 10 posts to get a chip (MIN_TOPIC_POSTS), and a page is 20 posts, so: 12 + 12 posts, 20 of them on the first page.
 const BLOG_SOURCES: [string, string][] = [['OpenAI', 'AI and ML'], ['Hugging Face', 'AI and ML'], ['Netflix', 'Infrastructure'], ['Cloudflare', 'Infrastructure']];
 
-// Links go to the sites the Worker may fetch (src/lib/summary-hosts.ts), or the page shows no Summarise button for them.
+// Links go to the sites the Worker may fetch (src/lib/sources/summary-hosts.ts), or the page shows no Summarise button for them.
 const BLOG_HOSTS: Record<string, string> = { OpenAI: 'https://openai.com/news', 'Hugging Face': 'https://huggingface.co/blog', Netflix: 'https://netflixtechblog.com', Cloudflare: 'https://blog.cloudflare.com' };
 
 function blogPosts(now: number): Post[] {

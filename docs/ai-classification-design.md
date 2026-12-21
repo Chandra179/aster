@@ -4,7 +4,7 @@ Status: built and on in production (`AI_CLASSIFY` is `"on"` in `wrangler.jsonc`;
 
 ## 1. Goal
 
-Today each post gets up to two of six fixed topics (AI and ML, Infrastructure, Security, Data, Languages, Web and Mobile) from word lists, scored over the post's tags, title and summary (`src/lib/categories.ts`). When no word matches, or only one weak word does, the post falls back to its blog's label, which is often wrong.
+Today each post gets up to two of six fixed topics (AI and ML, Infrastructure, Security, Data, Languages, Web and Mobile) from word lists, scored over the post's tags, title and summary (`src/lib/feeds/categories.ts`). When no word matches, or only one weak word does, the post falls back to its blog's label, which is often wrong.
 
 Add a second stage: for those low-confidence posts only, ask a small Workers AI embedding model which topic the post is closest to. The rules stay the first and the fallback path.
 
@@ -16,8 +16,8 @@ Add a second stage: for those low-confidence posts only, ask a small Workers AI 
 
 ## 2. Current state (what this builds on)
 
-- `worker/src/ingest.ts` runs on a cron every 5 minutes, fetches one blog per run, merges new posts into per-source archives and writes the whole state (`aggregate`) to KV in one put.
-- `parseFeed` (`src/lib/feeds.ts`) calls `categorize()` per post; result is stored as `StoredItem.categories` (a legacy `category` string may exist on old posts).
+- `worker/src/feeds/ingest.ts` runs on a cron every 5 minutes, fetches one blog per run, merges new posts into per-source archives and writes the whole state (`aggregate`) to KV in one put.
+- `parseFeed` (`src/lib/feeds/feeds.ts`) calls `categorize()` per post; result is stored as `StoredItem.categories` (a legacy `category` string may exist on old posts).
 - `/reads.json` is served by the Worker straight from that state; the page filters by `categories`.
 - Free plan limits that shape everything: 10 ms CPU per invocation, 50 subrequests per request, one blog per cron run.
 
@@ -39,20 +39,20 @@ The page and `/reads.json` do not change shape beyond one new optional field.
 
 ## 4. Components
 
-### 4.1 Confidence from the rules (`src/lib/categories.ts`)
+### 4.1 Confidence from the rules (`src/lib/feeds/categories.ts`)
 `categorize()` returns, besides the categories, the top score. A post is low-confidence when no topic matched or the top score is below `LOW_SCORE` (starting value 3, which is one tag match, or one title match plus one summary match). The value is tuned in section 8.
 
-### 4.2 Topic centres (`worker/src/ai-topics.ts`, `worker/src/ai-classify.ts`)
+### 4.2 Topic centres (`worker/src/ai/ai-topics.ts`, `worker/src/ai/ai-classify.ts`)
 Instead of hand-written descriptions, each topic's "centre" is the average embedding of real example posts.
 - Examples: stored posts the rules were sure about (`by: 'rules'`) that have exactly one topic, newest first, at most 8 per blog and 40 per topic, so one blog cannot dominate. A topic needs at least 8 examples to get a centre.
 - Built by the cron once enough examples exist (`ensureTopics`), with one batched AI call per 50 texts, and cached in KV under `topics:v2`. It makes no AI call while examples are too few. It is rebuilt after 14 days or when the model changes; a failed build is retried after an hour. A topic that had too few examples at build time is added by a rebuild at most once an hour.
 - Quality check, automatic: each example is tested against centres that do not include itself ("leave one out"). `agreement` is the share that land on their own topic. If it is below 0.6, or fewer than two topics have centres, `ready` is false and the AI stage stays off.
 - `minSim` is the lowest own-topic similarity among the best 95% of examples. A post below it for every topic keeps its blog label.
 
-### 4.3 Classifier (`worker/src/ai-classify.ts`)
+### 4.3 Classifier (`worker/src/ai/ai-classify.ts`)
 `makeClassifier(env)` embeds up to 20 posts in one call, takes the nearest centre by cosine similarity, adds the second topic when it is within 0.04 of the first (and above `minSim`), and returns nothing for the rest. It never throws; on any problem the rules' answer stays. Only `AI_CLASSIFY="on"` plus the `AI` binding enables it.
 
-### 4.4 Which posts go to the AI (`worker/src/ingest.ts`)
+### 4.4 Which posts go to the AI (`worker/src/feeds/ingest.ts`)
 - Only posts that came out of this run's fetch and are low-confidence.
 - Only posts not already stored with `by: 'ai'`. Posts stored with `by: 'label'` (blog-label fallback) are retried on a later fetch if budget allows, so a quota miss today is not permanent.
 - At most `AI_BATCH` per run; the rest wait for the next fetch of that blog.

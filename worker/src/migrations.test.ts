@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { migrationFiles, skip } from './test-db.ts';
+import { migrationFiles, skip } from './test-support/test-db.ts';
 
 const sqlite = await import('node:sqlite').catch(() => null);
 const apply = (db: InstanceType<NonNullable<typeof sqlite>['DatabaseSync']>, file: string) => db.exec(readFileSync(new URL(`../../migrations/${file}`, import.meta.url), 'utf8'));

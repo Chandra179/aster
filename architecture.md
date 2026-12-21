@@ -40,22 +40,24 @@ The Worker is the entry point for the whole site: `assets.run_worker_first` rout
 src/
   data/sources.json      curated source list (name, siteUrl, feedUrl, logo, category, kind) – single source of truth
   data/news-sources.json general news feeds (name, outlet, section, feedUrl) for the News view
-  lib/                   code shared by page and Worker (feeds, categories, filters, search, trending (the post and story types), stories, news, environment-topics, read-state, sync, url helpers)
-  pages/index.astro      the only page: markup + ~1,200-line client script
+  lib/                   shared feed, news, social, and source modules
+  features/reader/       browser-only feed view, search, controls, and account state
+  pages/index.astro      reader page markup and client script
   layouts/BaseLayout.astro, styles/global.css
 worker/
-  src/index.ts           router + scheduled() entry
-  src/ingest.ts, store.ts, reads.ts          curated-feed pipeline and its read path
-  src/auth.ts, state.ts, http.ts             Google sign-in, sessions, read/saved sync, HTTP helpers
-  src/edge.ts, usage.ts                      the edge copy of public JSON (keyed by path, GET/HEAD only); atomic daily allowances in D1
-  src/userfeeds.ts                           feeds that signed-in users add themselves
-  src/ai-classify.ts, ai-topics.ts, ai-eval.ts   AI topic fallback (+ evaluation endpoint)
-  src/summary.ts                             on-demand AI summaries
-  src/news.ts                                general news into D1, with embeddings, and /api/news* (cron 3)
-  eval/labels.json       hand-labelled posts for scoring the topic method; eval/score.ts scores the rules on them (`npm run eval:rules`)
-scripts/                 stories-now.ts: prints the News or Environment stories with the site's own code, from saved copies of the endpoints
+  src/index.ts           request router and cron dispatch
+  src/schedule.ts        cron expressions and job selection
+  src/feeds/             curated ingest, KV storage, RSS and personal feeds
+  src/news/              News and Environment ingest, read routes and embedding planning
+  src/account/           Google sign-in, sessions and synced reader state
+  src/summaries/         article and story summaries
+  src/social/            Bluesky search, cards and discovery
+  src/ai/                AI topic classification and evaluation
+  src/platform/          HTTP helpers, edge caching and D1 usage limits
+  src/test-support/      shared test fixtures
+  eval/                  labelled posts and topic scoring (`npm run eval:rules`)
   wrangler.jsonc, README.md
-migrations/              D1 schema 0001..0014
+migrations/              D1 schema 0001..0019
 docs/ai-classification-design.md
 public/                  logos, favicon, _headers (cache + security headers)
 ```
@@ -64,12 +66,12 @@ public/                  logos, favicon, _headers (cache + security headers)
 
 ### 3.1 Ingest (curated sources) every five minutes
 
-At UTC minutes 0, 5, 10, and so on, the shared feed trigger dispatches `scheduled()` → `runIngest` (`worker/src/ingest.ts`):
+At UTC minutes 0, 5, 10, and so on, the shared feed trigger dispatches `scheduled()` → `runIngest` (`worker/src/feeds/ingest.ts`):
 
 1. **Pick one source** – the most overdue (`SOURCES_PER_RUN = 1`, to stay under 10 ms CPU). A source is trusted for an adaptive time (`ttlMs` in its meta, `refreshAfterMs` in `ingest.ts`): a quarter of the median gap between its latest posts, clamped to 2–24 h, and never more than the 6 h default (`CACHE_TTL_MS`) when the read found new posts or there are fewer than 5 dated posts; a transiently failed one is retried after 1 h; a site's `Retry-After` is honoured up to 24 h. Recent unfinished attempts in `ingest-attempt` put a source on cooldown even if the first run never wrote an aggregate. New sources go first, then the earliest refresh deadline. Backlog logs show the remaining queue length and oldest overdue deadline. With 52 feeds due, a full rotation takes 260 minutes. `CACHE_VERSION` forces refetch after parser changes.
-2. **Fetch** – `fetchFeedConditional` (`src/lib/feeds.ts`) sends `If-None-Match`/`If-Modified-Since`; a 304 costs nothing. The cron path wraps it in `fetchWithRetry` (exponential backoff 5–80 s for network/408/5xx; 429 is not retried).
+2. **Fetch** – `fetchFeedConditional` (`src/lib/feeds/feeds.ts`) sends `If-None-Match`/`If-Modified-Since`; a 304 costs nothing. The cron path wraps it in `fetchWithRetry` (exponential backoff 5–80 s for network/408/5xx; 429 is not retried).
 3. **Parse** – `fast-xml-parser` handles RSS and Atom; text is stripped to a ≤200-char summary, ≤100 items per source, feed text capped at 100 KB.
-4. **Categorize** – `categorize()` (`src/lib/categories.ts`) scores tags/title/summary against keyword rules for 7 fixed topics and returns up to 2 topics plus a confidence (`by: rules | weak | label | ai`). `withSubtopics()` then adds up to 2 sub-topics of AI and ML ("AI and ML: ML Systems", stored in the same `categories` list; see §5).
+4. **Categorize** – `categorize()` (`src/lib/feeds/categories.ts`) scores tags/title/summary against keyword rules for 6 fixed topics and returns up to 2 topics plus a confidence (`by: rules | weak | label | ai`). `withSubtopics()` then adds up to 2 sub-topics of AI and ML ("AI and ML: ML Systems", stored in the same `categories` list; see §5).
 5. **AI fallback** – strong rules take priority. For weaker results, a cached AI answer can be reused when link, title, summary and cache version still match. With `AI_CLASSIFY=on`, new or edited posts can receive a topic via embeddings (see §5).
 6. **Merge** – fresh posts merge into that source's archive (`MAX_ITEMS_PER_SOURCE` = 30 listed + 20 older kept; posts that fall out of the feed stay).
 7. **Write** – the `aggregate` KV key, plus derived `reads-json` (full) and `reads-head` (the 3 newest posts per source, `HEAD_PER_SOURCE`, small) copies. A run that reads a source writes the attempt note and `aggregate` (2 KV writes), plus `reads-json` and `reads-head` when what the page shows changed (4 in all). The aggregate header tracks the source names: a changed source list rebuilds both published copies even when no feed is due; older headers rebuild them once. A run with nothing due and an unchanged source list writes nothing. The free plan allows 1,000 KV writes a day across scheduled jobs (news uses D1), so check the real count in the dashboard's KV metrics after adding sources.
@@ -81,7 +83,7 @@ At UTC minutes 0, 5, 10, and so on, the shared feed trigger dispatches `schedule
 - `/reads.json` and `/reads-head.json` (`reads.ts`): served from KV with `Cache-Control: max-age=300` and a long stale window; if absent (fresh deploy) the request itself triggers one `runIngest`, else `503` with `Retry-After`. Curated JSON and RSS edge keys include the configured source names so a source removal bypasses copies left by older deployments; caller query strings cannot change this revision.
 - The page loads the small **head** list first so it can paint quickly, then the full list.
 - `/reads/news.xml`, `/reads/environment.xml` (`news.ts`, `serveLaneRss`): RSS of the 50 newest posts of one lane from D1 (the last 48 hours), kept at the edge five minutes; 404 where news is off. The menu's RSS link points at the open lane's feed.
-- `/reads/topic/<topic>.xml` (e.g. `ai-and-ml`, `other`) and `/reads/blog/<blog>.xml` (`reads.ts`, `serveFilteredRss`, names from `src/lib/feed-slug.ts`): RSS of the 50 newest posts of one topic or one blog, filtered from the ready-made `/reads.json` body (one `JSON.parse` of the full list per edge miss, kept at the edge five minutes); an unknown topic or blog is a 404 with no KV read. In Tech the menu's RSS link points at the chosen topic's or blog's feed when exactly one is chosen.
+- `/reads/topic/<topic>.xml` (e.g. `ai-and-ml`, `other`) and `/reads/blog/<blog>.xml` (`reads.ts`, `serveFilteredRss`, names from `src/lib/feeds/feed-slug.ts`): RSS of the 50 newest posts of one topic or one blog, filtered from the ready-made `/reads.json` body (one `JSON.parse` of the full list per edge miss, kept at the edge five minutes); an unknown topic or blog is a 404 with no KV read. In Tech the menu's RSS link points at the chosen topic's or blog's feed when exactly one is chosen.
 - `/reads.xml`: RSS of the 50 newest posts *among the head copy* (about 3 per source, ~140 posts), so changing `HEAD_PER_SOURCE` or `RSS_ITEMS` changes what feed readers see.
 
 ### 3.3 Accounts and sync (optional)
@@ -90,7 +92,7 @@ Sign-in is off until `DB`, `GOOGLE_CLIENT_ID` and the `GOOGLE_CLIENT_SECRET` sec
 
 - **Login**: `/auth/login[?next=/?...]` → Google (OAuth 2.0 code flow + PKCE, state in a short-lived `oauth` cookie; `next`, if given, rides in it as a fourth part and is where the callback sends the reader back to: `safeNext` accepts only the home page with a query string, anything else goes to `/`. The story Summarise button uses it to return to the same story with `summarise=1`, which writes or shows its summary) → `/auth/callback` verifies and creates a server-side session: an HttpOnly cookie whose **SHA-256 only** is stored in `sessions` (30 days). Only Google `sub`, name and picture are stored, never email. `SITE_ORIGIN` pins the redirect URI.
 - **State**: `/api/state` (GET/POST, `state.ts`) syncs read/unread and Saved posts per user in `article_state`. Writes are last-write-wins per post using client timestamps (`updated_at`, `archived_updated_at`); max 500 changes per request, 1,000 saved posts. POSTs are checked with `sameOrigin`.
-- **Client side** (`src/lib/read-state.ts`, `sync.ts`): localStorage is the primary store. Changes are recorded in a *pending* map and pushed; the server's state is merged back and pending entries are cleared once confirmed. The page loads guest state before identity is known. On sign-in, `account-storage.ts` migrates legacy state by owner and imports anonymous snapshots once, preserving any mute change already queued for the account. The page scopes snapshots and queues to the session user. The Worker rejects a stale account header if another tab changed the session cookie.
+- **Client side** (`src/features/reader/read-state.ts`, `account-sync.ts`): localStorage is the primary store. Changes are recorded in a *pending* map and pushed; the server's state is merged back and pending entries are cleared once confirmed. The page loads guest state before identity is known. On sign-in, `account-storage.ts` migrates legacy state by owner and imports anonymous snapshots once, preserving any mute change already queued for the account. The page scopes snapshots and queues to the session user. The Worker rejects a stale account header if another tab changed the session cookie.
 
 ### 3.4 User-added feeds ("My feeds")
 
@@ -99,7 +101,7 @@ Sign-in is off until `DB`, `GOOGLE_CLIENT_ID` and the `GOOGLE_CLIENT_SECRET` sec
 - D1: `feeds` (one row per URL: fetch state, shared by all followers) and `subscriptions` (private, per user). KV: posts under `userfeed:<hash>`.
 - **SSRF defences**: only plain public `https://` URLs (no IPs, ports, credentials, internal names – `normalizeFeedUrl` / `checkFeedUrl`, a hostname pattern plus URL parsing), every redirect re-checked, ≤3 redirects, 1 MB and 8 s limits.
 - The **shared feed trigger** (`FEED_REFRESH_CRON`) runs the user-feed job at UTC minutes 2, 7, 12, and so on. Each invocation gets its own CPU budget and refreshes the one most-overdue followed feed: every 3 h, exponential backoff 15 min→24 h on failure. A feed nobody follows is deleted. The attempt is written to D1 *before* the fetch, as a failure (`fail_count + 1`, error `CRASH_ERROR`) and replaced by the result: a feed that runs the invocation out of CPU while it is parsed would otherwise stay the most overdue feed and starve all the others (the curated ingest does the same with its `ingest-attempt` marker). Only the first 100 KB of a feed is parsed (`limitFeedText`, as for the curated sources), because parsing costs CPU in proportion to size and a run has about 10 ms.
-- **Parser limits**: feeds are text from anyone, so `PARSER_LIMITS` in `src/lib/feeds.ts` fixes what a feed may ask of fast-xml-parser: external entities are refused, at most 20 declared entities of 1,000 characters, expanding to at most 100,000, and 100 levels of nesting. `maxTotalExpansions` is deliberately not set: it also counts `&amp;`/`&lt;`, so any value that stops an entity flood also rejects an ordinary feed that carries its HTML escaped.
+- **Parser limits**: feeds are text from anyone, so `PARSER_LIMITS` in `src/lib/feeds/feeds.ts` fixes what a feed may ask of fast-xml-parser: external entities are refused, at most 20 declared entities of 1,000 characters, expanding to at most 100,000, and 100 levels of nesting. `maxTotalExpansions` is deliberately not set: it also counts `&amp;`/`&lt;`, so any value that stops an entity flood also rejects an ordinary feed that carries its HTML escaped.
 - These posts are not AI-categorized.
 
 ### 3.5 AI summaries
@@ -116,7 +118,7 @@ Full design and the reasons for each number: [`docs/news-trending-design.md`](do
 
 `src/pages/index.astro` is a single static page: markup plus one client `<script>` that is bundled by Astro. It is deliberately framework-free. URL filters stay pending until personal feeds load successfully or the visitor is signed out. Links retain the legacy comma-separated `source` field for ordinary names and use repeated `sourceId` fields for names containing commas or matching the reserved value `none`.
 
-- **State**: fetched items, source info, read/saved maps (localStorage via `read-state.ts`), selected sources/topics, tab (All / Read / Unread / Saved), sort, query. **Mute** (Sources sheet, Tech blogs only) leaves a blog's posts out of `allItems`, so counts, chips and search skip it; it is kept in localStorage (`muted.ts`) and, signed in, synced like saved posts through `/api/state` (`mutes`, table `muted_sources`, migration 0012, newest change wins, at most 200). **Muted words** (same sheet, Tech segment) hide Tech posts with a whole word or phrase in the title or summary (`muted-words.ts`, case-insensitive); each is stored in the same muted set as `word:<text>`, so it syncs through the same rows with no new table; at most 50. **Followed words** use the same sheet and set (`follow:<text>`, 50 at most): a matching Tech post gets an amber Following label and a `Following` chip is added to the topic row (`filterTopics` adds it to the post's topics, so it filters like any topic). **Keys** (`keys.ts`): j/k move between rows, s saves, m toggles read, o opens; ignored while typing or with Ctrl/Cmd/Alt, and while a dialog is open.
+- **State**: fetched items, source info, read/saved maps (localStorage via `read-state.ts`), selected sources/topics, tab (All / Read / Unread / Saved), sort, query. **Mute** (Sources sheet, Tech blogs only) leaves a blog's posts out of `allItems`, so counts, chips and search skip it; it is kept in localStorage (`muted.ts`) and, signed in, synced like saved posts through `/api/state` (`mutes`, table `muted_sources`, migration 0012, newest change wins, at most 200). **Muted words** (same sheet, Tech segment) hide Tech posts with a whole word or phrase in the title or summary (`muted-words.ts`, case-insensitive); each is stored in the same muted set as `word:<text>`, so it syncs through the same rows with no new table; at most 50. **Followed words** use the same sheet and set (`follow:<text>`, 50 at most): a matching Tech post gets an amber Following label and a `Following` chip is added to the topic row (`filterTopics` adds it to the post's topics, so it filters like any topic). **Keys** (`controls.ts`): j/k move between rows, s saves, m toggles read, o opens; ignored while typing or with Ctrl/Cmd/Alt, and while a dialog is open.
 - **Search**: client-side `minisearch` index (`search.ts`) over title, source, topics and summary with field boosts, typo tolerance only for longer terms, and highlight segments.
 - **News view**: a "News" chip (shown when `/api/news-status` says news is set up) opens a news-only view: section chips (World, Economy, Politics), a sideways strip of top stories (outlet logos, how many outlets, when it started and last moved) and every news post newest first. Picking a story narrows the list to its posts. State is in the address (`news=1`, `section`, `story`). The grouping runs in idle time, after the list is drawn.
 - **Filtering**: one row of topic chips (built from the topics the posts have, one chip per topic with ≥10 posts, not from the sources' own labels; sub-topics and `kind` are still stored but have no chip of their own), a "News" chip (§3.6; stories live only there), and a Sources dialog behind the ⋯ menu (select all/none, per-source status); "My feeds" form calls `/api/feeds` after a client-side `checkFeedUrl`.
@@ -136,12 +138,11 @@ Detailed in [`docs/ai-classification-design.md`](docs/ai-classification-design.m
 
 ## 5b. Stories by meaning
 
-The News and Environment views group posts by what they are about, not by shared words (`src/lib/stories.ts`, settings in `NEWS_STORIES`). Blog and research Trending (word counts and a vectors cron over the blogs) was removed; nothing on the page used it.
+The News and Environment views group posts by what they are about, not by shared words (`src/lib/news/stories.ts`, settings in `NEWS_STORIES`). Blog and research Trending (word counts and a vectors cron over the blogs) was removed; nothing on the page used it.
 - **Vectors:** the News cron embeds each new post with the same model as the topic stage (§3.6) and keeps the vector in D1; `GET /api/news-vectors` serves them.
 - **Grouping runs in the browser,** because comparing every post with every other is too much CPU for a Worker run on the free plan. Every pair is turned into a z-score against the window's own pairs (the model scores unrelated posts very high, so a fixed cosine cutoff would join everything). Two posts link when z is at least `Z_LINK` (3.5) and each is among the other's `NEIGHBOURS` (8) closest; linked posts form a story, cut down to its tightest posts when their average z is under `Z_AVG` (3.5). A story needs 2 outlets (`research` outlets in the Environment lane never count). Posts of the last 48 hours; stories are ranked by how recently each outlet last wrote about them, a story whose newest post is over 36 hours old is dropped, and at most 8 are shown. The name is the headline of the story's most central post.
 - **Settings** were set on one news snapshot (1 Nov 2026, 14 labelled cases); re-check them on a second snapshot. See `docs/news-trending-design.md`.
 - **Cost:** the grouping is a dot product per pair of posts, so it grows with the square of the posts. `findStories` keeps one block of unit vectors and each post's `NEIGHBOURS` closest posts, not a posts x posts table, and the page groups only when its input changed.
-- **Tuning:** save `/api/news` and `/api/news-vectors` and run `scripts/stories-now.ts news.json news-vectors.json --pairs`; it prints the stories, the z of the labelled pairs in `worker/eval/news-stories.json` and whether each case comes out as labelled; `--sweep` does the same over a grid of settings. Change `Z_LINK`, `NEIGHBOURS`, `Z_AVG` from the data, not by guess.
 
 ## 6. Data model
 
@@ -173,7 +174,7 @@ The News and Environment views group posts by what they are about, not by shared
 - **Free-plan budgeting** is the main architectural driver: one source per cron run, text-line aggregate, conditional GETs, no-op runs write nothing, one job per invocation for separate CPU budgets, news in D1 because KV writes are the scarcest limit, AI/summary daily caps, smart placement to keep D1/KV calls near each other.
 - **Security**: PKCE + hashed server sessions; same-origin checks on mutating endpoints; host allow-listing and URL validation against SSRF; secrets only via `wrangler secret`; recommended WAF rate limits on `/auth/*` and `POST /api/feeds` (see `worker/README.md`).
 - **Graceful degradation**: sign-in, AI classification and summaries are each feature-flagged/optional; anonymous reading and the rules-only classifier always work.
-- **Testability**: logic is kept in pure modules with injected dependencies (fetchers, AI, storage). Tests use Node's built-in runner with `--experimental-strip-types` (`npm test`); SQL paths run against `node:sqlite` via `worker/src/test-db.ts`.
+- **Testability**: logic is kept in pure modules with injected dependencies (fetchers, AI, storage). Tests use Node's built-in runner with `--experimental-strip-types` (`npm test`); SQL paths run against `node:sqlite` via `worker/src/test-support/test-db.ts`.
 
 ## 8. Build, test, deploy
 
@@ -188,11 +189,11 @@ The News and Environment views group posts by what they are about, not by shared
 - The aggregate lives in a single KV value, so archive size is bounded (50 posts/source, 25 MiB KV value limit) and each write rewrites it.
 - Topic accuracy is measured on 134 hand-labelled posts from 24 sources (`npm run eval:rules`: main topic right 81%, exact set 57%, rules only, so posts the rules cannot decide fall back to the source label here, where the live AI stage would decide). Many of the 43 newest labels were chosen from posts the rules got wrong, so the score is somewhat optimistic until more posts are labelled. Sub-topics have no labels, and a linear classifier trained on the stored embeddings is untried.
 - `index.astro` concentrates UI state and logic in one script; `src/lib` holds the testable parts.
-- News Trending's grouping settings were set on one day of labelled news (`scripts/stories-now.ts`) and should be re-checked on another. Wire copy counts as several outlets.
+- News Trending's grouping settings were set on one day of labelled news and should be re-checked on another. Wire copy counts as several outlets.
 - Last-write-wins sync by client clock; clock skew can reorder edits across devices.
 - The summary model is small and summaries are cached permanently per link.
 
 ## 10. Trust labels
 
-- `trust` on a source (`state`, `promotional`, see `src/lib/trust.ts`) is display only: a label on its posts, and a note on a News story with no edited outlet. A personal feed is never labelled. The same link from several sources is listed once, under the most trusted source.
+- `trust` on a source (`state`, `promotional`, see `src/lib/sources/trust.ts`) is display only: a label on its posts, and a note on a News story with no edited outlet. A personal feed is never labelled. The same link from several sources is listed once, under the most trusted source.
 

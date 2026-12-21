@@ -100,7 +100,7 @@ curl http://127.0.0.1:8787/reads.json
 
 ## Limits to keep in mind
 
-- Free plan: 10 ms of CPU per invocation, so one feed per cron run (`SOURCES_PER_RUN` in `worker/src/ingest.ts`).
+- Free plan: 10 ms of CPU per invocation, so one feed per cron run (`SOURCES_PER_RUN` in `worker/src/feeds/ingest.ts`).
 - Runs with nothing due write nothing to KV.
 - Free plan: 1,000 KV writes per day, shared by the ingest and user-feed crons (news uses D1). A run of the main cron that reads a source writes 2 values
   (the attempt note and `aggregate`) and 2 more (`reads-json`, `reads-head`) when what the page shows changed. The user-feed
@@ -117,7 +117,7 @@ curl http://127.0.0.1:8787/reads.json
 
 ## AI summaries
 
-The Summarise button on a post calls `POST /api/summary` (`worker/src/summary.ts`). It is for signed-in readers, needs the
+The Summarise button on a post calls `POST /api/summary` (`worker/src/summaries/summary.ts`). It is for signed-in readers, needs the
 database (migration `0004_summaries.sql`) and the Workers AI binding, and is on while `SUMMARY` is `"on"` in
 `wrangler.jsonc`. The Worker fetches the post page (only on the hosts of the sources in `src/data/sources.json`),
 sends up to 12,000 characters (the start and end of a longer article) to `SUMMARY_MODEL` with the post's title and description (read from the stored
@@ -133,7 +133,7 @@ demand, within the daily limits). A post that has dropped out of the list cannot
 A unit of the allowance is taken just before the model runs and given back only if the model errors, so a request that ends
 with no summary (the page text is not the article, or the reply is not bullets) still counts; an unreadable page does not.
 
-Story summaries (the Summarise button in the News and Environment story bar, `POST /api/story-summary`, `worker/src/story-summary.ts`) need
+Story summaries (the Summarise button in the News and Environment story bar, `POST /api/story-summary`, `worker/src/summaries/story-summary.ts`) need
 `migrations/0010_story_summaries.sql` (run the migrations command, or the button answers with an error), and are on with the same `SUMMARY`
 setting and the same Workers AI binding. They are signed-in only, count against the same daily limits as a post summary, and
 read only what News stored (no pages are fetched). To remove one you do not trust:
