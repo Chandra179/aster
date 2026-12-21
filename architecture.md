@@ -53,7 +53,6 @@ worker/
   src/summary.ts                             on-demand AI summaries
   src/news.ts                                general news into D1, with embeddings, and /api/news* (cron 3)
   eval/labels.json       hand-labelled posts for scoring the topic method; eval/score.ts scores the rules on them (`npm run eval:rules`)
-scripts/                 stories-now.ts: prints the News or Environment stories with the site's own code, from saved copies of the endpoints
   wrangler.jsonc, README.md
 migrations/              D1 schema 0001..0014
 docs/ai-classification-design.md
@@ -141,7 +140,6 @@ The News and Environment views group posts by what they are about, not by shared
 - **Grouping runs in the browser,** because comparing every post with every other is too much CPU for a Worker run on the free plan. Every pair is turned into a z-score against the window's own pairs (the model scores unrelated posts very high, so a fixed cosine cutoff would join everything). Two posts link when z is at least `Z_LINK` (3.5) and each is among the other's `NEIGHBOURS` (8) closest; linked posts form a story, cut down to its tightest posts when their average z is under `Z_AVG` (3.5). A story needs 2 outlets (`research` outlets in the Environment lane never count). Posts of the last 48 hours; stories are ranked by how recently each outlet last wrote about them, a story whose newest post is over 36 hours old is dropped, and at most 8 are shown. The name is the headline of the story's most central post.
 - **Settings** were set on one news snapshot (1 Nov 2026, 14 labelled cases); re-check them on a second snapshot. See `docs/news-trending-design.md`.
 - **Cost:** the grouping is a dot product per pair of posts, so it grows with the square of the posts. `findStories` keeps one block of unit vectors and each post's `NEIGHBOURS` closest posts, not a posts x posts table, and the page groups only when its input changed.
-- **Tuning:** save `/api/news` and `/api/news-vectors` and run `scripts/stories-now.ts news.json news-vectors.json --pairs`; it prints the stories, the z of the labelled pairs in `worker/eval/news-stories.json` and whether each case comes out as labelled; `--sweep` does the same over a grid of settings. Change `Z_LINK`, `NEIGHBOURS`, `Z_AVG` from the data, not by guess.
 
 ## 6. Data model
 
@@ -188,7 +186,7 @@ The News and Environment views group posts by what they are about, not by shared
 - The aggregate lives in a single KV value, so archive size is bounded (50 posts/source, 25 MiB KV value limit) and each write rewrites it.
 - Topic accuracy is measured on 134 hand-labelled posts from 24 sources (`npm run eval:rules`: main topic right 81%, exact set 57%, rules only, so posts the rules cannot decide fall back to the source label here, where the live AI stage would decide). Many of the 43 newest labels were chosen from posts the rules got wrong, so the score is somewhat optimistic until more posts are labelled. Sub-topics have no labels, and a linear classifier trained on the stored embeddings is untried.
 - `index.astro` concentrates UI state and logic in one script; `src/lib` holds the testable parts.
-- News Trending's grouping settings were set on one day of labelled news (`scripts/stories-now.ts`) and should be re-checked on another. Wire copy counts as several outlets.
+- News Trending's grouping settings were set on one day of labelled news and should be re-checked on another. Wire copy counts as several outlets.
 - Last-write-wins sync by client clock; clock skew can reorder edits across devices.
 - The summary model is small and summaries are cached permanently per link.
 

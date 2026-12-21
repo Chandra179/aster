@@ -29,22 +29,13 @@ Outlet breadth matters more than topic: six AI-only news feeds gave no story sha
 
 ## Settings
 
-`Z_LINK` 3.5, `NEIGHBOURS` 8 and `Z_AVG` 3.5, set on one snapshot (below); the blog values were 3, 5 and 3. To re-check them on a newer snapshot:
-
-```sh
-curl -s https://aster.chan179.com/api/news         > news.json
-curl -s https://aster.chan179.com/api/news-vectors > news-vectors.json
-node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/stories-now.ts news.json news-vectors.json --pairs
-node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/stories-now.ts news.json news-vectors.json --sweep
-```
-
-`worker/eval/news-stories.json` is a list of `{ name, same, posts: [{ source, title, link }] }` (plus `ambiguous: true` for a call that could go either way: it is reported, not scored). The API serves only about 48 hours, so the cases are tied to the snapshot they were written on; add `--now latest` to run an old snapshot. `--pairs` prints the z of each labelled pair, then whether each case came out as labelled (all its posts in one story, or no story holding two of the posts that must be apart), with the settings in `stories.ts` or the ones given. `--sweep` does that for a grid of settings (`--z-link 2.5,3 --neighbours 5,8 --z-avg 3` narrows it) and adds how many stories there are and how big the biggest is, because a setting can pass every case by gathering too much. Aim for the lowest `Z_LINK` where every SAME case is whole and every DIFF case is apart, with a margin on both sides, then check the biggest story did not grow. Record the numbers in `stories.ts` once they are settled.
+`Z_LINK` is 3.5, `NEIGHBOURS` is 8, and `Z_AVG` is 3.5. These values were chosen from one labelled snapshot. The previous blog values were 3, 5, and 3. The cases in `worker/eval/news-stories.json` refer to posts in that snapshot.
 
 ### First measurement (1 Nov 2026, 695 News posts, 14 cases)
 
 - z of the 66 pairs inside the 7 News SAME cases: median 5.3, 63 of 66 at 3 or more. The three below 3 are all in the Germany case (2.5, 2.8, 1.8): two angles on one event ("Gen Z" protest, looting), joined through the Al Jazeera post that covers both.
 - z of the DIFF pairs: 0.1 to 2.2 for the four clear ones (Oleshky vs Patriot sale, both the Ukraine war, is the highest at 2.2). Two judgement calls: France vs Germany protests (2.0) and El Nino Hong Kong vs Bolivia (3.3, marked `ambiguous`; a theme across countries, and splitting it would need `Z_LINK` above 3.3, which cuts the Oleshky case at 3.2).
-- (Before the sweep.) `Z_LINK` 3 sat between the clear DIFF pairs and the SAME pairs, but the margin on the SAME side is only 0.2 (Oleshky 3.2) and it was measured on 6 negatives; `NEIGHBOURS` and `Z_AVG` need the `--sweep` table.
+- (Before the sweep.) `Z_LINK` 3 sat between the clear DIFF pairs and the SAME pairs, but the margin on the SAME side is only 0.2 (Oleshky 3.2) and it was measured on 6 negatives. The sweep below compares `NEIGHBOURS` and `Z_AVG` as well.
 - The same article under several URLs from one outlet is common (the New York Times lists some stories 3 times: `/world/`, `/todayspaper/`, a video page), and each copy takes a place in the 5 closest posts of its siblings. Not measured separately: collapsing same-outlet same-title posts is still an option.
 
 ### Sweep and the choice (same snapshot)

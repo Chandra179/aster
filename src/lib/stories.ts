@@ -10,7 +10,7 @@ import socialConfig from '../data/social.json' with { type: 'json' };
 import { DAY, type Trend, type TrendItem } from './trending.ts';
 
 // Two posts are linked when their pair is at least this many standard deviations above the window's average...
-// (Set on 744 news posts and 14 labelled cases, 1 Nov 2026, with scripts/stories-now.ts --sweep: 7 of 8 same-story cases whole
+// (Set on 744 news posts and 14 labelled cases, 1 Nov 2026, using a grid of settings: 7 of 8 same-story cases whole
 // and all 4 clear different-story cases apart, against 5 of 8 with the blog values 3 / 5 / 3. Details in docs/news-trending-design.md.)
 export const Z_LINK = 3.5;
 // ...and each is among the other's closest posts. 5 was too few: a story of 7 posts leaves one post out of every other's 5
@@ -36,8 +36,7 @@ export interface StoryOptions {
 // A story is something outlets covered within the last two days; the feeds list little more than that. Stories are ranked
 // by how recently each outlet last wrote about them (so many outlets writing now beat many outlets writing yesterday), and
 // a story whose newest post is old is dropped, because news that nobody has written about for a day is not trending.
-// These settings are NOT tuned yet: they came from blog data, to be replaced from a week of real news vectors
-// (scripts/stories-now.ts, see docs/news-trending-design.md).
+// The freshness settings came from blog data and still need validation on news snapshots.
 export const NEWS_WINDOW_HOURS = 48;
 const FRESH_HALF_LIFE_HOURS = 12;
 const FRESH_STALE_HOURS = 36;

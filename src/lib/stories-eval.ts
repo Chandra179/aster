@@ -1,5 +1,5 @@
 // Scores the grouping of stories.ts against hand-labelled cases (worker/eval/news-stories.json), for tuning Z_LINK, NEIGHBOURS
-// and Z_AVG with scripts/stories-now.ts. The z of a pair says how alike two posts are; what matters is whether they end up in
+// and Z_AVG. The z of a pair says how alike two posts are; what matters is whether they end up in
 // the same story once the other settings (the closest-posts rule, the trimming) have had their say, so this looks at stories.
 import type { StoryResult } from './stories.ts';
 
