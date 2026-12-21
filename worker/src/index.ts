@@ -1,22 +1,24 @@
-import { collect, serveSocial } from './discovery.ts';
-import { refreshCards, serveCard } from './bluesky-cards.ts';
-import { searchBluesky } from './bluesky.ts';
+import { collect, serveSocial } from './social/discovery.ts';
+import { refreshCards, serveCard } from './social/bluesky-cards.ts';
+import { searchBluesky } from './social/bluesky.ts';
 import sources from '../../src/data/sources.json' with { type: 'json' };
-import { newsSources } from '../../src/lib/news-sources.ts';
-import { fetchFeedConditional, fetchWithRetry } from '../../src/lib/feeds.ts';
-import { handleCallback, handleLogin, handleLogout } from './auth.ts';
-import { handleGetState, handleMeWithState, handlePostState } from './state.ts';
-import { BLOG_FEED_PREFIX, TOPIC_FEED_PREFIX } from '../../src/lib/feed-slug.ts';
-import { serveFilteredRss, serveReadsJson, serveRss } from './reads.ts';
-import { handleFeeds, refreshUserFeed } from './userfeeds.ts';
-import { viaEdge } from './edge.ts';
-import { json, readOnlyMethod } from './http.ts';
-import { aiOn, aiStatus, ensureTopics, makeClassifier } from './ai-classify.ts';
-import { runIngest, type Env } from './ingest.ts';
-import { handleStorySummary } from './story-summary.ts';
-import { allowedHosts, handleSummary } from './summary.ts';
-import { evaluate, type Label } from './ai-eval.ts';
-import { LANE_FEED_PATHS, runNews, serveLaneRss, serveNews } from './news.ts';
+import { newsSources } from '../../src/lib/news/news-sources.ts';
+import { fetchFeedConditional, fetchWithRetry } from '../../src/lib/feeds/feeds.ts';
+import { handleCallback, handleLogin, handleLogout } from './account/auth.ts';
+import { handleGetState, handleMeWithState, handlePostState } from './account/state.ts';
+import { BLOG_FEED_PREFIX, TOPIC_FEED_PREFIX } from '../../src/lib/feeds/feed-slug.ts';
+import { serveFilteredRss, serveReadsJson, serveRss } from './feeds/reads.ts';
+import { handleFeeds, refreshUserFeed } from './feeds/userfeeds.ts';
+import { viaEdge } from './platform/edge.ts';
+import { json, readOnlyMethod } from './platform/http.ts';
+import { aiOn, aiStatus, ensureTopics, makeClassifier } from './ai/ai-classify.ts';
+import type { Env } from './env.ts';
+import { runIngest } from './feeds/ingest.ts';
+import { handleStorySummary } from './summaries/story-summary.ts';
+import { allowedHosts } from '../../src/lib/sources/summary-hosts.ts';
+import { handleSummary } from './summaries/summary.ts';
+import { evaluate, type Label } from './ai/ai-eval.ts';
+import { LANE_FEED_PATHS, runNews, serveLaneRss, serveNews } from './news/news.ts';
 import { scheduledJob } from './schedule.ts';
 import labels from '../eval/labels.json' with { type: 'json' };
 
@@ -67,7 +69,7 @@ export default {
     }
 
 
-    // One summary for a whole News or Environment story (worker/src/story-summary.ts).
+    // One summary for a whole News or Environment story (worker/src/summaries/story-summary.ts).
     if (pathname === '/api/story-summary') {
       if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, { allow: 'POST' });
       return handleStorySummary(request, env);
@@ -88,7 +90,7 @@ export default {
       }))!;
     }
 
-    // General news for the News view: the last 48 hours of posts, and their embeddings (worker/src/news.ts).
+    // General news for the News view: the last 48 hours of posts, and their embeddings (worker/src/news/news.ts).
     if (pathname === '/api/news') return serveNews(request, env, ctx, 'posts');
     if (pathname === '/api/news-vectors') return serveNews(request, env, ctx, 'vectors');
     if (pathname === '/api/news-status') return serveNews(request, env, ctx, 'status');

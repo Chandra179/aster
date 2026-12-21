@@ -1,9 +1,9 @@
-// Scores the word rules (src/lib/categories.ts) against the hand-labelled posts in labels.json, with no AI stage:
+// Scores the word rules (src/lib/feeds/categories.ts) against the hand-labelled posts in labels.json, with no AI stage:
 //   npm run eval:rules
 // Run it before and after changing a word list; keep a change only if the exact-set score rises and no topic's recall falls.
 // Add labelled posts when you add a topic or a source (about 20 per new topic), taken from live posts.
 import { readFileSync } from 'node:fs';
-import { categorize, topLevel } from '../../src/lib/categories.ts';
+import { categorize, topLevel } from '../../src/lib/feeds/categories.ts';
 
 interface Label { source: string; title: string; summary: string; topics: string[] }
 const read = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));

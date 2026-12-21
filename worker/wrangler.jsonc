@@ -45,7 +45,7 @@
     "AI_CLASSIFY": "on",
     // /api/ai-eval (scores the topic method on worker/eval/labels.json) is closed unless AI_EVAL is "on". Keep it out of this
     // file: it is unauthenticated and spends AI budget on every request. Set it in the dashboard only while measuring.
-    // "Summarise" button on a post: POST /api/summary, signed-in readers only (worker/src/summary.ts). Needs migration 0004.
+    // "Summarise" button on a post: POST /api/summary, signed-in readers only (worker/src/summaries/summary.ts). Needs migration 0004.
     // A summary is made once per post and kept. Limits per UTC day: SUMMARY_PER_USER_DAY (20) and SUMMARY_SITE_DAY (300).
     "SUMMARY": "on",
     "SUMMARY_PER_USER_DAY": "20",

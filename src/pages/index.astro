@@ -2,9 +2,9 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { SITE_DESCRIPTION } from '../consts';
 import sources from '../data/sources.json';
-import { newsOutlets, newsSources } from '../lib/news-sources.ts';
-import { allowedHosts } from '../lib/summary-hosts.ts';
-import { buildTrustMap } from '../lib/trust.ts';
+import { newsOutlets, newsSources } from '../lib/news/news-sources.ts';
+import { allowedHosts } from '../lib/sources/summary-hosts.ts';
+import { buildTrustMap } from '../lib/sources/trust.ts';
 
 // Logos and categories come from the build, so they show even before the Worker's stored feed includes them.
 const sourceMeta = Object.fromEntries(
@@ -201,35 +201,33 @@ const tabBtn =
 </BaseLayout>
 
 <script>
-  import { checkFeedUrl } from '../lib/feed-url.ts';
+  import { checkFeedUrl } from '../lib/feeds/feed-url.ts';
   import {
     PENDING_KEY, SAVED_KEY, SAVED_PENDING_KEY, STORAGE_KEY, applyPending, applySavePending, isRead, loadPending,
     loadRead, loadSavePending, loadSaved, markAllRead, markAllUnread, markRead, markUnread, recordChange, recordSave, saveRead,
     savePending, saveSaved, saveSavePending, setSaved, unsetSaved, type SavedItem,
-  } from '../lib/read-state.ts';
-  import { forAccount, getMe } from '../lib/account.ts';
-  import { accountStorage, ACTIVE_ACCOUNT, importGuest } from '../lib/account-storage.ts';
+  } from '../features/reader/read-state.ts';
+  import { accountStorage, ACTIVE_ACCOUNT, importGuest } from '../features/reader/account-storage.ts';
   import { isHttpUrl } from '../lib/url.ts';
-  import { fetchServerState, pushPending, type Me } from '../lib/sync.ts';
-  import { parentOf, TOPICS } from '../lib/categories.ts';
-  import { blogFeedPath, topicFeedPath } from '../lib/feed-slug.ts';
-  import { keyAction, moveIndex } from '../lib/keys.ts';
-  import { crossedTop } from '../lib/scroll-read.ts';
-  import { isWordKey, MAX_WORDS, mutedWords, normalizeWord, scrollReadOn, SCROLL_READ_KEY, setWordMuted, wordFinder, wordKey, wordMatcher, type WordKind } from '../lib/muted-words.ts';
-  import { applyMutePending, loadMuted, loadMutePending, MUTE_PENDING_KEY, MUTED_KEY, recordMute, saveMuted, saveMutePending, toggleMuted } from '../lib/muted.ts';
-  import { decodeVector } from '../lib/stories.ts';
-  import { firstReports, growthPoints, momentum, RISING_WINDOW_MS, type Momentum } from '../lib/story-momentum.ts';
-  import { knownSelection, readSourceFilter, writeSourceFilter, FOLLOW_TOPIC, matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/filters.ts';
-  import { combine, config, preferences, regions, similar, ttl, windowMs, type Topic } from '../lib/social.ts';
-  import { BLUESKY, CARD_LINKS, CARD_TTL, type CardActivity, matchesStory, normalizeSearch, storyQuery, type Discussion } from '../lib/bluesky.ts';
-  import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../lib/search.ts';
-  import { hostAllowed } from '../lib/summary-hosts.ts';
-  import { envTopics } from '../lib/environment-topics.ts';
-  import { dedupeByLink, storyTrustNote, tierOfPost, TRUST_TIERS, type TrustMap } from '../lib/trust.ts';
-  import { ago, inSection, ENV_SECTIONS, LANES, laneOf, NEW_WITHIN_MS, NEWS_SECTIONS, newsTrends, sectionsOf, storyCards, type Lane, type NewsItem, type StoryCard } from '../lib/news.ts';
-  import type { NewsOutlet } from '../lib/news-sources.ts';
+  import { fetchServerState, forAccount, getMe, pushPending, type Me } from '../features/reader/account-sync.ts';
+  import { parentOf, TOPICS } from '../lib/feeds/categories.ts';
+  import { blogFeedPath, topicFeedPath } from '../lib/feeds/feed-slug.ts';
+  import { crossedTop, keyAction, moveIndex, scrollReadOn, SCROLL_READ_KEY } from '../features/reader/controls.ts';
+  import { isWordKey, MAX_WORDS, mutedWords, normalizeWord, setWordMuted, wordFinder, wordKey, wordMatcher, type WordKind } from '../features/reader/muted-words.ts';
+  import { applyMutePending, loadMuted, loadMutePending, MUTE_PENDING_KEY, MUTED_KEY, recordMute, saveMuted, saveMutePending, toggleMuted } from '../features/reader/muted.ts';
+  import { decodeVector } from '../lib/news/stories.ts';
+  import { firstReports, growthPoints, momentum, RISING_WINDOW_MS, type Momentum } from '../lib/news/story-momentum.ts';
+  import { knownSelection, readSourceFilter, writeSourceFilter, FOLLOW_TOPIC, matchesTopics, OTHER_TOPIC, toggleSource, topicChipPressed, topicsOrOther, visibleTopics } from '../lib/feeds/filters.ts';
+  import { combine, config, preferences, regions, similar, ttl, windowMs, type Topic } from '../lib/social/social.ts';
+  import { BLUESKY, CARD_LINKS, CARD_TTL, type CardActivity, matchesStory, normalizeSearch, storyQuery, type Discussion } from '../lib/social/bluesky.ts';
+  import { buildIndex, highlight, queryTerms, searchLinks, type SearchIndex } from '../features/reader/search.ts';
+  import { hostAllowed } from '../lib/sources/summary-hosts.ts';
+  import { envTopics } from '../lib/news/environment-topics.ts';
+  import { dedupeByLink, storyTrustNote, tierOfPost, TRUST_TIERS, type TrustMap } from '../lib/sources/trust.ts';
+  import { ago, inSection, ENV_SECTIONS, LANES, laneOf, NEW_WITHIN_MS, NEWS_SECTIONS, newsTrends, sectionsOf, storyCards, type Lane, type NewsItem, type StoryCard } from '../lib/news/news.ts';
+  import type { NewsOutlet } from '../lib/news/news-sources.ts';
 
-  import { personalLabels } from '../lib/feed-view.ts';
+  import { personalLabels } from '../features/reader/feed-view.ts';
 
   interface Item { discussion?: Discussion; source: string; title: string; link: string; date: string; summary: string; categories?: string[] }
   type NewsPost = Item & { section: string; lane?: string };
@@ -475,7 +473,7 @@ const tabBtn =
   const byLink = new Map<string, Item>();
   let view: 'all' | 'read' | 'unread' | 'saved' = 'all';
   let chosen = new Set<string>();
-  // General news (src/lib/news.ts) is a view of its own and never part of "All". Its posts and vectors are fetched when
+  // General news (src/lib/news/news.ts) is a view of its own and never part of "All". Its posts and vectors are fetched when
   // the News chip is first opened, or when the address asks for it, and grouped here in the browser.
   let newsAvailable = false;
   let newsOn = false;
@@ -1279,7 +1277,7 @@ const tabBtn =
     }
     if (followed) meta1.append(el('span', 'shrink-0 rounded bg-amber-50 px-1.5 text-xs font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300', `Following: ${followed}`));
     const buttons = el('div', '-my-1 sm:-mr-2 flex shrink-0');
-    // A post whose site is not on the summary allow-list (worker/src/summary.ts) gets no Summarise button.
+    // A post whose site is not on the summary allow-list (worker/src/summaries/summary.ts) gets no Summarise button.
     for (const attr of !hostAllowed(item.link, summaryHosts) ? ['save', 'toggle'] : ['summarise', 'save', 'toggle']) {
       const b = el('button', `inline-flex h-10 items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 ${attr === 'summarise' ? 'min-w-10 gap-1.5 px-2.5 text-sm font-semibold' : 'w-10'}`);
       b.setAttribute('type', 'button');

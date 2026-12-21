@@ -126,10 +126,10 @@ const year = new Date().getFullYear();
       });
     </script>
     <script>
-      import { getMe } from '../lib/account.ts';
-      import { clearLocalState } from '../lib/read-state.ts';
-      import { clearMuted } from '../lib/muted.ts';
-      import { accountStorage, ACTIVE_ACCOUNT } from '../lib/account-storage.ts';
+      import { getMe } from '../features/reader/account-sync.ts';
+      import { clearLocalState } from '../features/reader/read-state.ts';
+      import { clearMuted } from '../features/reader/muted.ts';
+      import { accountStorage, ACTIVE_ACCOUNT } from '../features/reader/account-storage.ts';
 
       const signin = document.getElementById('signin')!;
       const signinDialog = document.getElementById('signin-dialog') as HTMLDialogElement;
