@@ -4,8 +4,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
-import { migrationFiles } from '../worker/src/test-db.ts';
-import { sha256Hex } from '../worker/src/http.ts';
+import { migrationFiles } from '../worker/src/test-support/test-db.ts';
+import { sha256Hex } from '../worker/src/platform/http.ts';
 import { storage } from './storage.mjs';
 
 test('serve existing accounts, sessions, saves, feeds and news after migration', async t => {
