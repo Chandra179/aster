@@ -35,7 +35,7 @@
   },
   // Sign in with Google needs the database below, GOOGLE_CLIENT_ID (public) and the secret GOOGLE_CLIENT_SECRET, which is
   // set only in the Cloudflare dashboard (Variables and secrets, type Secret) or with: npx wrangler secret put GOOGLE_CLIENT_SECRET
-  // Setup steps: worker/README.md. Neither id here is a secret.
+  // Neither id here is a secret.
   "d1_databases": [{ "binding": "DB", "database_name": "engineering-blog", "database_id": "f59a3590-d52b-4f11-93af-4b969c0224f0", "migrations_dir": "../migrations" }],
   "vars": {
     "SITE_URL": "https://aster.chan179.com",

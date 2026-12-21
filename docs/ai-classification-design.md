@@ -1,6 +1,6 @@
 # Design: Workers AI fallback for post categories
 
-Status: built and on in production (`AI_CLASSIFY` is `"on"` in `wrangler.jsonc`; it stays a flag so it can be switched off). This is the design as first written, kept for the reasoning; the numbers in it (test counts, the "5" topics in §3) were not updated, and `architecture.md` §5 is current. Where the text below says "calibration", this is now automatic: the Worker builds the topic centres itself (section 4.2) and `/api/ai-status` reports how well they work.
+Status: built and enabled by default in `wrangler.jsonc`. This document records the original design and its historical counts. For the current topic list, see [`src/lib/feeds/categories.ts`](../src/lib/feeds/categories.ts). The Worker now builds topic centres automatically, as described in section 4.2, and reports their status through `/api/ai-status`.
 
 ## 1. Goal
 
