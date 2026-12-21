@@ -29,7 +29,7 @@ Outlet breadth matters more than topic: six AI-only news feeds gave no story sha
 
 ## Settings
 
-`Z_LINK` is 3.5, `NEIGHBOURS` is 8, and `Z_AVG` is 3.5. These values were chosen from one labelled snapshot. The previous blog values were 3, 5, and 3. The [historical tuning labels](news-story-labels.json) refer to posts in that snapshot.
+`Z_LINK` is 3.5, `NEIGHBOURS` is 8, and `Z_AVG` is 3.5. These values were chosen from one labelled snapshot. The previous blog values were 3, 5, and 3.
 
 ### First measurement (1 Nov 2026, 695 News posts, 14 cases)
 
