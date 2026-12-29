@@ -41,10 +41,10 @@ curl -fsS -o /dev/null http://127.0.0.1:8500/api/news
 
 ## Routing and operations
 
-Install only the Aster site from the infra checkout on the existing loopback Caddy listener.
+Run `make check-vps check-caddy` from `~/work/full` before updating the Aster site on the existing loopback Caddy listener.
 
 ```sh
-sudo install -m 644 ~/work/infra/caddy/sites/aster.caddy /etc/caddy/sites/aster.caddy &&
+sudo install -m 644 ~/work/full/deploy/vps/caddy/sites/aster.caddy /etc/caddy/sites/aster.caddy &&
 sudo -u caddy caddy validate --config /etc/caddy/Caddyfile &&
 sudo systemctl reload caddy &&
 curl -fsS -H 'Host: aster.chan179.com' http://127.0.0.1:8080/ready
