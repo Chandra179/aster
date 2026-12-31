@@ -26,7 +26,7 @@ The local demo uses sample data. Production uses a dedicated Neon database. See 
 - [ ] Verify migration recovery and ownership after the initial five migrations. Measure Neon storage, compute, transfer and refresh costs against the free tier before increasing collection frequency.
 - [ ] Check real Google login, logout, session expiry, optional guest import, concurrent edits and separation of two accounts. Verify private subscriptions never appear in public discovery.
 - [x] Deploy the Go API, scheduler and migration unit from the VPS checkout. Confirm public readiness, demo mode off, OAuth enabled and initial ingestion in all four categories.
-- [ ] Investigate partial RSS refreshes, failed swissdevjobs and germantechjobs feeds and empty Gutendex popularity observations. The Gutenberg mirror succeeded. Monitor provider quotas and cleanup.
+- [ ] Monitor feed availability and Gutendex sample coverage. Recheck the retired SwissDevJobs and GermanTechJobs endpoints if the providers offer RSS again.
 - [ ] Publish the release workflow and installer, then verify the complete GitHub Actions to GHCR to Full restricted runner path. The initial release was built directly on the VPS.
 - [ ] Verify logging, monitoring, backup and restore, reboot and rollback. Check legacy Worker triggers separately before retiring any external resources.
 - [ ] Keep Blend automatic deployment paused until its release scripts exclude Paradis and Analysis Chat. Verify only LibreChat and LiteLLM return on rollout.

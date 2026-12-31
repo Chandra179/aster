@@ -111,13 +111,13 @@
     "feedUrl": "https://www.cbsnews.com/latest/rss/world"
   },
   {
-    "name": "CNBC",
-    "outlet": "CNBC",
+    "name": "NPR Business",
+    "outlet": "NPR Business",
     "section": "Economy",
     "country": "United States",
-    "siteUrl": "https://www.cnbc.com/",
+    "siteUrl": "https://www.npr.org/sections/business/",
     "lane": "news",
-    "feedUrl": "https://www.cnbc.com/id/100003114/device/rss/rss.html"
+    "feedUrl": "https://feeds.npr.org/1006/rss.xml"
   },
   {
     "name": "MarketWatch",
@@ -194,14 +194,13 @@
     "feedUrl": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=6511"
   },
   {
-    "name": "Viet Nam News",
-    "outlet": "Viet Nam News",
+    "name": "VnExpress International",
+    "outlet": "VnExpress International",
     "section": "Asia",
     "country": "Vietnam",
-    "siteUrl": "https://vietnamnews.vn/",
-    "trust": "state",
+    "siteUrl": "https://e.vnexpress.net/",
     "lane": "news",
-    "feedUrl": "https://vietnamnews.vn/rss/politics-laws.rss"
+    "feedUrl": "https://e.vnexpress.net/rss/news.rss"
   },
   {
     "name": "Tempo · English",
@@ -258,13 +257,13 @@
     "feedUrl": "https://www.carbonbrief.org/feed/"
   },
   {
-    "name": "Climate Home News",
-    "outlet": "Climate Home News",
+    "name": "The Guardian · Climate",
+    "outlet": "The Guardian · Climate",
     "section": "Global",
     "country": "United Kingdom",
-    "siteUrl": "https://www.climatechangenews.com/",
+    "siteUrl": "https://www.theguardian.com/environment/climate-crisis",
     "lane": "environment",
-    "feedUrl": "https://www.climatechangenews.com/feed/"
+    "feedUrl": "https://www.theguardian.com/environment/climate-crisis/rss"
   },
   {
     "name": "Guardian Environment",
@@ -342,13 +341,13 @@
     "feedUrl": "https://india.mongabay.com/feed/"
   },
   {
-    "name": "The Daily Climate",
-    "outlet": "The Daily Climate",
+    "name": "ScienceDaily · Global Warming",
+    "outlet": "ScienceDaily · Global Warming",
     "section": "Global",
     "country": "United States",
-    "siteUrl": "https://www.dailyclimate.org/",
+    "siteUrl": "https://www.sciencedaily.com/",
     "lane": "environment",
-    "feedUrl": "https://www.dailyclimate.org/feeds/feed.rss"
+    "feedUrl": "https://www.sciencedaily.com/rss/earth_climate/global_warming.xml"
   },
   {
     "name": "Environment Journal",
@@ -606,11 +605,11 @@
     "feedUrl": "https://this-week-in-rust.org/rss.xml"
   },
   {
-    "name": "Docker",
+    "name": "Kubernetes",
     "category": "Infrastructure",
-    "siteUrl": "https://www.docker.com/blog/",
+    "siteUrl": "https://kubernetes.io/blog/",
     "lane": "blogs",
-    "feedUrl": "https://www.docker.com/feed/"
+    "feedUrl": "https://kubernetes.io/feed.xml"
   },
   {
     "name": "Two Sigma",
@@ -641,12 +640,12 @@
     "feedUrl": "https://mistral.ai/news/rss"
   },
   {
-    "name": "MIT News AI",
-    "category": "AI and ML",
-    "siteUrl": "https://news.mit.edu/topic/artificial-intelligence2",
+    "name": "MIT News",
+    "category": "Research",
+    "siteUrl": "https://news.mit.edu/",
     "kind": "Research",
     "lane": "blogs",
-    "feedUrl": "https://news.mit.edu/rss/topic/artificial-intelligence2"
+    "feedUrl": "https://feeds.feedburner.com/mitnews"
   },
   {
     "name": "arXiv cs.AI",
@@ -696,14 +695,14 @@
     "siteUrl": "https://news.ycombinator.com/",
     "noSummary": true,
     "lane": "blogs",
-    "feedUrl": "https://hnrss.org/best?points=200&count=100"
+    "feedUrl": "https://hnrss.org/best"
   },
   {
     "name": "Hacker News Newest",
     "siteUrl": "https://news.ycombinator.com/newest",
     "noSummary": true,
     "lane": "blogs",
-    "feedUrl": "https://hnrss.org/newest?count=100"
+    "feedUrl": "https://hnrss.org/newest"
   },
   {
     "name": "Ars Technica",
