@@ -92,14 +92,6 @@ var endpoints = []endpoint{
 		listURL: "https://www.tokyodev.com/jobs/atom.xml",
 	},
 	{
-		source:  Source{ID: "germantechjobs", Name: "GermanTechJobs", Format: RSS},
-		listURL: "https://germantechjobs.de/rss",
-	},
-	{
-		source:  Source{ID: "swissdevjobs", Name: "SwissDevJobs", Format: RSS},
-		listURL: "https://swissdevjobs.ch/rss",
-	},
-	{
 		source:  Source{ID: "working-nomads", Name: "Working Nomads", Format: JSON},
 		listURL: "https://www.workingnomads.com/api/exposed_jobs/",
 	},

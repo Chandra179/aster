@@ -49,7 +49,7 @@ func validFeed(u *url.URL) bool {
 }
 
 var client = &http.Client{
-	Timeout: 10 * time.Second,
+	Timeout: 20 * time.Second,
 	CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		if !validFeed(r.URL) || len(via) > 3 {
 			return invalid

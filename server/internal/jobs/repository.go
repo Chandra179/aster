@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"sync"
 	"time"
@@ -74,6 +75,7 @@ func (d *dependencies) refresh(ctx context.Context, feed *aggregator.Feed) error
 	defer cancel()
 	listings, err := d.aggregator.FetchJobs(ctx, feed)
 	if err != nil {
+		log.Printf("job source %q failed (%T)", source, err)
 		var re *client.ResponseError
 		retry := time.Now()
 		if errors.As(err, &re) && re.RetryAt.After(retry) {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -99,6 +100,7 @@ func (s *service) Refresh(ctx context.Context) error {
 		wg.Go(func() {
 			defer func() { <-sem }()
 			if err := s.ingest(ctx, f, state[f.FeedURL]); err != nil {
+				log.Printf("public feed %q failed (%T)", f.Name, err)
 				failures <- fmt.Errorf("%s: %w", f.Name, err)
 			}
 		})

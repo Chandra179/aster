@@ -348,3 +348,19 @@ func TestCatalogMultipleLanguagesAndBrokenTail(t *testing.T) {
 		t.Fatal("broken catalog must abort COPY")
 	}
 }
+
+func TestDownloadSamplePreservesCompletedPages(t *testing.T) {
+	client := fakeClient(t, func(r *http.Request) string {
+		if r.URL.Query().Has("sort") {
+			t.Error("unexpected sort override")
+		}
+		if r.URL.Query().Has("page") {
+			return "invalid"
+		}
+		return `{"next":"/books/?page=2","results":[{"id":42,"download_count":50}]}`
+	})
+	ids, counts, err := newGutendexProvider(client, "https://gutendex.test/books/").sampleDownloads(context.Background())
+	if err == nil || len(ids) != 1 || ids[0] != "42" || counts[0] != 50 {
+		t.Fatalf("sample %v %v %v", ids, counts, err)
+	}
+}
