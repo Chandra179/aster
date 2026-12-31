@@ -695,7 +695,7 @@
     "siteUrl": "https://news.ycombinator.com/",
     "noSummary": true,
     "lane": "blogs",
-    "feedUrl": "https://hnrss.org/best"
+    "feedUrl": "https://news.ycombinator.com/rss"
   },
   {
     "name": "Hacker News Newest",

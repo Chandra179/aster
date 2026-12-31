@@ -1,6 +1,7 @@
 package news
 
 import (
+	"context"
 	"net/netip"
 	"net/url"
 	"testing"
@@ -74,5 +75,21 @@ func TestEnvironment(t *testing.T) {
 	got, err := parse([]byte(`<rss><item><title>Space lab</title><link>/space</link></item><item><title>River pollution</title><link>/pollution</link></item></rss>`), source{FeedURL: "https://example.org/rss", Lane: "environment", TopicalOnly: true}, time.Now())
 	if err != nil || len(got) != 1 || got[0].Title != "River pollution" {
 		t.Fatal(got, err)
+	}
+}
+
+func TestPublicFeedRetryPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want bool
+	}{
+		{nil, false}, {feedStatus(403), false}, {feedStatus(429), false},
+		{feedStatus(502), true}, {feedStatus(503), true}, {feedStatus(504), true},
+		{context.Canceled, false}, {&url.Error{Err: invalid}, false},
+		{&url.Error{Err: context.DeadlineExceeded}, true},
+	} {
+		if got := retryableFeedError(tc.err); got != tc.want {
+			t.Errorf("retry(%v) = %v", tc.err, got)
+		}
 	}
 }
