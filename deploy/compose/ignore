@@ -4,9 +4,10 @@
 node_modules
 dist
 .astro
-.wrangler
-.env*
-.dev.vars*
+**/.wrangler
+**/.env*
+**/.dev.vars*
+**/aster.env
 **/*.db*
 **/*.pem
 **/*.key

@@ -4,24 +4,24 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp" PATH="$tmp/bin:$PATH"
+export MOCK_SHA=0123456789abcdef0123456789abcdef01234567
 dest="$tmp/work/aster/deploy/compose"
 mkdir -p "$dest" "$tmp/bin" "$tmp/.config/secrets" "$tmp/.local/share/aster"
 cp install-service check-service aster.service aster-backup.* "$dest/"
 echo data > "$tmp/.local/share/aster/aster.db"
-for key in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET CLOUDFLARE_ACCOUNT_ID WORKERS_AI_TOKEN; do
-  echo "$key=test"
-done > "$tmp/.config/secrets/aster.env"
-chmod 600 "$tmp/.config/secrets/aster.env"
+secrets="$tmp/.config/secrets/aster.env"
+install -m 600 aster.env.example "$secrets"
+if grep -Eq '^[A-Z_]+=.' "$secrets"; then exit 1; fi
 echo old > "$tmp/live"
 cat > "$tmp/bin/mock" <<'EOF'
 #!/bin/sh
 echo "${0##*/} $*" >> "$HOME/events"
 case "${0##*/} $*" in
   "id -u") echo 1000 ;;
-  "git rev-parse"*) echo sha ;;
+  "git rev-parse --verify HEAD") echo "$MOCK_SHA" ;;
   "podman image exists"*) test -f "$HOME/cached" ;;
   "podman pull"*) touch "$HOME/cached" ;;
-  "podman image inspect"*Labels*) echo "${LABEL:-sha}" ;;
+  "podman image inspect"*Labels*) echo "${LABEL:-$MOCK_SHA}" ;;
   "podman image inspect"*) echo new ;;
   "podman container inspect"*Running*) echo "$(cat "$HOME/live") true" ;;
   "podman container inspect"*) cat "$HOME/live" ;;
@@ -36,20 +36,27 @@ EOF
 chmod +x "$tmp/bin/mock"
 for tool in git podman systemctl curl python3 id; do ln -s mock "$tmp/bin/$tool"; done
 cd "$tmp/work/aster"
-if LABEL=bad sh deploy/compose/install-service; then exit 1; fi
+# Full executes the installer from ~/work/aster at the requested main SHA.
+if deploy/compose/install-service; then exit 1; fi
+sed -i 's/=$/=test/' "$secrets"
+if deploy/compose/install-service; then exit 1; fi
+if grep -Eq '^(git|podman|python3|systemctl)' "$tmp/events"; then exit 1; fi
+sed -i 's/^CLOUDFLARE_ACCOUNT_ID=.*/CLOUDFLARE_ACCOUNT_ID=00000000000000000000000000000000/' "$secrets"
+if LABEL=bad deploy/compose/install-service; then exit 1; fi
+grep -Fxq "podman pull --retry=1 ghcr.io/chandra179/aster:$MOCK_SHA" "$tmp/events"
 if grep -Eq '^(python3|systemctl|podman tag)' "$tmp/events"; then exit 1; fi
-if FAIL=1 sh deploy/compose/install-service; then exit 1; fi
+if FAIL=1 deploy/compose/install-service; then exit 1; fi
 test "$(cat "$tmp/live")" = old
 test "$(grep -c '^systemctl --user restart ' "$tmp/events")" = 2
 : > "$tmp/events"
-sh deploy/compose/install-service
+deploy/compose/install-service
 test "$(cat "$tmp/live")" = new
 grep -qx 'python3 deploy/backup.py' "$tmp/events"
 test "$(grep -c '^systemctl --user restart ' "$tmp/events")" = 1
 : > "$tmp/events"
-sh deploy/compose/install-service
+deploy/compose/install-service
 grep -q '8080/ready' "$tmp/events"
-if STATUS=403 sh deploy/compose/install-service; then exit 1; fi
-if DOWN=1 sh deploy/compose/install-service; then exit 1; fi
-if FAIL=1 sh deploy/compose/install-service; then exit 1; fi
+if STATUS=403 deploy/compose/install-service; then exit 1; fi
+if DOWN=1 deploy/compose/install-service; then exit 1; fi
+if FAIL=1 deploy/compose/install-service; then exit 1; fi
 if grep -Eq '^(python3|systemctl --user restart|podman (pull|tag))' "$tmp/events"; then exit 1; fi

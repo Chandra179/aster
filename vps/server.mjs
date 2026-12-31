@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { readFile, readdir } from 'node:fs/promises';
 import { extname } from 'node:path';
 import worker from '../worker/src/index.ts';
-import { CARD_CRON, NEWS_DISCOVERY_CRON, FEED_REFRESH_CRON } from '../worker/src/schedule.ts';
+import { vpsTriggers } from '../worker/src/schedule.ts';
 import { storage } from './storage.mjs';
 
 const origin = 'https://aster.chan179.com';
@@ -90,9 +90,7 @@ async function tick() {
   const scheduledTime = Date.now();
   const minute = new Date(scheduledTime).getUTCMinutes();
   if (minute === 0) db.exec('DELETE FROM aster_kv WHERE expires<=unixepoch()');
-  const jobs = [NEWS_DISCOVERY_CRON, CARD_CRON];
-  if ([0, 2].includes(minute % 5)) jobs.push(FEED_REFRESH_CRON);
-  for (const cron of jobs) {
+  for (const cron of vpsTriggers(minute)) {
     if (running.has(cron)) continue;
     running.add(cron);
     try {
