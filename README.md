@@ -31,4 +31,4 @@ make build
 
 Use a fresh PostgreSQL database. The migration command uses DATABASE_DIRECT_URL, while the API and scheduler use DATABASE_URL. Set these through the process environment and unset ASTER_DEMO. Run `make migrate` from the root, build with `make web`, then run `make api` and `make scheduler` separately. The scheduler fetches live data and may consume provider quotas. Use one scheduler instance. The migrator tracks applied filenames, so add new SQL files for future schema changes.
 
-See [architecture and runtime configuration](docs/architecture.md). Production provisioning, deployment, Infisical and Blend are outside this branch's local release. The original Aster implementation is available on main. No legacy data is imported.
+See [architecture and runtime configuration](docs/architecture.md). See [production deployment](deploy/compose/README.md) for the VPS installer and Infisical scopes. Blend integration is deferred. The previous implementation is in Git history at ee793df. No legacy data is imported.
