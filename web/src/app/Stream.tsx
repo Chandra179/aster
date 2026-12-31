@@ -1,5 +1,15 @@
+import ChoicePill from "./ChoicePill";
+import AdvancedFilters, { AppliedFilters } from "./AdvancedFilters";
+import { activeFilters, defaults, type Filters } from "./filters";
 import { useEffect, useState, useRef } from "react";
-import { ArrowUpRight, Bookmark, Check, EyeOff, Search } from "lucide-react";
+import {
+  ListFilter,
+  ArrowUpRight,
+  Bookmark,
+  Check,
+  EyeOff,
+  Search,
+} from "lucide-react";
 import { api } from "../api";
 import { matchesItem, contextLine, safeURL, toggle } from "../reader";
 import type { Item, Reader } from "../types";
@@ -11,7 +21,6 @@ type Props = {
   update: (r: Reader) => void;
   onSave: (i: Item) => void;
   signedIn: boolean;
-  more: boolean;
   settings: () => void;
   onSearch: (term: string) => void;
 };
@@ -222,6 +231,10 @@ function Card({ item, props }: { item: Item; props: Props }) {
   );
 }
 function List({
+  filters,
+  applyFilters,
+  open,
+  close,
   query,
   props,
   kind,
@@ -229,6 +242,10 @@ function List({
   feed,
   extra,
 }: {
+  filters: Filters;
+  applyFilters: (filters: Filters) => void;
+  open: boolean;
+  close: () => void;
   query: string;
   props: Props;
   kind: string;
@@ -240,11 +257,8 @@ function List({
   const [data, set] = useState<ResponseData>();
   const [pending, offer] = useState<ResponseData>();
   const [error, fail] = useState(false);
-  const [area, region] = useState(""),
-    [keyword, topic] = useState("");
+  const { area, keyword, status, sort } = filters;
   const [limit, more] = useState(10);
-  const [status, only] = useState("all"),
-    [sort, order] = useState("default");
   const [retry, again] = useState(0);
   const profile = JSON.stringify(reader.profile);
   useEffect(() => {
@@ -316,7 +330,15 @@ function List({
     );
   }
   const places = [
-    ...new Set((data?.items ?? []).map(place).filter(Boolean)),
+    ...new Set(
+      (mode === "saved"
+        ? reader.saved
+        : [...(data?.items ?? []), ...(data?.worth ?? [])]
+      )
+        .filter((i) => !kind || i.kind === kind)
+        .map(place)
+        .filter(Boolean),
+    ),
   ].sort();
   const visible = (i: Item) =>
     matchesItem(i, query) &&
@@ -345,79 +367,24 @@ function List({
         (+new Date(a.published) - +new Date(b.published)) *
         (sort === "oldest" ? 1 : -1),
     );
-  function markPage() {
-    const ids = new Set(items.slice(0, limit).map((i) => i.id));
-    props.update({
-      ...reader,
-      read:
-        status === "read"
-          ? reader.read.filter((id) => !ids.has(id))
-          : [...new Set([...reader.read, ...ids])].slice(-3000),
-    });
-  }
   return (
     <>
-      <div className="options" hidden={!props.more}>
-        {mode === "trending" && (
-          <div className="filters" style={{ marginTop: 16 }}>
-            <input
-              type="search"
-              placeholder="Filter by topic"
-              aria-label="Trending topic"
-              value={keyword}
-              onChange={(e) => topic(e.target.value)}
-            />
-            <select
-              aria-label="Source region or job location"
-              value={area}
-              onChange={(e) => region(e.target.value)}
-            >
-              <option value="">All source regions and locations</option>
-              {places.map((v) => (
-                <option key={v} value={v}>
-                  {v === "id" ? "Indonesia" : v}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-        <div className="row listbar">
-          <span>
-            {items.length} {items.length === 1 ? "item" : "items"}
-          </span>
-          <select
-            aria-label="Reading status"
-            value={status}
-            onChange={(e) => only(e.target.value)}
-          >
-            <option value="all">All items</option>
-            <option value="read">Read</option>
-            <option value="unread">Unread</option>
-          </select>
-          <select
-            aria-label="Sort"
-            value={sort}
-            onChange={(e) => order(e.target.value)}
-          >
-            <option value="default">Default order</option>
-            <option value="newest">Newest</option>
-            <option value="oldest">Oldest</option>
-          </select>
-          <button disabled={!items.length} onClick={markPage}>
-            Mark visible {status === "read" ? "unread" : "read"}
-          </button>
-          <label>
-            <input
-              type="checkbox"
-              checked={!!reader.autoRead}
-              onChange={(e) =>
-                props.update({ ...reader, autoRead: e.target.checked })
-              }
-            />{" "}
-            Read on scroll
-          </label>
-        </div>
-      </div>
+      {open && (
+        <AdvancedFilters
+          value={filters}
+          places={places}
+          close={close}
+          mode={mode}
+          autoRead={!!reader.autoRead}
+          apply={(next, auto) => {
+            applyFilters(next);
+            more(10);
+            if (auto !== !!reader.autoRead)
+              props.update({ ...reader, autoRead: auto });
+            close();
+          }}
+        />
+      )}
       {error && (
         <button className="note" onClick={() => again(retry + 1)}>
           Couldn’t refresh. Retry
@@ -451,13 +418,15 @@ function List({
         <p className="empty">
           {!data && mode !== "saved"
             ? "Gathering stories…"
-            : query
-              ? "No matching items."
-              : mode === "saved"
-                ? "Saved items will appear here."
-                : mode === "trending"
-                  ? "No measured trends yet. Check back after more observations."
-                  : "No matches yet. Try another topic or filter."}
+            : activeFilters(filters).length
+              ? "No items match these filters."
+              : query
+                ? "No matching items."
+                : mode === "saved"
+                  ? "Saved items will appear here."
+                  : mode === "trending"
+                    ? "No measured trends yet. Check back after more observations."
+                    : "No matches yet. Try another topic or filter."}
         </p>
       )}
       {!!worth.length && (
@@ -473,6 +442,8 @@ function List({
 }
 export default function Stream(props: Props) {
   const { mode, reader: r, update } = props;
+  const [filters, applyFilters] = useState(defaults);
+  const [open, setOpen] = useState(false);
   const [query, search] = useState(props.q);
   const [submitted, submit] = useState(props.q);
   const [kind, choose] = useState(""),
@@ -529,17 +500,30 @@ export default function Stream(props: Props) {
           />
         </form>
       )}
-      <div className="tabs">
-        {["", ...options].map((x) => (
-          <button
-            key={x}
-            aria-pressed={!feed && (kind || filter) === x}
-            onClick={() => pick(x)}
-          >
-            {x === "id" ? "Indonesia" : x || "All"}
-          </button>
-        ))}
+      <div className="quick-row">
+        <div className="tabs">
+          {["", ...options].map((x) => (
+            <ChoicePill
+              key={x}
+              selected={!feed && (kind || filter) === x}
+              onClick={() => pick(x)}
+            >
+              {x === "id" ? "Indonesia" : x || "All"}
+            </ChoicePill>
+          ))}
+        </div>
+        <button
+          className="icon filter-trigger"
+          aria-haspopup="dialog"
+          aria-label="Advanced filters"
+          title="Advanced filters"
+          data-active={activeFilters(filters).length > 0}
+          onClick={() => setOpen(true)}
+        >
+          <ListFilter size={19} />
+        </button>
       </div>
+      <AppliedFilters value={filters} change={applyFilters} />
       {(mode === "news" || mode === "social") && (
         <details className="subscriptions">
           <summary>Search and filters</summary>
@@ -662,6 +646,10 @@ export default function Stream(props: Props) {
         </details>
       )}
       <List
+        filters={filters}
+        applyFilters={applyFilters}
+        open={open}
+        close={() => setOpen(false)}
         key={JSON.stringify([kind, filter, feed, submitted, r.profile, extra])}
         query={mode === "explore" && submitted === query.trim() ? "" : query}
         extra={extra}

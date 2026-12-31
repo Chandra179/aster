@@ -1,5 +1,6 @@
+import ChoicePill from "./ChoicePill";
 import { useState, useEffect, useRef } from "react";
-import { Check, X } from "lucide-react";
+import { MapPin, Plus, X } from "lucide-react";
 import { toggle } from "../reader";
 import type { Profile } from "../types";
 const topics = [
@@ -32,108 +33,132 @@ export default function Preferences({
     node?.showModal();
     return () => node?.close();
   }, []);
+  const add = (list: string[], draft: string) => {
+    const value = draft.trim();
+    return value && !list.some((x) => x.toLowerCase() === value.toLowerCase())
+      ? [...list, value]
+      : list;
+  };
   return (
     <dialog
-      aria-label="Preferences"
+      aria-labelledby="feed-title"
       ref={modal}
       onCancel={close}
-      className="veil"
+      className="veil preferences"
     >
       <section className="setup">
-        <div className="row">
-          <span className="eyebrow">
-            {first ? "Welcome to Aster" : "Preferences"}
-          </span>
-          <button aria-label="Close" onClick={close}>
-            <X size={18} />
+        <header className="row">
+          <h2 id="feed-title">{first ? "Make Aster yours" : "Personalize"}</h2>
+          <button className="icon" aria-label="Close" onClick={close}>
+            <X size={19} />
           </button>
-        </div>
-        <h2>What matters to you?</h2>
-        <p>
-          Choose as much or as little as you like. You can edit this anytime.
-        </p>
-        {(["goals", "interests"] as const).map((field) => (
-          <div key={field}>
-            <h3>
-              {field === "goals"
-                ? "01   Current goals"
-                : "02   Topics you follow"}
-            </h3>
+        </header>
+        <div className="setup-body">
+          <fieldset>
+            <legend>Focus</legend>
             <div className="chips">
-              {(field === "goals"
-                ? ["Find work", "Learn", "Stay informed", "Follow markets"]
-                : [...new Set([...topics, ...p.interests])]
-              ).map((x) => (
-                <button
-                  key={x}
-                  aria-pressed={p[field].includes(x)}
-                  onClick={() => set({ ...p, [field]: toggle(p[field], x) })}
-                >
-                  {p[field].includes(x) && <Check size={13} />}
-                  {x}
-                </button>
-              ))}
+              {["Find work", "Learn", "Stay informed", "Follow markets"].map(
+                (goal) => (
+                  <ChoicePill
+                    key={goal}
+                    selected={p.goals.includes(goal)}
+                    onClick={() => set({ ...p, goals: toggle(p.goals, goal) })}
+                  >
+                    {goal}
+                  </ChoicePill>
+                ),
+              )}
             </div>
-          </div>
-        ))}
-        <form
-          className="line"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (custom.trim())
-              set({
-                ...p,
-                interests: [...new Set([...p.interests, custom.trim()])],
-              });
-            change("");
-          }}
-        >
-          <input
-            maxLength={80}
-            placeholder="Add a topic, company or role"
-            value={custom}
-            onChange={(e) => change(e.target.value)}
-          />
-          <button>Add</button>
-        </form>
-        <h3>03 Location</h3>
-        <input
-          value={p.location}
-          maxLength={80}
-          onChange={(e) => set({ ...p, location: e.target.value })}
-          placeholder="City or region (optional)"
-        />
-        {!first && (
-          <>
-            <h3>Muted sources and words</h3>
+          </fieldset>
+          <fieldset>
+            <legend>Interests</legend>
             <div className="chips">
-              {p.muted.map((x) => (
-                <button
+              {[
+                ...new Set([...topics, ...profile.interests, ...p.interests]),
+              ].map((x) => (
+                <ChoicePill
                   key={x}
-                  onClick={() => set({ ...p, muted: toggle(p.muted, x) })}
+                  selected={p.interests.includes(x)}
+                  onClick={() =>
+                    set({ ...p, interests: toggle(p.interests, x) })
+                  }
                 >
-                  {x} ×
-                </button>
+                  {x}
+                </ChoicePill>
               ))}
             </div>
             <form
-              className="line"
+              className="entry"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (mute.trim())
-                  set({ ...p, muted: [...new Set([...p.muted, mute.trim()])] });
-                setMute("");
+                set({ ...p, interests: add(p.interests, custom) });
+                change("");
               }}
             >
+              <Plus size={16} />
               <input
-                placeholder="Keyword or source"
-                value={mute}
-                onChange={(e) => setMute(e.target.value)}
+                aria-label="Custom topic"
+                maxLength={80}
+                placeholder="Add a topic, company or role"
+                value={custom}
+                onChange={(e) => change(e.target.value)}
               />
-              <button>Mute</button>
+              <button disabled={!custom.trim()}>Add</button>
             </form>
-          </>
-        )}
+          </fieldset>
+          <label htmlFor="place">
+            Location <span>Optional</span>
+          </label>
+          <p id="place-help">
+            Prioritize local jobs and updates that mention this area.
+          </p>
+          <div className="entry place">
+            <MapPin size={17} />
+            <input
+              id="place"
+              aria-describedby="place-help"
+              value={p.location}
+              maxLength={80}
+              onChange={(e) => set({ ...p, location: e.target.value })}
+              placeholder="City or region"
+            />
+          </div>
+          {!first && (
+            <fieldset className="muted">
+              <legend>Muted words and sources</legend>
+              <div className="chips">
+                {p.muted.map((x) => (
+                  <button
+                    key={x}
+                    aria-label={"Unmute " + x}
+                    onClick={() => set({ ...p, muted: toggle(p.muted, x) })}
+                  >
+                    {x}
+                    <X size={13} />
+                  </button>
+                ))}
+              </div>
+              <form
+                className="entry"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  set({ ...p, muted: add(p.muted, mute) });
+                  setMute("");
+                }}
+              >
+                <Plus size={16} />
+                <input
+                  aria-label="Mute keyword or source"
+                  maxLength={80}
+                  placeholder="Add a keyword or source"
+                  value={mute}
+                  onChange={(e) => setMute(e.target.value)}
+                />
+                <button disabled={!mute.trim()}>Mute</button>
+              </form>
+            </fieldset>
+          )}
+        </div>
         <div className="row foot">
           <button onClick={close}>{first ? "Skip for now" : "Cancel"}</button>
           <button
@@ -142,13 +167,12 @@ export default function Preferences({
               apply({
                 ...p,
                 location: p.location.trim(),
-                interests: custom.trim()
-                  ? [...new Set([...p.interests, custom.trim()])]
-                  : p.interests,
+                interests: add(p.interests, custom),
+                muted: add(p.muted, mute),
               })
             }
           >
-            {first ? "See my briefing" : "Save preferences"}
+            {first ? "See my briefing" : "Save changes"}
           </button>
         </div>
       </section>

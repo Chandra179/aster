@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { Ellipsis, Moon, SlidersHorizontal, Sun } from "lucide-react";
+import { Moon, SlidersHorizontal, Sun } from "lucide-react";
 import { api, type Session } from "../api";
 
 const destinations = [
@@ -12,8 +12,6 @@ const destinations = [
 type Props = {
   session: Session;
   saved: number;
-  more: boolean;
-  setMore: (v: boolean) => void;
   settings: () => void;
   warn: (m: string) => void;
   special: boolean;
@@ -21,8 +19,6 @@ type Props = {
 export default function ReaderHeader({
   session,
   saved,
-  more,
-  setMore,
   settings,
   warn,
   special,
@@ -41,11 +37,39 @@ export default function ReaderHeader({
     <>
       <header className="mast">
         <div className="width row">
-          <Link className="wordmark" to="/" onClick={() => setMore(false)}>
+          <Link className="wordmark" to="/">
             <img src="/assets/favicon.svg" width="25" height="25" alt="" />
             Aster
           </Link>
-          <button className="icon" onClick={settings} aria-label="Preferences">
+          <div className="account">
+            {session.signedIn ? (
+              <button
+                title={"Sign out · " + session.name}
+                onClick={async () => {
+                  try {
+                    await api("auth/logout", {});
+                    location.reload();
+                  } catch {
+                    warn("Sign out failed. Reload and try again.");
+                  }
+                }}
+              >
+                Sign out
+              </button>
+            ) : session.enabled ? (
+              <a title="Sign in with Google" href="/api/v1/auth/google">
+                Sign in
+              </a>
+            ) : (
+              <span>{session.demo ? "Demo" : "Guest"}</span>
+            )}
+          </div>
+          <button
+            className="icon"
+            onClick={settings}
+            aria-label="Personalize your feed"
+            title="Personalize your feed"
+          >
             <SlidersHorizontal size={19} />
           </button>
           <button
@@ -64,7 +88,6 @@ export default function ReaderHeader({
               key={href}
               to={href}
               onClick={() => {
-                setMore(false);
                 window.scrollTo(0, 0);
               }}
             >
@@ -72,49 +95,7 @@ export default function ReaderHeader({
               {href === "/saved" && saved > 0 && <small>{saved}</small>}
             </NavLink>
           ))}
-          <button
-            className="icon"
-            aria-label="More options"
-            aria-expanded={more}
-            aria-controls="reader-menu"
-            onClick={() => setMore(!more)}
-          >
-            <Ellipsis size={22} />
-          </button>
         </nav>
-        <div id="reader-menu" hidden={!more}>
-          <div className="menurow">
-            <strong>Browse</strong>
-            {["news", "social", "jobs", "books"].map((x) => (
-              <Link key={x} to={"/" + x} onClick={() => setMore(false)}>
-                {x}
-              </Link>
-            ))}
-          </div>
-          <div className="menurow">
-            <button onClick={settings}>Preferences</button>
-            {session.signedIn ? (
-              <button
-                onClick={async () => {
-                  try {
-                    await api("auth/logout", {});
-                    location.reload();
-                  } catch {
-                    warn("Sign out failed. Reload and try again.");
-                  }
-                }}
-              >
-                Sign out · {session.name}
-              </button>
-            ) : session.enabled ? (
-              <a href="/api/v1/auth/google">Sign in with Google</a>
-            ) : (
-              <span>
-                {session.demo ? "Demo · Sample data" : "Guest · On this device"}
-              </span>
-            )}
-          </div>
-        </div>
         {special && (
           <div className="row subnav">
             <Link to="/explore">← Explore</Link>

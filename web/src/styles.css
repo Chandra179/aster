@@ -53,7 +53,6 @@ button:disabled {
   border-bottom: 1px solid var(--line);
 }
 .row,
-.menurow,
 .views,
 .wordmark,
 .tabs,
@@ -125,10 +124,6 @@ button:disabled {
   margin-top: 7px;
   font-weight: 400;
 }
-.views button {
-  margin-left: auto;
-}
-.menurow,
 .listbar {
   flex-wrap: wrap;
   gap: 14px;
@@ -136,12 +131,7 @@ button:disabled {
   font-size: 13px;
   padding: 10px 0;
 }
-.menurow:first-child {
-  border-top: 1px solid var(--line);
-}
-.menurow a,
 .subnav a,
-.menurow button,
 .more button,
 .more a,
 .listbar button,
@@ -149,20 +139,8 @@ button:disabled {
 .subscriptions a {
   color: var(--accent);
 }
-.menurow a,
 .subnav span {
   text-transform: capitalize;
-}
-.menurow strong {
-  color: var(--ink);
-  font-weight: 550;
-}
-.menurow span {
-  margin-left: auto;
-}
-#reader-menu {
-  margin-bottom: 14px;
-  border-bottom: 1px solid var(--line);
 }
 .subnav {
   font-size: 14px;
@@ -325,7 +303,6 @@ input::placeholder {
   vertical-align: middle;
 }
 .more a:hover,
-.menurow a:hover,
 .storyfoot button:hover {
   text-decoration: underline;
 }
@@ -343,8 +320,7 @@ input::placeholder {
   color: var(--ink);
 }
 .stream h2,
-.suggest h3,
-.setup h3 {
+.suggest h3 {
   font-weight: 600;
   margin: 22px 0 10px;
   font-size: 15px;
@@ -371,7 +347,6 @@ input::placeholder {
   font-size: 14px;
   height: 40px;
 }
-.options,
 .subscriptions {
   border-bottom: 1px solid var(--line);
   padding: 10px 0;
@@ -430,34 +405,6 @@ footer {
 .veil::backdrop {
   background: rgb(10 10 14/0.32);
   backdrop-filter: blur(3px);
-}
-.setup {
-  padding: clamp(20px, 4vw, 34px);
-}
-.setup h2 {
-  font-size: 24px;
-  font-weight: 630;
-  letter-spacing: -0.6px;
-  margin: 10px 0 5px;
-}
-.eyebrow,
-.setup p {
-  font-size: 14px;
-  color: var(--sub);
-}
-.setup .line {
-  margin-top: 12px;
-}
-.setup input {
-  height: 42px;
-}
-.foot {
-  margin-top: 22px;
-  font-size: 14px;
-}
-.primary {
-  text-transform: none;
-  min-height: 42px;
 }
 .specialist:has(.aj, .bk-browser) {
   max-width: 980px;
@@ -543,5 +490,349 @@ footer {
   .tabs button {
     padding-inline: 7px;
     font-size: 12px;
+  }
+}
+
+.account,
+.browse,
+.suggest summary {
+  font-size: 14px;
+  color: var(--sub);
+  font-weight: 500;
+}
+.account a:hover,
+.account button:hover,
+.browse a:hover {
+  color: var(--accent);
+}
+.browse {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.browse {
+  margin: 0 0 16px;
+  font-size: 13px;
+}
+.browse a {
+  color: var(--ink);
+}
+.suggest summary {
+  margin-bottom: 6px;
+}
+.veil {
+  padding: 0;
+  box-shadow: 0 14px 70px #0002;
+  overflow: hidden;
+}
+.setup {
+  display: flex;
+  flex-direction: column;
+  max-height: min(92dvh, calc(100dvh - 2em));
+  --gutter: clamp(18px, 5vw, 28px);
+  --tint: color-mix(in srgb, var(--accent) 8%, var(--paper));
+}
+.setup header,
+.setup .foot {
+  flex: none;
+  padding: 14px var(--gutter);
+}
+.setup header {
+  padding-bottom: 3px;
+}
+.setup header button {
+  margin-right: -8px;
+}
+.setup h2 {
+  font-size: 21px;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -0.55px;
+}
+.setup-body {
+  padding: 0 var(--gutter) 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.setup-body p,
+.foot {
+  font-size: 14px;
+  color: var(--sub);
+}
+.setup fieldset {
+  min-width: 0;
+}
+.setup legend,
+.setup label {
+  display: block;
+  padding: 0 0 9px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.setup fieldset,
+.setup label,
+.muted {
+  margin-top: 21px;
+}
+.setup label span {
+  color: var(--sub);
+  font-size: 12px;
+  font-weight: 400;
+  margin-left: 5px;
+}
+.setup .chips button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.setup .chips svg {
+  flex: none;
+  color: var(--sub);
+}
+.setup .chips {
+  gap: 7px;
+}
+.setup .chips button {
+  min-height: 34px;
+  padding: 6px 11px;
+  max-width: 100%;
+}
+.preferences {
+  width: min(570px, 94vw);
+}
+.preferences .setup-body {
+  padding-bottom: 28px;
+}
+.preferences fieldset,
+.preferences label {
+  margin-top: clamp(24px, 3.5dvh, 32px);
+}
+.preferences fieldset:first-child {
+  margin-top: 18px;
+}
+.preferences legend,
+.preferences label {
+  font-size: 16px;
+  padding-bottom: 12px;
+}
+.preferences .chips {
+  gap: 10px;
+}
+.preferences .chips button {
+  padding: 8px 14px;
+  border: 0;
+  background: var(--soft);
+  gap: 5px;
+}
+:is(.setup .chips, .quick-row .tabs) button.choice-pill {
+  display: grid;
+  place-items: center;
+  gap: 0;
+  border: 0;
+  background: var(--soft);
+  color: var(--ink);
+  box-shadow: none;
+}
+.choice-pill span {
+  grid-area: 1 / 1;
+}
+.choice-pill span[aria-hidden] {
+  visibility: hidden;
+  font-weight: 600;
+}
+:is(.setup .chips, .quick-row .tabs) .choice-pill[aria-pressed="false"]:hover {
+  background: var(--line);
+}
+:is(.setup .chips, .quick-row .tabs) .choice-pill[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 10%, var(--paper));
+  color: var(--accent);
+  font-weight: 600;
+}
+.preferences .entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sub);
+  border-bottom: 1px solid var(--line);
+  margin-top: 12px;
+}
+.preferences .entry svg {
+  flex: none;
+}
+.preferences .entry:focus-within {
+  border-color: var(--accent);
+}
+.preferences .entry input {
+  border: 0;
+  padding: 0;
+  color: var(--ink);
+  background: transparent;
+  height: 40px;
+  font-size: 14px;
+  outline: none;
+}
+.preferences .entry button {
+  padding: 7px 2px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.preferences .entry button:disabled {
+  display: none;
+}
+#place-help {
+  margin-top: -6px;
+  font-size: 13px;
+}
+.preferences .chips:empty + .entry {
+  margin-top: 0;
+}
+@media (pointer: coarse) {
+  .preferences .chips button,
+  .preferences .entry input,
+  .preferences .entry button {
+    min-height: 42px;
+  }
+}
+.setup .foot {
+  border-top: 1px solid var(--line);
+}
+.foot button {
+  min-height: 42px;
+}
+.setup .primary {
+  border-radius: 10px;
+  text-transform: none;
+  padding-inline: 20px;
+}
+.setup .primary:hover {
+  opacity: 0.86;
+}
+@media (max-width: 480px) {
+  .preferences .entry input {
+    font-size: 16px;
+  }
+  .setup h2 {
+    font-size: 19px;
+  }
+  .browse {
+    gap: 9px;
+  }
+  .browse span {
+    display: none;
+  }
+}
+.quick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+}
+.quick-row .tabs {
+  min-width: 0;
+  flex: 1;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border: 0;
+  padding: 2px;
+}
+.quick-row .tabs button {
+  flex: none;
+}
+.quick-row .tabs button:focus-visible {
+  outline-offset: -2px;
+}
+.filter-trigger {
+  margin-right: -7px;
+  border: 0;
+}
+.filter-trigger[data-active="true"],
+.applied button:not(.clear-all) {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--paper));
+}
+.applied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.applied button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 99px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.applied svg {
+  flex: none;
+}
+.clear-all {
+  color: var(--sub);
+}
+.clear-all:hover {
+  text-decoration: underline;
+}
+.filter-modal {
+  width: min(440px, 94vw);
+}
+.filter-modal fieldset:first-child {
+  margin-top: 10px;
+}
+.filter-modal .chips button {
+  min-height: 39px;
+  padding: 7px 15px;
+  font-size: 14px;
+}
+.filter-modal select {
+  width: 100%;
+  height: 42px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.setup label.reading-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.reading-tools input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+@media (max-width: 480px) {
+  .quick-row {
+    gap: 4px;
+  }
+  .quick-row .tabs button {
+    padding-inline: clamp(6px, 2vw, 10px);
+    font-size: 13px;
+  }
+  .filter-modal .chips button {
+    font-size: 13px;
+    padding-inline: 10px;
+  }
+  .filter-modal .chips {
+    gap: 5px;
   }
 }

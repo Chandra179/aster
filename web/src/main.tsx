@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
+import {
+  BrowserRouter,
+  Link,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import { Check, X } from "lucide-react";
 import ReaderHeader from "./app/ReaderHeader";
 import { loadReader } from "./api";
@@ -45,20 +50,12 @@ export default function App({
     settings(false);
   }
   const proposed = suggestions(r);
-  const [more, setMore] = useState(false);
   const special = ["news", "social", "jobs", "books"].includes(mode);
   return (
-    <div
-      className="shell"
-      onKeyDown={(e) => {
-        if (e.key === "Escape") setMore(false);
-      }}
-    >
+    <div className="shell">
       <ReaderHeader
         session={session}
         saved={r.saved.length}
-        more={more}
-        setMore={setMore}
         settings={() => settings(true)}
         warn={warn}
         special={special}
@@ -98,9 +95,19 @@ export default function App({
             {message}
           </div>
         )}
-        {mode === "home" && more && proposed.length > 0 && (
-          <div className="suggest">
-            <h3>Interested in these?</h3>
+        {mode === "explore" && (
+          <nav className="browse" aria-label="Category tools">
+            <span>Browse</span>
+            {["News", "Social", "Jobs", "Books"].map((label) => (
+              <Link key={label} to={"/" + label.toLowerCase()}>
+                {label} ↗
+              </Link>
+            ))}
+          </nav>
+        )}
+        {mode === "home" && proposed.length > 0 && (
+          <details className="suggest">
+            <summary>Suggested topics ({proposed.length})</summary>
             <p>Based on repeated searches and saves.</p>
             {proposed.map((x) => (
               <div key={x} className="row">
@@ -129,7 +136,7 @@ export default function App({
                 </button>
               </div>
             ))}
-          </div>
+          </details>
         )}
         {mode === "jobs" ? (
           <Jobs saved={r.saved} onSave={onSave} onSearch={rememberSearch} />
@@ -138,7 +145,6 @@ export default function App({
         ) : (
           <Stream
             key={mode + q}
-            more={more}
             onSearch={rememberSearch}
             settings={() => settings(true)}
             mode={mode}
