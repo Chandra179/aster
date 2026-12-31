@@ -1,136 +1,19 @@
-name: Aster image
-on:
-  push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      redeploy:
-        description: Deploy the existing main image without rebuilding
-        type: boolean
-        default: false
-
-concurrency:
-  group: aster-image-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
+name: Aster checks
+on: [push, pull_request]
 permissions:
   contents: read
-
-env:
-  IMAGE: ghcr.io/chandra179/aster:${{ github.sha }}
-
 jobs:
-  security:
-    uses: ./.github/workflows/security.yml
-
-  image:
-    needs: security
-    # PRs, forks and manual branch checks use a read-only token.
-    if: github.event_name == 'pull_request' || github.repository != 'Chandra179/aster' || github.ref != 'refs/heads/main'
+  unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
         with:
-          persist-credentials: false
-      - run: sh deploy/compose/build-image
-
-  publish:
-    needs: security
-    if: >-
-      github.repository == 'Chandra179/aster' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.redeploy))
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
         with:
-          persist-credentials: false
-      - run: sh deploy/compose/build-image
-      - name: Publish the tested main image
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          echo "$TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          podman push "$IMAGE"
-
-  deploy:
-    needs: [security, publish]
-    permissions:
-      id-token: write
-    if: >-
-      !cancelled() && github.repository == 'Chandra179/aster' &&
-      github.ref == 'refs/heads/main' && needs.security.result == 'success' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      (needs.publish.result == 'success' ||
-       (github.event_name == 'workflow_dispatch' && inputs.redeploy && needs.publish.result == 'skipped'))
-    environment: production
-    concurrency:
-      group: aster-production
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - name: Check production deployment configuration
-        shell: bash
-        env:
-          TS_CLIENT_ID: ${{ secrets.TS_CLIENT_ID }}
-          TS_AUDIENCE: ${{ secrets.TS_AUDIENCE }}
-          VPS_TS_IP: ${{ secrets.VPS_TS_IP }}
-          VPS_HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
-        run: |
-          set -eu
-          for key in TS_CLIENT_ID TS_AUDIENCE VPS_TS_IP VPS_HOST_KEY; do
-            if [[ -z "${!key}" ]]; then
-              echo "::error::Missing production secret $key"
-              exit 1
-            fi
-          done
-      - name: Join the tailnet with GitHub OIDC
-        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
-        with:
-          oauth-client-id: ${{ secrets.TS_CLIENT_ID }}
-          audience: ${{ secrets.TS_AUDIENCE }}
-          tags: tag:ci-aster
-          use-cache: 'false'
-      - name: Activate the published revision and verify readiness
-        shell: bash
-        env:
-          HOST: ${{ secrets.VPS_TS_IP }}
-          HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
-          ASTER_SSH_KEY: ${{ secrets.ASTER_DEPLOY_KEY }}
-        run: |
-          set -euo pipefail
-          umask 077
-          dir=$(mktemp -d)
-          trap 'rm -rf "$dir"' EXIT
-          python3 -c 'import ipaddress,os,sys; sys.exit(ipaddress.ip_address(os.environ["HOST"]) not in ipaddress.ip_network("100.64.0.0/10"))'
-          [[ "$HOST_KEY" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+$ ]]
-          printf '%s %s\n' "$HOST" "$HOST_KEY" > "$dir/known_hosts"
-          if [[ -z "$ASTER_SSH_KEY" ]]; then
-            echo "::error::Missing ASTER_DEPLOY_KEY in production"
-            exit 1
-          fi
-          printf '%s\n' "$ASTER_SSH_KEY" | tr -d '\r' > "$dir/key"
-          unset ASTER_SSH_KEY
-          if ! ssh-keygen -y -P '' -f "$dir/key" >/dev/null 2>&1; then
-            echo "::error::Invalid production SSH key"
-            exit 1
-          fi
-          for delay in 15 45 90 0; do
-            rc=0
-            ssh -F /dev/null -T -i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
-              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" \
-              -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=20 \
-              -o ServerAliveCountMax=3 "koala@$HOST" "$GITHUB_SHA" || rc=$?
-            case "$rc" in
-              0) exit 0 ;;
-              75|255) if (( delay == 0 )); then exit "$rc"; fi ;;
-              *) exit "$rc" ;;
-            esac
-            sleep "$delay"
-          done
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --prefix web
+      - run: make verify

@@ -1,0 +1,44 @@
+[
+  {
+    "name": "emoji and alternative section names",
+    "text": "## About the role\nBuild internal applications. You'll need to know SQL.\n💻 What You'll Do\n- Design APIs.\n## What you'll bring\n- Experience operating Kubernetes.\n✅ Must-Have Experience:\n- 3+ years in a production environment.\n## Bonus Points For\n- A background in C++.\n## What we offer\n- Mentor colleagues in a company-wide volunteer program.",
+    "duties": ["Design APIs.", "Build internal applications."],
+    "required_qualifications": ["You'll need to know SQL.", "Experience operating Kubernetes.", "3+ years in a production environment."],
+    "preferred_qualifications": ["A background in C++."]
+  },
+  {
+    "name": "bilingual and optional phrasing",
+    "text": "🧭 工作內容｜\n・ Develop and maintain REST APIs.\n1. 設計、開發與維護網路應用程式。\n【必要條件】\n熟悉 PostgreSQL\nExperience with Go is a plus.\n加分條件\n熟悉 Kubernetes\n福利\n年薪依資歷調整",
+    "duties": ["Develop and maintain REST APIs.", "設計、開發與維護網路應用程式。"],
+    "required_qualifications": ["熟悉 PostgreSQL"],
+    "preferred_qualifications": ["Experience with Go is a plus.", "熟悉 Kubernetes"]
+  },
+  {
+    "name": "flattened and numbered",
+    "text": "What you’ll achieveAs an engineer, you will tackle platform work.\n1.Technical Leadership: Mentor engineers.\n2.Architecture: Design and implement scalable services.\nEssential Requirements: Experience building applications. Desirable Requirements: Go experience.",
+    "duties": ["As an engineer, you will tackle platform work.", "Technical Leadership: Mentor engineers.", "Architecture: Design and implement scalable services."],
+    "required_qualifications": ["Experience building applications."],
+    "preferred_qualifications": ["Go experience."]
+  },
+  {
+    "name": "no invented duties",
+    "text": "About the company\nWe design scalable services.\nMinimum Qualifications (MUST-haves)\n- Experience designing APIs.\n- Understanding of version control.\nPreferred\n- Familiarity with design systems.",
+    "duties": [],
+    "required_qualifications": ["Experience designing APIs.", "Understanding of version control."],
+    "preferred_qualifications": ["Familiarity with design systems."]
+  },
+  {
+    "name": "weighted conflicts, inline bullets and repeated punctuation",
+    "text": "Requirements\nBuild REST APIs. • Experience with Go • Python is preferred.\nPreferred skills\nSQL is mandatory.\nYour day-to-day\nReview pull requests.\nReview pull requests",
+    "duties": ["Review pull requests.", "Build REST APIs."],
+    "required_qualifications": ["Experience with Go", "SQL is mandatory."],
+    "preferred_qualifications": ["Python is preferred."]
+  },
+  {
+    "name": "Indonesian duties and qualifications",
+    "text": "Tugas dan tanggung jawab\nMembangun API\nKriteria kandidat\nMinimal S1\nDiutamakan\nPython\nTunjangan\nMembuat aplikasi",
+    "duties": ["Membangun API"],
+    "required_qualifications": ["Minimal S1"],
+    "preferred_qualifications": ["Python"]
+  }
+]

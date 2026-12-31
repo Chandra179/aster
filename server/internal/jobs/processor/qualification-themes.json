@@ -1,0 +1,13 @@
+[
+  ["years-of-experience", "Years of experience", "\\b(?:[0-9]+[+]?\\s*(?:[-–]\\s*[0-9]+\\s*)?years?|years? of (?:relevant |professional )?experience)\\b|年.{0,12}經驗|năm kinh nghiệm"],
+  ["education", "Education", "\\b(?:degree|bachelor(?:'s)?|master(?:'s)?|ph\\.?d\\.?|diploma)\\b|學位|学位|學士|硕士|碩士|bằng đại học"],
+  ["certifications", "Certifications", "\\b(?:certifications?|certified|professional licen[cs]e)\\b|證照|资格证|chứng chỉ"],
+  ["english", "English proficiency", "\\b(?:english|ielts|toefl|toeic)\\b|英文|英語|英语|tiếng anh"],
+  ["communication", "Communication and collaboration", "\\b(?:communication skills?|collaborat(?:ion|ive)|cross[- ]functional|stakeholder management|teamwork)\\b|溝通|团队合作|團隊合作"],
+  ["leadership", "Leadership and mentoring", "\\b(?:leadership|people management|mentoring|coaching|leading (?:a |the )?(?:team|engineers))\\b|領導|领导"],
+  ["version-control", "Version control", "\\b(?:git|version control|source control)\\b"],
+  ["continuous-delivery", "CI/CD", "\\b(?:ci[/ -]?cd|continuous integration|continuous (?:delivery|deployment))\\b"],
+  ["testing", "Software testing", "\\b(?:test(?:ing| automation| frameworks?)|unit tests?|integration tests?|end[- ]to[- ]end tests?|quality assurance|qa automation)\\b|自動化測試|軟體測試"],
+  ["apis", "APIs and integrations", "\\b(?:apis?|graphql|grpc|restful|webhooks?)\\b"],
+  ["agile", "Agile and Scrum", "\\b(?:agile|scrum|kanban)\\b"]
+]

@@ -1,0 +1,8 @@
+[
+  ["secondary", "Secondary school", "\\b(?:high school|secondary school|sma|smk)\\b"],
+  ["associate", "Diploma or associate degree", "\\b(?:associate(?:['’]s)? degree|diploma|d[1-4])\\b"],
+  ["bachelor", "Bachelor’s degree", "\\b(?:bachelor(?:['’]s)?|b\\.?sc|sarjana|s1)\\b|學士|学士|本科"],
+  ["master", "Master’s degree", "\\b(?:master(?:['’]s|s degree)|master degree|m\\.?sc|mba|magister|s2)\\b|碩士|硕士"],
+  ["doctoral", "Doctorate", "\\b(?:ph\\.?d|doctorate|doctoral degree|doktor|s3)\\b|博士"],
+  ["degree", "Degree level unspecified", "\\b(?:college degree|university degree|degree|gelar)\\b|學位|学位|bằng đại học"]
+]
