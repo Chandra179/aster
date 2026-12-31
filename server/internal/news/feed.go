@@ -84,6 +84,22 @@ var client = &http.Client{
 
 type validators struct{ ETag, Modified string }
 
+type feedStatus int
+
+func (s feedStatus) Error() string { return fmt.Sprintf("feed status %d", int(s)) }
+
+func retryableFeedError(err error) bool {
+	if errors.Is(err, invalid) || errors.Is(err, context.Canceled) {
+		return false
+	}
+	var status feedStatus
+	if errors.As(err, &status) {
+		return status == 502 || status == 503 || status == 504
+	}
+	var network net.Error
+	return errors.As(err, &network) && network.Timeout() || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
 func fetch(ctx context.Context, s source, v validators) ([]content.Item, validators, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", s.FeedURL, nil)
 	if err != nil || !validFeed(req.URL) {
@@ -105,7 +121,7 @@ func fetch(ctx context.Context, s source, v validators) ([]content.Item, validat
 		return nil, v, nil
 	}
 	if res.StatusCode != 200 {
-		return nil, v, fmt.Errorf("feed status %d", res.StatusCode)
+		return nil, v, feedStatus(res.StatusCode)
 	}
 	const maxBody = 2 << 20
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))

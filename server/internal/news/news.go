@@ -115,6 +115,15 @@ func (s *service) Refresh(ctx context.Context) error {
 }
 func (s *service) ingest(ctx context.Context, f source, old validators) error {
 	items, v, err := fetch(ctx, f, old)
+	// Only retry public downloads. Never replay a database batch or private URL.
+	if retryableFeedError(err) {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+		items, v, err = fetch(ctx, f, old)
+	}
 	if err != nil {
 		return err
 	}
