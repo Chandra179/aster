@@ -1,0 +1,744 @@
+[
+  {
+    "name": "BBC News · World",
+    "outlet": "BBC News",
+    "section": "World",
+    "country": "United Kingdom",
+    "siteUrl": "https://www.bbc.com/news/world",
+    "lane": "news",
+    "feedUrl": "https://feeds.bbci.co.uk/news/world/rss.xml"
+  },
+  {
+    "name": "BBC News · Business",
+    "outlet": "BBC News",
+    "section": "Economy",
+    "country": "United Kingdom",
+    "siteUrl": "https://www.bbc.com/news/business",
+    "lane": "news",
+    "feedUrl": "https://feeds.bbci.co.uk/news/business/rss.xml"
+  },
+  {
+    "name": "The Guardian · World",
+    "outlet": "The Guardian",
+    "section": "World",
+    "country": "United Kingdom",
+    "siteUrl": "https://www.theguardian.com/world",
+    "lane": "news",
+    "feedUrl": "https://www.theguardian.com/world/rss"
+  },
+  {
+    "name": "The Guardian · Business",
+    "outlet": "The Guardian",
+    "section": "Economy",
+    "country": "United Kingdom",
+    "siteUrl": "https://www.theguardian.com/business",
+    "lane": "news",
+    "feedUrl": "https://www.theguardian.com/business/rss"
+  },
+  {
+    "name": "The New York Times · World",
+    "outlet": "The New York Times",
+    "section": "World",
+    "country": "United States",
+    "siteUrl": "https://www.nytimes.com/section/world",
+    "noSummary": true,
+    "lane": "news",
+    "feedUrl": "https://rss.nytimes.com/services/xml/rss/nyt/World.xml"
+  },
+  {
+    "name": "The New York Times · Business",
+    "outlet": "The New York Times",
+    "section": "Economy",
+    "country": "United States",
+    "siteUrl": "https://www.nytimes.com/section/business",
+    "noSummary": true,
+    "lane": "news",
+    "feedUrl": "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml"
+  },
+  {
+    "name": "The New York Times · Economy",
+    "outlet": "The New York Times",
+    "section": "Economy",
+    "country": "United States",
+    "siteUrl": "https://www.nytimes.com/section/business/economy",
+    "noSummary": true,
+    "lane": "news",
+    "feedUrl": "https://rss.nytimes.com/services/xml/rss/nyt/Economy.xml"
+  },
+  {
+    "name": "Al Jazeera",
+    "outlet": "Al Jazeera",
+    "section": "World",
+    "country": "Qatar",
+    "siteUrl": "https://www.aljazeera.com/",
+    "lane": "news",
+    "feedUrl": "https://www.aljazeera.com/xml/rss/all.xml"
+  },
+  {
+    "name": "France 24",
+    "outlet": "France 24",
+    "section": "World",
+    "country": "France",
+    "siteUrl": "https://www.france24.com/en/",
+    "lane": "news",
+    "feedUrl": "https://www.france24.com/en/rss"
+  },
+  {
+    "name": "Sky News · World",
+    "outlet": "Sky News",
+    "section": "World",
+    "country": "United Kingdom",
+    "siteUrl": "https://news.sky.com/world",
+    "lane": "news",
+    "feedUrl": "https://feeds.skynews.com/feeds/rss/world.xml"
+  },
+  {
+    "name": "Sky News · Business",
+    "outlet": "Sky News",
+    "section": "Economy",
+    "country": "United Kingdom",
+    "siteUrl": "https://news.sky.com/business",
+    "lane": "news",
+    "feedUrl": "https://feeds.skynews.com/feeds/rss/business.xml"
+  },
+  {
+    "name": "CBS News · World",
+    "outlet": "CBS News",
+    "section": "World",
+    "country": "United States",
+    "siteUrl": "https://www.cbsnews.com/world/",
+    "lane": "news",
+    "feedUrl": "https://www.cbsnews.com/latest/rss/world"
+  },
+  {
+    "name": "CNBC",
+    "outlet": "CNBC",
+    "section": "Economy",
+    "country": "United States",
+    "siteUrl": "https://www.cnbc.com/",
+    "lane": "news",
+    "feedUrl": "https://www.cnbc.com/id/100003114/device/rss/rss.html"
+  },
+  {
+    "name": "MarketWatch",
+    "outlet": "MarketWatch",
+    "section": "Economy",
+    "country": "United States",
+    "siteUrl": "https://www.marketwatch.com/",
+    "lane": "news",
+    "feedUrl": "https://feeds.content.dowjones.io/public/rss/mw_topstories"
+  },
+  {
+    "name": "The Economist · Finance and economics",
+    "outlet": "The Economist",
+    "section": "Economy",
+    "country": "United Kingdom",
+    "siteUrl": "https://www.economist.com/finance-and-economics",
+    "lane": "news",
+    "feedUrl": "https://www.economist.com/finance-and-economics/rss.xml"
+  },
+  {
+    "name": "Politico",
+    "outlet": "Politico",
+    "section": "Politics",
+    "country": "United States",
+    "siteUrl": "https://www.politico.com/politics",
+    "lane": "news",
+    "feedUrl": "https://rss.politico.com/politics-news.xml"
+  },
+  {
+    "name": "Xinhua",
+    "outlet": "Xinhua",
+    "section": "Asia",
+    "country": "China",
+    "siteUrl": "https://www.xinhuanet.com/english/",
+    "trust": "state",
+    "lane": "news",
+    "feedUrl": "https://www.xinhuanet.com/english/rss/chinarss.xml"
+  },
+  {
+    "name": "South China Morning Post",
+    "outlet": "South China Morning Post",
+    "section": "Asia",
+    "country": "Hong Kong",
+    "siteUrl": "https://www.scmp.com/",
+    "lane": "news",
+    "feedUrl": "https://www.scmp.com/rss/91/feed"
+  },
+  {
+    "name": "The Japan Times",
+    "outlet": "The Japan Times",
+    "section": "Asia",
+    "country": "Japan",
+    "siteUrl": "https://www.japantimes.co.jp/",
+    "lane": "news",
+    "feedUrl": "https://www.japantimes.co.jp/feed/"
+  },
+  {
+    "name": "Yonhap",
+    "outlet": "Yonhap",
+    "section": "Asia",
+    "country": "South Korea",
+    "siteUrl": "https://en.yna.co.kr/",
+    "lane": "news",
+    "feedUrl": "https://en.yna.co.kr/RSS/national.xml"
+  },
+  {
+    "name": "CNA",
+    "outlet": "CNA",
+    "section": "Asia",
+    "country": "Singapore",
+    "siteUrl": "https://www.channelnewsasia.com/",
+    "trust": "state",
+    "lane": "news",
+    "feedUrl": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=6511"
+  },
+  {
+    "name": "Viet Nam News",
+    "outlet": "Viet Nam News",
+    "section": "Asia",
+    "country": "Vietnam",
+    "siteUrl": "https://vietnamnews.vn/",
+    "trust": "state",
+    "lane": "news",
+    "feedUrl": "https://vietnamnews.vn/rss/politics-laws.rss"
+  },
+  {
+    "name": "Tempo · English",
+    "outlet": "Tempo",
+    "section": "Asia",
+    "country": "Indonesia",
+    "siteUrl": "https://en.tempo.co/",
+    "lane": "news",
+    "feedUrl": "https://rss.tempo.co/"
+  },
+  {
+    "name": "The Hindu",
+    "outlet": "The Hindu",
+    "section": "South Asia",
+    "country": "India",
+    "siteUrl": "https://www.thehindu.com/news/international/",
+    "lane": "news",
+    "feedUrl": "https://www.thehindu.com/news/international/feeder/default.rss"
+  },
+  {
+    "name": "France 24 · Africa",
+    "outlet": "France 24",
+    "section": "Africa",
+    "country": "France",
+    "siteUrl": "https://www.france24.com/en/africa/",
+    "lane": "news",
+    "feedUrl": "https://www.france24.com/en/africa/rss"
+  },
+  {
+    "name": "NASA Earth Observatory",
+    "outlet": "NASA Earth Observatory",
+    "section": "Global",
+    "country": "United States",
+    "siteUrl": "https://earthobservatory.nasa.gov/",
+    "lane": "environment",
+    "feedUrl": "https://earthobservatory.nasa.gov/feeds/earth-observatory.rss"
+  },
+  {
+    "name": "Mongabay",
+    "outlet": "Mongabay",
+    "section": "Global",
+    "country": "United States",
+    "siteUrl": "https://news.mongabay.com/",
+    "lane": "environment",
+    "feedUrl": "https://news.mongabay.com/feed/"
+  },
+  {
+    "name": "Carbon Brief",
+    "outlet": "Carbon Brief",
+    "section": "Global",
+    "country": "United Kingdom",
+    "siteUrl": "https://www.carbonbrief.org/",
+    "lane": "environment",
+    "feedUrl": "https://www.carbonbrief.org/feed/"
+  },
+  {
+    "name": "Climate Home News",
+    "outlet": "Climate Home News",
+    "section": "Global",
+    "country": "United Kingdom",
+    "siteUrl": "https://www.climatechangenews.com/",
+    "lane": "environment",
+    "feedUrl": "https://www.climatechangenews.com/feed/"
+  },
+  {
+    "name": "Guardian Environment",
+    "outlet": "Guardian Environment",
+    "section": "Global",
+    "country": "United Kingdom",
+    "siteUrl": "https://www.theguardian.com/environment",
+    "lane": "environment",
+    "feedUrl": "https://www.theguardian.com/uk/environment/rss",
+    "topicalOnly": true
+  },
+  {
+    "name": "BBC Science & Environment",
+    "outlet": "BBC Science & Environment",
+    "section": "Global",
+    "country": "United Kingdom",
+    "siteUrl": "https://www.bbc.com/news/science_and_environment",
+    "lane": "environment",
+    "feedUrl": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+    "topicalOnly": true
+  },
+  {
+    "name": "Inside Climate News",
+    "outlet": "Inside Climate News",
+    "section": "Global",
+    "country": "United States",
+    "siteUrl": "https://insideclimatenews.org/",
+    "lane": "environment",
+    "feedUrl": "https://insideclimatenews.org/feed/"
+  },
+  {
+    "name": "Yale Environment 360",
+    "outlet": "Yale Environment 360",
+    "section": "Global",
+    "country": "United States",
+    "siteUrl": "https://e360.yale.edu/",
+    "lane": "environment",
+    "feedUrl": "https://e360.yale.edu/feed.xml"
+  },
+  {
+    "name": "NPR Climate",
+    "outlet": "NPR Climate",
+    "section": "Global",
+    "country": "United States",
+    "siteUrl": "https://www.npr.org/sections/climate/",
+    "lane": "environment",
+    "feedUrl": "https://feeds.npr.org/1167/rss.xml"
+  },
+  {
+    "name": "Grist",
+    "outlet": "Grist",
+    "section": "Global",
+    "country": "United States",
+    "siteUrl": "https://grist.org/",
+    "lane": "environment",
+    "feedUrl": "https://grist.org/feed/"
+  },
+  {
+    "name": "Earth.Org",
+    "outlet": "Earth.Org",
+    "section": "Global",
+    "country": "Hong Kong",
+    "siteUrl": "https://earth.org/",
+    "trust": "promotional",
+    "lane": "environment",
+    "feedUrl": "https://earth.org/feed/"
+  },
+  {
+    "name": "Mongabay India",
+    "outlet": "Mongabay India",
+    "section": "Global",
+    "country": "India",
+    "siteUrl": "https://india.mongabay.com/",
+    "lane": "environment",
+    "feedUrl": "https://india.mongabay.com/feed/"
+  },
+  {
+    "name": "The Daily Climate",
+    "outlet": "The Daily Climate",
+    "section": "Global",
+    "country": "United States",
+    "siteUrl": "https://www.dailyclimate.org/",
+    "lane": "environment",
+    "feedUrl": "https://www.dailyclimate.org/feeds/feed.rss"
+  },
+  {
+    "name": "Environment Journal",
+    "outlet": "Environment Journal",
+    "section": "Global",
+    "country": "United Kingdom",
+    "siteUrl": "https://environmentjournal.online/",
+    "trust": "promotional",
+    "lane": "environment",
+    "feedUrl": "https://environmentjournal.online/feed/"
+  },
+  {
+    "name": "Google DeepMind",
+    "category": "AI and ML",
+    "siteUrl": "https://deepmind.google/blog/",
+    "lane": "blogs",
+    "feedUrl": "https://deepmind.google/blog/rss.xml"
+  },
+  {
+    "name": "Netflix",
+    "category": "Infrastructure",
+    "siteUrl": "https://netflixtechblog.com/",
+    "lane": "blogs",
+    "feedUrl": "https://netflixtechblog.com/feed"
+  },
+  {
+    "name": "Spotify",
+    "category": "Data",
+    "siteUrl": "https://engineering.atspotify.com/",
+    "lane": "blogs",
+    "feedUrl": "https://engineering.atspotify.com/feed/"
+  },
+  {
+    "name": "Anthropic",
+    "category": "AI and ML",
+    "siteUrl": "https://www.anthropic.com/research",
+    "lane": "blogs",
+    "feedUrl": "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_research.xml"
+  },
+  {
+    "name": "Meta",
+    "category": "Infrastructure",
+    "siteUrl": "https://engineering.fb.com/",
+    "lane": "blogs",
+    "feedUrl": "https://engineering.fb.com/feed/"
+  },
+  {
+    "name": "OpenAI",
+    "category": "AI and ML",
+    "siteUrl": "https://openai.com/news/",
+    "lane": "blogs",
+    "feedUrl": "https://openai.com/news/rss.xml"
+  },
+  {
+    "name": "Cloudflare",
+    "category": "Infrastructure",
+    "siteUrl": "https://blog.cloudflare.com/",
+    "lane": "blogs",
+    "feedUrl": "https://blog.cloudflare.com/rss/"
+  },
+  {
+    "name": "Go",
+    "category": "Languages",
+    "siteUrl": "https://go.dev/blog/",
+    "lane": "blogs",
+    "feedUrl": "https://go.dev/blog/feed.atom"
+  },
+  {
+    "name": "Go",
+    "category": "Languages",
+    "siteUrl": "https://go.dev/blog/",
+    "lane": "blogs",
+    "feedUrl": "https://golangweekly.com/rss"
+  },
+  {
+    "name": "Google Research",
+    "category": "AI and ML",
+    "siteUrl": "https://research.google/blog/",
+    "kind": "Research",
+    "lane": "blogs",
+    "feedUrl": "https://research.google/blog/rss"
+  },
+  {
+    "name": "Discord",
+    "category": "Web and Mobile",
+    "siteUrl": "https://discord.com/blog",
+    "lane": "blogs",
+    "feedUrl": "https://discord.com/blog/rss.xml"
+  },
+  {
+    "name": "Stripe",
+    "siteUrl": "https://stripe.com/blog",
+    "lane": "blogs",
+    "feedUrl": "https://stripe.com/blog/feed.rss"
+  },
+  {
+    "name": "Microsoft",
+    "category": "Infrastructure",
+    "siteUrl": "https://devblogs.microsoft.com/engineering-at-microsoft/",
+    "lane": "blogs",
+    "feedUrl": "https://devblogs.microsoft.com/engineering-at-microsoft/feed/"
+  },
+  {
+    "name": "Hugging Face",
+    "category": "AI and ML",
+    "siteUrl": "https://huggingface.co/blog",
+    "lane": "blogs",
+    "feedUrl": "https://huggingface.co/blog/feed.xml"
+  },
+  {
+    "name": "Airbnb",
+    "category": "Data",
+    "siteUrl": "https://medium.com/airbnb-engineering",
+    "lane": "blogs",
+    "feedUrl": "https://medium.com/feed/airbnb-engineering"
+  },
+  {
+    "name": "Pinterest",
+    "category": "Data",
+    "siteUrl": "https://medium.com/pinterest-engineering",
+    "lane": "blogs",
+    "feedUrl": "https://medium.com/feed/pinterest-engineering"
+  },
+  {
+    "name": "Lyft",
+    "category": "Infrastructure",
+    "siteUrl": "https://eng.lyft.com/",
+    "lane": "blogs",
+    "feedUrl": "https://eng.lyft.com/feed"
+  },
+  {
+    "name": "Instacart",
+    "category": "Data",
+    "siteUrl": "https://tech.instacart.com/",
+    "lane": "blogs",
+    "feedUrl": "https://tech.instacart.com/feed"
+  },
+  {
+    "name": "Mozilla Hacks",
+    "category": "Web and Mobile",
+    "siteUrl": "https://hacks.mozilla.org/",
+    "lane": "blogs",
+    "feedUrl": "https://hacks.mozilla.org/feed/"
+  },
+  {
+    "name": "Shopify",
+    "category": "Web and Mobile",
+    "siteUrl": "https://shopify.engineering/",
+    "lane": "blogs",
+    "feedUrl": "https://shopify.engineering/blog.atom"
+  },
+  {
+    "name": "AWS Architecture",
+    "category": "Infrastructure",
+    "siteUrl": "https://aws.amazon.com/blogs/architecture/",
+    "lane": "blogs",
+    "feedUrl": "https://aws.amazon.com/blogs/architecture/feed"
+  },
+  {
+    "name": "AWS Machine Learning",
+    "category": "AI and ML",
+    "siteUrl": "https://aws.amazon.com/blogs/machine-learning/",
+    "lane": "blogs",
+    "feedUrl": "https://aws.amazon.com/blogs/machine-learning/feed"
+  },
+  {
+    "name": "NVIDIA",
+    "category": "AI and ML",
+    "siteUrl": "https://blogs.nvidia.com/",
+    "lane": "blogs",
+    "feedUrl": "https://blogs.nvidia.com/feed"
+  },
+  {
+    "name": "NVIDIA Developer",
+    "category": "AI and ML",
+    "siteUrl": "https://developer.nvidia.com/blog/",
+    "lane": "blogs",
+    "feedUrl": "https://developer.nvidia.com/blog/feed"
+  },
+  {
+    "name": "Slack",
+    "category": "Infrastructure",
+    "siteUrl": "https://slack.engineering/",
+    "lane": "blogs",
+    "feedUrl": "https://slack.engineering/feed"
+  },
+  {
+    "name": "Salesforce",
+    "category": "Infrastructure",
+    "siteUrl": "https://engineering.salesforce.com/",
+    "lane": "blogs",
+    "feedUrl": "https://engineering.salesforce.com/feed"
+  },
+  {
+    "name": "Google AI",
+    "category": "AI and ML",
+    "siteUrl": "https://blog.google/innovation-and-ai/technology/ai/",
+    "lane": "blogs",
+    "feedUrl": "https://blog.google/innovation-and-ai/technology/ai/rss/"
+  },
+  {
+    "name": "Google Cloud",
+    "category": "Infrastructure",
+    "siteUrl": "https://cloud.google.com/blog",
+    "lane": "blogs",
+    "feedUrl": "https://cloudblog.withgoogle.com/rss"
+  },
+  {
+    "name": "Grab",
+    "category": "Infrastructure",
+    "siteUrl": "https://engineering.grab.com/",
+    "lane": "blogs",
+    "feedUrl": "https://engineering.grab.com/feed.xml"
+  },
+  {
+    "name": "Sentry",
+    "category": "Infrastructure",
+    "siteUrl": "https://blog.sentry.io/",
+    "lane": "blogs",
+    "feedUrl": "https://blog.sentry.io/feed.xml"
+  },
+  {
+    "name": "Signal",
+    "category": "Web and Mobile",
+    "siteUrl": "https://signal.org/blog/",
+    "lane": "blogs",
+    "feedUrl": "https://signal.org/blog/rss.xml"
+  },
+  {
+    "name": "Supabase",
+    "category": "Data",
+    "siteUrl": "https://supabase.com/blog",
+    "lane": "blogs",
+    "feedUrl": "https://supabase.com/rss.xml"
+  },
+  {
+    "name": "PlanetScale",
+    "category": "Data",
+    "siteUrl": "https://planetscale.com/blog",
+    "lane": "blogs",
+    "feedUrl": "https://planetscale.com/blog/feed.atom"
+  },
+  {
+    "name": "Rust",
+    "category": "Languages",
+    "siteUrl": "https://blog.rust-lang.org/",
+    "lane": "blogs",
+    "feedUrl": "https://blog.rust-lang.org/feed.xml"
+  },
+  {
+    "name": "This Week in Rust",
+    "category": "Languages",
+    "siteUrl": "https://this-week-in-rust.org/",
+    "lane": "blogs",
+    "feedUrl": "https://this-week-in-rust.org/rss.xml"
+  },
+  {
+    "name": "Docker",
+    "category": "Infrastructure",
+    "siteUrl": "https://www.docker.com/blog/",
+    "lane": "blogs",
+    "feedUrl": "https://www.docker.com/feed/"
+  },
+  {
+    "name": "Two Sigma",
+    "category": "Data",
+    "siteUrl": "https://www.twosigma.com/topic/engineering/",
+    "lane": "blogs",
+    "feedUrl": "https://www.twosigma.com/topic/engineering/feed/"
+  },
+  {
+    "name": "Modular",
+    "category": "AI and ML",
+    "siteUrl": "https://www.modular.com/blog",
+    "lane": "blogs",
+    "feedUrl": "https://www.modular.com/blog/rss.xml"
+  },
+  {
+    "name": "Deliveroo",
+    "category": "Infrastructure",
+    "siteUrl": "https://deliveroo.engineering/",
+    "lane": "blogs",
+    "feedUrl": "https://deliveroo.engineering/feed.xml"
+  },
+  {
+    "name": "Mistral AI",
+    "category": "AI and ML",
+    "siteUrl": "https://mistral.ai/news",
+    "lane": "blogs",
+    "feedUrl": "https://mistral.ai/news/rss"
+  },
+  {
+    "name": "MIT News AI",
+    "category": "AI and ML",
+    "siteUrl": "https://news.mit.edu/topic/artificial-intelligence2",
+    "kind": "Research",
+    "lane": "blogs",
+    "feedUrl": "https://news.mit.edu/rss/topic/artificial-intelligence2"
+  },
+  {
+    "name": "arXiv cs.AI",
+    "category": "AI and ML",
+    "siteUrl": "https://arxiv.org/list/cs.AI/recent",
+    "noSummary": true,
+    "kind": "Research",
+    "lane": "blogs",
+    "feedUrl": "https://rss.arxiv.org/rss/cs.AI"
+  },
+  {
+    "name": "arXiv cs.LG",
+    "category": "AI and ML",
+    "siteUrl": "https://arxiv.org/list/cs.LG/recent",
+    "noSummary": true,
+    "kind": "Research",
+    "lane": "blogs",
+    "feedUrl": "https://rss.arxiv.org/rss/cs.LG"
+  },
+  {
+    "name": "JMLR",
+    "category": "AI and ML",
+    "siteUrl": "https://www.jmlr.org/",
+    "kind": "Research",
+    "lane": "blogs",
+    "feedUrl": "https://www.jmlr.org/jmlr.xml"
+  },
+  {
+    "name": "MIT Technology Review",
+    "category": "AI and ML",
+    "siteUrl": "https://www.technologyreview.com/topic/artificial-intelligence/",
+    "kind": "Research",
+    "lane": "blogs",
+    "feedUrl": "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+  },
+  {
+    "name": "arXiv cs.SE",
+    "category": "Languages",
+    "siteUrl": "https://arxiv.org/list/cs.SE/recent",
+    "noSummary": true,
+    "kind": "Research",
+    "lane": "blogs",
+    "feedUrl": "https://rss.arxiv.org/rss/cs.SE"
+  },
+  {
+    "name": "Hacker News",
+    "siteUrl": "https://news.ycombinator.com/",
+    "noSummary": true,
+    "lane": "blogs",
+    "feedUrl": "https://hnrss.org/best?points=200&count=100"
+  },
+  {
+    "name": "Hacker News Newest",
+    "siteUrl": "https://news.ycombinator.com/newest",
+    "noSummary": true,
+    "lane": "blogs",
+    "feedUrl": "https://hnrss.org/newest?count=100"
+  },
+  {
+    "name": "Ars Technica",
+    "siteUrl": "https://arstechnica.com/",
+    "kind": "News",
+    "lane": "blogs",
+    "feedUrl": "https://feeds.arstechnica.com/arstechnica/index"
+  },
+  {
+    "name": "The Verge",
+    "siteUrl": "https://www.theverge.com/",
+    "kind": "News",
+    "lane": "blogs",
+    "feedUrl": "https://www.theverge.com/rss/index.xml"
+  },
+  {
+    "name": "Quanta Magazine",
+    "siteUrl": "https://www.quantamagazine.org/",
+    "kind": "Research",
+    "lane": "blogs",
+    "feedUrl": "https://www.quantamagazine.org/feed/"
+  },
+  {
+    "name": "Krebs on Security",
+    "category": "Security",
+    "siteUrl": "https://krebsonsecurity.com/",
+    "kind": "News",
+    "lane": "blogs",
+    "feedUrl": "https://krebsonsecurity.com/feed/"
+  },
+  {
+    "name": "Simon Willison",
+    "category": "AI and ML",
+    "siteUrl": "https://simonwillison.net/",
+    "lane": "blogs",
+    "feedUrl": "https://simonwillison.net/atom/everything/"
+  }
+]

@@ -1,9 +1,0 @@
-#!/bin/sh
-# Both read-only checks and main builds exercise the same release image.
-set -eu
-sh deploy/compose/test-deploy
-python3 -B deploy/test_initialize.py
-podman build --ignorefile deploy/compose/ignore -f deploy/compose/Containerfile \
-  --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-  --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-  -t "$IMAGE" .

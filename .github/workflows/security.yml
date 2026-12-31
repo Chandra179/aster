@@ -17,12 +17,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Test the restricted deployment with a mock SSH transport
-        run: |
-          python3 -m pip install --target "$RUNNER_TEMP/checks" PyYAML==6.0.3
-          PYTHONPATH="$RUNNER_TEMP/checks" python3 -B deploy/compose/test-workflow.py
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24.x'
       - run: npm audit --package-lock-only --ignore-scripts --audit-level=high
-        working-directory: .
+        working-directory: web

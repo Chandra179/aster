@@ -1,0 +1,18 @@
+[
+  ["build-and-operate-services", "Build and operate services", "\\b(?:creat(?:e|ed|ing)|membangun|mengembangkan|merancang|design\\w*|build\\w*|develop\\w*|maintain\\w*|operat(?:e|es|ed|ing)|implement\\w*|(?:weiter)?entwickl\\w*|konzeption|bereitstell\\w*)\\b.{0,120}\\b(?:apis?|(?:restful )?endpoints?|layanan|aplikasi|services?|micro[- ]?services?|applications?|backend systems?|anwendungen|softwarelösungen)\\b"],
+  ["improve-reliability", "Improve reliability", "\\b(?:identif\\w*|improv\\w*|maintain\\w*|ensur\\w*|design\\w*|resolv\\w*|test\\w*|debug\\w*|sicherstell\\w*|optim\\w*|automat\\w*|fehleranalyse)\\b.{0,130}\\b(?:reliability|quality|test\\w*|incidents?|operational excellence|resilien\\w*|fault tolerance|systemstabilität|stabilität|qualität\\w*)\\b"],
+  ["collaborate-across-teams", "Collaborate across teams", "\\b(?:berkolaborasi|cooperat\\w*|collaborat\\w*|work\\w*|partner\\w*|zusammenarbeit|arbeite\\w*)\\b.{0,85}\\b(?:tim produk|designers?|product (?:managers?|teams?|management|partners?)|stakeholders?|cross[- ]functional|interdisciplinary|interdisziplinär\\w*|fachabteilungen|produktmanagement)\\b"],
+  ["mentor-and-lead-engineers", "Mentor and lead engineers", "\\b(?:mentor\\w*|coach\\w*|guide\\w*|anleit\\w*)\\b.{0,60}\\b(?:engineers?|developers?|teammates?|team members?|colleagues?|entwickler\\w*|kolleg\\w*)\\b"],
+  ["code-review", "Review code", "\\b(?:(?:review(?:ing)?|inspect|meninjau) (?:[\\w-]+ ){0,3}(?:code|kode|pull requests?|merge requests?|prs?)|(?:code|peer) reviews?)\\b"],
+  ["documentation", "Write documentation", "\\b(?:(?:write|writing|create|prepare|update|maintain|menulis).{0,55}(?:docs|documentation|guides?|dokumentasi)|document (?:apis?|systems?|processes|architecture))\\b"],
+  ["testing", "Develop and run tests", "\\b(?:(?:write|build|run|create|implement|automate|maintain|develop|perform).{0,60}(?:tests?|test suites?|testing|test cases?|pengujian))\\b"],
+  ["delivery", "Automate deployment", "\\b(?:(?:build|implement|automate|maintain|design|manage|improve).{0,60}(?:ci[/ -]?cd|deployment pipelines?|deployments?|release pipelines?))\\b"],
+  ["databases", "Manage databases and queries", "\\b(?:(?:manage|maintain|optimi[zs]e|tune|design|administer|meningkatkan).{0,60}(?:databases?|queries|schemas?|basis data))\\b"],
+  ["user-interfaces", "Build user interfaces", "\\b(?:(?:create|design|implement|build|develop|maintain|membangun).{0,60}(?:front[- ]?ends?|ui components?|user interfaces?|web pages?|antarmuka))\\b"],
+  ["architecture", "Design system architecture", "\\b(?:(?:define|design|develop|lead|own|review).{0,60}(?:architecture|system design|distributed systems?))\\b"],
+  ["security", "Protect systems and data", "\\b(?:(?:audit|implement|ensure|manage|improve|resolve|fix|identify).{0,60}(?:security|vulnerabilities|access controls?|keamanan))\\b"],
+  ["monitoring", "Monitor operations", "\\b(?:(?:monitor|investigate|respond to|troubleshoot|resolve).{0,60}(?:incidents?|alerts?|outages?|performance|production issues?))\\b"],
+  ["data-analysis", "Analyze data and reports", "\\b(?:(?:analy[sz]e|interpret|menganalisis|visualize) (?:[\\w-]+ ){0,3}(?:data|metrics|reports?|trends|laporan))\\b"],
+  ["customer-support", "Support customers", "\\b(?:(?:support|assist|help|advise|membantu) (?:[\\w-]+ ){0,3}(?:customers?|clients?|users?|pelanggan)|(?:resolve|handle) (?:customer|client) (?:issues|requests|inquiries|complaints))\\b"],
+  ["planning", "Plan projects and sprints", "\\b(?:(?:facilitate|participate in|lead|coordinate|manage|drive|own).{0,55}(?:sprint planning|project plans?|roadmaps?|projects?))\\b"]
+]
