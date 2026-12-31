@@ -419,31 +419,39 @@ test('parallel requests cannot go past the limit', { skip }, async () => {
   assert.equal(db.prepare("SELECT n FROM summary_usage WHERE user_id = 'u'").get()!.n, 2);
 });
 
-// extractText needs HTMLRewriter, which only exists in the Workers runtime (workerd), not in Node.
-const noRewriter = typeof HTMLRewriter === 'undefined' && 'HTMLRewriter is only available in the Workers runtime';
 const page = (html: string) => new TextEncoder().encode(`<html><body>${html}</body></html>`);
 const LONG = 'This paragraph explains how the team rebuilt the deployment pipeline and what they learned. '.repeat(4);
 
-test('extractText reads arXiv\'s abstract and leaves the footer out', { skip: noRewriter }, async () => {
+test('extractText reads arXiv\'s abstract and leaves the footer out', async () => {
   const text = await extractText(page(`<blockquote class="abstract"><span>Abstract:</span>${LONG}</blockquote><footer><p>arXivLabs is a framework for features.</p></footer>`));
   assert.ok(text.startsWith('This paragraph'));
   assert.ok(!text.includes('arXivLabs'));
 });
 
-test('extractText keeps section headings and drops link-only list items', { skip: noRewriter }, async () => {
+test('extractText keeps section headings and drops link-only list items', async () => {
   const text = await extractText(page(`<article><h2>Why the cache failed</h2><p>${LONG}</p><ul><li><a href="/x">Another long related post title that is only a link</a></li></ul></article>`));
   assert.ok(text.includes('## Why the cache failed'));
   assert.ok(!text.includes('related post'));
 });
 
-test('extractText keeps the article and drops banners, sidebars and footers', { skip: noRewriter }, async () => {
+test('extractText keeps the article and drops banners, sidebars and footers', async () => {
   const text = await extractText(
     page(`<div class="cookie-banner"><p>We use cookies to improve your experience here.</p></div><article><p>${LONG}</p><p>${LONG}</p></article><aside><p>${LONG}</p></aside>`),
   );
   assert.equal(text, `${LONG.trim()} ${LONG.trim()}`);
 });
 
-test('extractText refuses a page whose only text is furniture', { skip: noRewriter }, async () => {
+test('fetchPageText extracts the response on Node without a Worker binding or a live request', async () => {
+  const html = `<main><img class="banner"><p>Cache &amp; retry<br>policy: <script>secret</script>${LONG}</p></main>`;
+  const text = await fetchPageText(LINK, HOSTS, async () => new Response(html));
+  assert.equal(text, 'Cache & retry policy: ' + LONG.trim());
+});
+
+test('extractText limits nesting on malformed pages', async () => {
+  await assert.rejects(extractText(page('<div>'.repeat(600))), Unreadable);
+});
+
+test('extractText refuses a page whose only text is furniture', async () => {
   await assert.rejects(extractText(page(`<footer><p>${LONG}</p></footer>`)), Unreadable);
   await assert.rejects(extractText(page('<div id="app"></div>')), Unreadable);
 });

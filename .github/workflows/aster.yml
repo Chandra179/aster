@@ -14,30 +14,44 @@ concurrency:
   group: aster-image-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/chandra179/aster:${{ github.sha }}
+
 jobs:
+  security:
+    uses: ./.github/workflows/security.yml
+
   image:
-    if: github.event_name != 'workflow_dispatch' || !inputs.redeploy
+    needs: security
+    # PRs, forks and manual branch checks use a read-only token.
+    if: github.event_name == 'pull_request' || github.repository != 'Chandra179/aster' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: sh deploy/compose/build-image
+
+  publish:
+    needs: security
+    if: >-
+      github.repository == 'Chandra179/aster' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.redeploy))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
       packages: write
-    env:
-      IMAGE: ghcr.io/chandra179/aster:${{ github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Test deployment and build directly in Podman
-        run: |
-          sh deploy/compose/test-deploy
-          python3 -B deploy/test_initialize.py
-          podman build --ignorefile deploy/compose/ignore -f deploy/compose/Containerfile \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            -t "$IMAGE" .
+      - run: sh deploy/compose/build-image
       - name: Publish the tested main image
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -45,15 +59,15 @@ jobs:
           podman push "$IMAGE"
 
   deploy:
-    needs: image
+    needs: [security, publish]
     permissions:
       id-token: write
     if: >-
       !cancelled() && github.repository == 'Chandra179/aster' &&
-      github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/main' && needs.security.result == 'success' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      (needs.image.result == 'success' ||
-       (github.event_name == 'workflow_dispatch' && inputs.redeploy && needs.image.result == 'skipped'))
+      (needs.publish.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && inputs.redeploy && needs.publish.result == 'skipped'))
     environment: production
     concurrency:
       group: aster-production

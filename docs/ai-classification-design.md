@@ -1,6 +1,6 @@
 # Design: Workers AI fallback for post categories
 
-Status: built and enabled by default in `wrangler.jsonc`. This document records the original design and its historical counts. For the current topic list, see [`src/lib/feeds/categories.ts`](../src/lib/feeds/categories.ts). The Worker now builds topic centres automatically, as described in section 4.2, and reports their status through `/api/ai-status`.
+The [VPS adapter](../vps/server.mjs) enables classification and calls Workers AI. [Full handles deployment](../deploy/compose/README.md). The local Wrangler setup uses the rules alone. This document records the original Worker design and its historical counts. See [the current topic list](../src/lib/feeds/categories.ts) and `/api/ai-status` for the status of topic centres.
 
 ## 1. Goal
 
@@ -69,9 +69,8 @@ State gets `aiUsage` (above). `CACHE_VERSION` is bumped so blogs are re-read and
 
 ## 6. Configuration
 
-- `worker/wrangler.jsonc`: add `"ai": { "binding": "AI" }`; add a var `AI_CLASSIFY` set to `"off"` at first.
-- `Env.AI` is optional, so tests, local runs and a missing binding all simply skip the stage.
-- No secrets and no API key. Workers Builds deploys the binding with the next push.
+- The production adapter sets `AI_CLASSIFY` to `on` and uses `CLOUDFLARE_ACCOUNT_ID` and `WORKERS_AI_TOKEN` from the VPS runtime file.
+- `Env.AI` is optional. Local runs skip this stage, and unit tests can supply a fake binding.
 
 ## 7. Failure modes
 
@@ -98,16 +97,13 @@ The page never waits on the AI: classification happens in the cron, and the page
 
 ## 10. Rollout
 
-1. Deploy with `AI_CLASSIFY="off"`; check nothing changes on the live site. Posts are re-read over the next hours and gain `by`.
-2. Set `AI_CLASSIFY` to `"on"` (Cloudflare dashboard, Variables, or the value in `worker/wrangler.jsonc`). After the next cron runs, open `/api/ai-status` and check `ready` and `agreement`.
-3. Watch Worker logs for a few runs: CPU time under 10 ms, usage estimate, number of posts sent.
-4. Roll back by setting the flag to `"off"`; no data migration needed because `by` is optional.
+Use [the VPS release procedure](../deploy/compose/README.md). After the next scheduled refresh, check `ready` and `agreement` at `/api/ai-status`. Monitor usage and the Aster service journal. The classification flag is part of the versioned adapter, so changing it requires an image release.
 
 ## 11. Open questions for review
 
 1. **Model and price:** `bge-small-en-v1.5` at 1,841 Neurons per million tokens comes from a mirror of the docs. Confirm on Cloudflare's models and pricing pages.
-2. **CPU accounting:** does time spent awaiting `env.AI.run` count toward the 10 ms CPU limit? Expected not, but it must be measured in step 3 of the rollout.
-3. **Cron limits on the Free plan:** not confirmed; the batch size (20) and one call per run were chosen to stay small.
+2. **CPU accounting:** measure the runtime cost of classification alongside other scheduled jobs on the VPS.
+3. **Scheduling:** verify the batch size (20) and one call per run fit the current provider limits.
 4. **English only:** `bge-small-en` is English. Posts in other languages would mostly fall below `MIN_SIM` and keep the blog label. Acceptable?
 5. **Descriptions:** are five one-sentence topic descriptions enough, or should each topic have several example phrases averaged together?
 6. **Alternative:** a small text-classification or zero-shot model instead of embeddings. Simpler wording, but heavier per call and less predictable. Embeddings are recommended.
@@ -115,4 +111,4 @@ The page never waits on the AI: classification happens in the cron, and the page
 ## Priors and measuring (added after auditing live data)
 The AI used to replace the rules' weak answer and ignore the blog's own topic, which gave wrong answers ("Gemini 3.7 Flash" as Infrastructure, Go posts as Web). `decide` now adds a small bonus (`TUNING` in `ai-topics.ts`) to the topics the rules found for a weak post and to the blog's `category`, so the AI overrides them only when clearly better, and "AI and ML" (the hub topic) is only added as a second topic when a prior names it. Strong words in `categories.ts` make a single unmistakable title word a clear rules match.
 
-`GET /api/ai-eval` (only while the `AI_EVAL` var is `"on"`) embeds the hand-labelled posts in `worker/eval/labels.json` and scores variants of the method: share with a correct main topic and share with exactly the right topics. Labels were written by Claude from live posts and should be spot-checked; summaries are shortened. The endpoint is unauthenticated and spends AI budget on every request, so `AI_EVAL` is not set in `wrangler.jsonc`; set it in the dashboard only while measuring, and remove it afterwards. `npm run eval:rules` scores the rules offline without it.
+`GET /api/ai-eval` can embed the hand-labelled posts in `worker/eval/labels.json` and score topic matches. Labels were written by Claude from live posts and should be spot-checked. Summaries are shortened. Keep `AI_EVAL` disabled because the endpoint is unauthenticated and can spend AI budget. `npm run eval:rules` scores the rules offline.

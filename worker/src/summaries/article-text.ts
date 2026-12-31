@@ -1,3 +1,4 @@
+import { Parser } from 'htmlparser2';
 import { hostAllowed } from '../../../src/lib/sources/summary-hosts.ts';
 
 const MAX_PAGE_BYTES = 1024 * 1024;
@@ -27,13 +28,8 @@ export async function readLimited(res: Response): Promise<Uint8Array> {
   return new Uint8Array(await new Blob(chunks as BlobPart[]).arrayBuffer()).subarray(0, MAX_PAGE_BYTES);
 }
 
-// Where the article text usually sits, and what never belongs to it. Matching a class or id by a word keeps the rules
-// narrow: a wrapper called "has-comments" must not make the whole article disappear.
-const MAIN_PARTS = 'article, main, [itemprop="articleBody"], .post-content, .entry-content, .post-body, blockquote.abstract';
-const NOT_ARTICLE =
-  'footer, nav, aside, header, form, script, style, noscript, button, ' +
-  '[class*="cookie" i], [id*="cookie" i], [class*="consent" i], [id*="consent" i], [class*="newsletter" i], [class*="subscribe" i], ' +
-  '[class*="sidebar" i], [id*="sidebar" i], [class*="banner" i], [id="comments"], [class~="comments"], [id="respond"]';
+const FURNITURE = new Set(['footer', 'nav', 'aside', 'header', 'form', 'script', 'style', 'noscript', 'button']);
+const BLOCKS = new Set(['p', 'li', 'h2', 'h3', 'h4']);
 // Short lines of site furniture. A longer paragraph that only mentions one of these words is real text.
 const BOILERPLATE = /cookie|subscribe|newsletter|all rights reserved|privacy policy|terms of (?:use|service)|sign up|follow us|skip to (?:main )?content/i;
 const MIN_PARAGRAPH_CHARS = 40;
@@ -42,8 +38,6 @@ const MIN_HEADING_CHARS = 4;
 const LINK_HEAVY = 0.6;
 const BOILERPLATE_MAX_CHARS = 250;
 const GOOD_TEXT_CHARS = 500;
-// Only the top of a page is read, and parsing less keeps the free plan's CPU budget. Raised from 500 KB to the whole 1 MB read: a news page can be 900 KB with the article after the first 500 KB (CNBC gave 0 characters).
-const MAX_PARSE_BYTES = MAX_PAGE_BYTES;
 
 interface Paragraph {
   text: string;
@@ -64,14 +58,11 @@ function joinParagraphs(paragraphs: Paragraph[]): string {
   return kept.map((p) => (p.heading ? `\n## ${p.text}\n` : p.text)).join(' ');
 }
 
-// The text of the article. One pass over the page notes every paragraph (p, li, and arXiv's abstract) with whether it sits
-// in a part that holds articles and whether it sits in furniture such as a footer or cookie banner. The best tier wins:
-// article parts, then anything that is not furniture, then everything. HTMLRewriter is the Workers streaming parser, so
-// it costs little CPU; a DOM library would not fit the free plan.
+// Use the same streaming parser on Node and in local Wrangler. Retain only
+// the open elements and paragraph text, never a DOM for the downloaded page.
 export async function extractText(bytes: Uint8Array): Promise<string> {
   const paragraphs: Paragraph[] = [];
-  let main = 0;
-  let skip = 0;
+  const stack = [{ main: false, skip: false, link: false, block: false }];
   let current: Paragraph | null = null;
   const flush = () => {
     if (current) {
@@ -80,38 +71,35 @@ export async function extractText(bytes: Uint8Array): Promise<string> {
     }
     current = null;
   };
-  // Void and self-closing elements (an <img class="banner">) have no end tag, and asking for one throws.
-  const onEnd = (el: Element, done: () => void): boolean => {
-    try {
-      el.onEndTag(done);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  const counted = (el: Element, up: () => void, down: () => void) => {
-    if (onEnd(el, down)) up();
-  };
-  await new HTMLRewriter()
-    .on(MAIN_PARTS, { element: (el) => counted(el, () => main++, () => main--) })
-    .on(NOT_ARTICLE, { element: (el) => counted(el, () => skip++, () => skip--) })
-    .on('a', {
-      text(chunk) {
-        if (current) current.linkChars += chunk.text.length;
-      },
-    })
-    .on('p, li, h2, h3, h4, blockquote.abstract', {
-      element(el) {
+  new Parser({
+    onopentag(tag, attrs) {
+      if (stack.length > 512) throw new Unreadable('article nesting limit');
+      const parent = stack[stack.length - 1]!;
+      const classes = attrs.class ?? '';
+      const id = attrs.id ?? '';
+      const abstract = tag === 'blockquote' && /(?:^|\s)abstract(?:\s|$)/.test(classes);
+      const main = parent.main || abstract || tag === 'main' || tag === 'article' ||
+        attrs.itemprop === 'articleBody' || /(?:^|\s)(?:post-content|entry-content|post-body)(?:\s|$)/.test(classes);
+      const skip = parent.skip || FURNITURE.has(tag) || /cookie|consent|sidebar/i.test(id) ||
+        id === 'comments' || id === 'respond' || /cookie|consent|newsletter|subscribe|sidebar|banner/i.test(classes) ||
+        /(?:^|\s)comments(?:\s|$)/.test(classes);
+      const block = abstract || BLOCKS.has(tag);
+      stack.push({ main, skip, link: parent.link || tag === 'a', block });
+      if (block) {
         flush();
-        current = { text: '', inMain: main > 0, skipped: skip > 0, heading: /^h\d$/i.test(el.tagName), item: el.tagName === 'li', linkChars: 0 };
-        onEnd(el, flush);
-      },
-      text(chunk) {
-        if (current) current.text += chunk.text + (chunk.lastInTextNode ? ' ' : '');
-      },
-    })
-    .transform(new Response(bytes.subarray(0, MAX_PARSE_BYTES) as unknown as BodyInit))
-    .arrayBuffer();
+        current = { text: '', inMain: main, skipped: skip, heading: tag.startsWith('h'), item: tag === 'li', linkChars: 0 };
+      } else if (current && tag === 'br') current.text += ' ';
+    },
+    ontext(text) {
+      const part = stack[stack.length - 1]!;
+      if (!current || (part.skip && !current.skipped)) return;
+      current.text += text;
+      if (part.link) current.linkChars += text.length;
+    },
+    onclosetag() {
+      if (stack.pop()?.block) flush();
+    },
+  }).end(new TextDecoder().decode(bytes.subarray(0, MAX_PAGE_BYTES)));
   flush();
 
   const tiers = [

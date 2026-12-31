@@ -10,6 +10,7 @@ test "$(stat -c %a "$secrets")" = 600
 for key in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET CLOUDFLARE_ACCOUNT_ID WORKERS_AI_TOKEN; do
   grep -q "^$key=." "$secrets" || { echo "Missing $key" >&2; exit 1; }
 done
+grep -Eq '^CLOUDFLARE_ACCOUNT_ID=[a-f0-9]{32}$' "$secrets" || { echo "Invalid CLOUDFLARE_ACCOUNT_ID" >&2; exit 1; }
 revision=$(git rev-parse --verify HEAD)
 image="ghcr.io/chandra179/aster:$revision"
 auth="$HOME/.config/containers/auth.json"

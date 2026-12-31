@@ -797,7 +797,10 @@ describe('page script', { skip }, () => {
   });
 
   it('keeps the personal filter when a feed request fails on reload', async () => {
-    const { page, context, problems } = await open('/', { signedIn: true });
+    // Chromium reports the deliberately failed feed request as a console error.
+    const { page, context, problems } = await open('/', { signedIn: true }, [
+      /^console error: Failed to load resource: the server responded with a status of 503\b/,
+    ]);
     const source = 'Personal Blog';
     const path = '/?category=My+feeds&source=Personal+Blog';
     let available = false;
