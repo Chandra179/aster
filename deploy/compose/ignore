@@ -1,0 +1,10 @@
+**
+!web/
+!server/
+!go.mod
+!go.sum
+!migrations/
+!deploy/compose/entrypoint
+**/node_modules
+**/dist
+**/.env*

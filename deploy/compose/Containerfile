@@ -1,0 +1,23 @@
+FROM docker.io/library/node:24-bookworm-slim AS web
+WORKDIR /web
+COPY web/package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN npm run build
+
+FROM docker.io/library/golang:1.27.1-bookworm AS go
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY server/ server/
+RUN CGO_ENABLED=0 go build -trimpath -o /out/ ./server/cmd/...
+
+FROM docker.io/library/debian:bookworm-slim
+WORKDIR /app
+COPY --from=go /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=go /out/ ./
+COPY --from=web /web/dist/ web/dist/
+COPY migrations/ migrations/
+COPY deploy/compose/entrypoint ./
+USER 65532:65532
+ENTRYPOINT ["/app/entrypoint"]

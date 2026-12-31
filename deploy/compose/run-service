@@ -1,0 +1,40 @@
+#!/usr/bin/python3
+"""Fetch only this unit's settings and send them to the container over stdin."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+role = sys.argv[1]
+folders = {"api": ["shared", "api"], "scheduler": ["shared", "scheduler"],
+           "migrator": ["migrator"]}[role]
+secret = subprocess.check_output(["systemd-creds", "decrypt", "--user", "--name=infisical",
+    str(Path.home() / ".config/aster" / (role + ".cred")), "-"], text=True).strip()
+settings = {}
+for folder in folders:
+    command = [str(Path.home() / ".local/bin/infisical"), "export", "--silent",
+               "--env=prod", "--path=/" + folder, "--format=json"]
+    data = subprocess.check_output(command, timeout=40, env={
+        **os.environ, "INFISICAL_TOKEN": secret,
+        "INFISICAL_DISABLE_UPDATE_CHECK": "true", "INFISICAL_DISABLE_TELEMETRY": "true"})
+    for item in json.loads(data) or []:
+        settings[item["key"]] = item["value"]
+required = {"migrator": ["DATABASE_DIRECT_URL"], "scheduler": ["DATABASE_URL"],
+            "api": ["DATABASE_URL", "LISTEN_ADDR", "PUBLIC_URL"]}[role]
+if not all(settings.get(k) for k in required):
+    sys.exit("Missing required Infisical settings")
+if ("DATABASE_DIRECT_URL" in settings) != (role == "migrator"):
+    sys.exit("Unexpected database scope")
+if "--check" in sys.argv:
+    print(role, sorted(settings))
+    sys.exit()
+args = ["podman", "run", "--rm", "--pull=never", "--interactive",
+        "--name=aster-" + role, "--read-only", "--cap-drop=ALL",
+        "--security-opt=no-new-privileges", "--tmpfs=/tmp:rw,nosuid,nodev,size=64m",
+        "--memory=" + ("640m" if role == "scheduler" else "320m")]
+if role == "api":
+    args += ["-p", "127.0.0.1:8500:8080"]
+args += ["localhost/aster:latest", role]
+payload = b"".join((k + "=" + v).encode() + b"\0" for k, v in settings.items())
+sys.exit(subprocess.run(args, input=payload).returncode)

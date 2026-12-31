@@ -1,0 +1,14 @@
+[Unit]
+Description=Aster %i
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/lib/aster/run-service %i
+ExecStop=-/usr/bin/podman stop --ignore --time 25 aster-%i
+TimeoutStartSec=420
+TimeoutStopSec=45
+Restart=always
+RestartSec=20
+
+[Install]
+WantedBy=default.target

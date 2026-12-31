@@ -1,0 +1,14 @@
+#!/bin/bash
+# Receive a NUL-delimited allowlist once, outside Podman's stored config.
+set -eu
+while IFS= read -r -d '' pair; do
+  case "$pair" in
+    DATABASE_URL=*|DATABASE_DIRECT_URL=*|LISTEN_ADDR=*|PUBLIC_URL=*|GOOGLE_CLIENT_ID=*|GOOGLE_CLIENT_SECRET=*|OPEN_LIBRARY_EMAIL=*|JOB_SOURCES=*|JOOBLE_API_KEY=*|OPENWEBNINJA_API_KEY=*) export "$pair" ;;
+    *) exit 64 ;;
+  esac
+done
+case "$1" in
+  api|scheduler) exec "/app/$1" ;;
+  migrator) exec /app/migrate ;;
+  *) exit 64 ;;
+esac

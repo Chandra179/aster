@@ -1,6 +1,6 @@
 # Aster remaining work
 
-The unified reader currently runs with sample data. See [the architecture](docs/architecture.md) for implemented behavior and [the README](README.md) for local commands. Keep automated coverage to colocated unit tests. Live checks below are manual rollout tasks.
+The local demo uses sample data. Production uses a dedicated Neon database. See [the architecture](docs/architecture.md) for implemented behavior and [the README](README.md) for local commands. Keep automated coverage to colocated unit tests. Live checks below are manual rollout tasks.
 
 ## Wave 3 follow-up • feature parity and UX
 
@@ -18,14 +18,18 @@ The unified reader currently runs with sample data. See [the architecture](docs/
 
 ## Wave 4 • production preparation
 
-- [ ] In Full, provision a dedicated Aster Neon PostgreSQL project with independent Terraform state. Set up separate runtime and migration permissions, including temporary catalog tables. Start fresh and leave original data untouched.
-- [ ] Create the Aster Infisical project with production only. Scope API, collector and migrator identities separately. Verify unattended authentication after reboot and secret rotation without persistent VPS environment files.
-- [ ] Configure pooled DATABASE_URL, direct DATABASE_DIRECT_URL, PUBLIC_URL, Google OAuth credentials and required provider settings through Infisical. Register the callback at /auth/callback. Keep credentials out of Git, logs and browser bundles.
-- [ ] Run the migrations on the fresh project and verify grants, schema ownership, rerun behavior and recovery. Measure Neon storage, compute, transfer and refresh costs against the free tier before increasing collection frequency.
+- [x] In Full, provision a dedicated Aster Neon PostgreSQL project with independent Terraform state. Set up separate runtime and migration permissions, including temporary catalog tables. Start fresh and leave original data untouched.
+- [x] Create the Aster Infisical project with production only. Scope API, collector and migrator identities separately.
+- [ ] Renew encrypted service credentials before 31 March 2027 (initial 90-day expiry). Verify unattended authentication after reboot and secret rotation without persistent VPS environment files.
+- [x] Configure pooled DATABASE_URL, direct DATABASE_DIRECT_URL, PUBLIC_URL and Google OAuth credentials through Infisical.
+- [ ] Add JOOBLE_API_KEY and OPENWEBNINJA_API_KEY when available. Verify the callback at /auth/callback. Keep credentials out of Git, logs and browser bundles.
+- [ ] Verify migration recovery and ownership after the initial five migrations. Measure Neon storage, compute, transfer and refresh costs against the free tier before increasing collection frequency.
 - [ ] Check real Google login, logout, session expiry, optional guest import, concurrent edits and separation of two accounts. Verify private subscriptions never appear in public discovery.
-- [ ] Check live RSS, Bluesky access, job providers and catalog imports. Confirm rate limits, provider quotas, backoff, partial outages, cleanup and cold-start behavior. Disable demo mode for production.
-- [ ] Build the Go and React image, API and scheduler services, migration step and release workflow. The current CI runs checks only. Restore deployment through Full's restricted runner, rootless Podman, Caddy and Cloudflare Tunnel. Confirm the active host configuration before cutover.
-- [ ] Verify readiness, logging, refresh monitoring, backup and restore, reboot and rollback. Confirm the previous apps can remain available until parity is verified. Retire obsolete Worker triggers only after cutover is approved.
+- [x] Deploy the Go API, scheduler and migration unit from the VPS checkout. Confirm public readiness, demo mode off, OAuth enabled and initial ingestion in all four categories.
+- [ ] Investigate partial RSS refreshes, failed swissdevjobs and germantechjobs feeds and empty Gutendex popularity observations. The Gutenberg mirror succeeded. Monitor provider quotas and cleanup.
+- [ ] Publish the release workflow and installer, then verify the complete GitHub Actions to GHCR to Full restricted runner path. The initial release was built directly on the VPS.
+- [ ] Verify logging, monitoring, backup and restore, reboot and rollback. Check legacy Worker triggers separately before retiring any external resources.
+- [ ] Keep Blend automatic deployment paused until its release scripts exclude Paradis and Analysis Chat. Verify only LibreChat and LiteLLM return on rollout.
 
 ## Deferred product work
 

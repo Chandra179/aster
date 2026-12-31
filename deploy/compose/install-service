@@ -1,0 +1,72 @@
+#!/bin/bash
+# Invoked by Full's restricted runner after verifying the checkout.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ $PWD == "$HOME/work/aster" && $EUID != 0 ]]
+rev=$(git rev-parse --verify HEAD)
+image=ghcr.io/chandra179/aster:$rev
+units=$HOME/.config/systemd/user
+lib=$HOME/.local/lib/aster
+for name in api scheduler migrator; do
+    test -s "$HOME/.config/aster/$name.cred"
+done
+auth=$HOME/.config/containers/auth.json
+if [[ -s $auth ]]; then export REGISTRY_AUTH_FILE=$auth; fi
+podman image exists "$image" || timeout 240 podman pull --retry=2 "$image"
+[[ $(podman image inspect --format '{{ index .Labels "org.opencontainers.image.revision" }}' "$image") == "$rev" ]]
+install -d "$units/aster@migrator.service.d" "$lib"
+install -m 700 deploy/compose/run-service "$lib/run-service"
+install -m 644 deploy/compose/aster@.service "$units/"
+install -m 644 deploy/compose/migrator.conf "$units/aster@migrator.service.d/"
+systemctl --user daemon-reload
+for name in api scheduler migrator; do
+    "$lib/run-service" "$name" --check
+done
+previous=$(podman image inspect localhost/aster:latest --format '{{.Id}}' 2>/dev/null || true)
+legacy=false
+if systemctl --user is-active --quiet aster.service; then legacy=true; fi
+rollback() {
+    trap - ERR
+    if [[ -n $previous ]]; then
+        podman tag "$previous" localhost/aster:latest
+        if $legacy; then
+            systemctl --user stop aster@api aster@scheduler
+            systemctl --user start aster.service
+        else
+            systemctl --user restart aster@api aster@scheduler
+        fi
+    else
+        systemctl --user stop aster@api aster@scheduler
+    fi
+    exit 1
+}
+podman tag "$image" localhost/aster:latest
+trap rollback ERR
+systemctl --user start aster@migrator
+if $legacy; then systemctl --user stop aster.service; fi
+systemctl --user restart aster@api
+ready() {
+    for i in {1..60}; do
+        if podman container exists aster-api && curl -fsS --max-time 5 -o /dev/null -H 'Host: aster.chan179.com' http://127.0.0.1:8080/ready 2>/dev/null; then return 0; fi
+        sleep 2
+    done
+    return 1
+}
+ready
+systemctl --user restart aster@scheduler
+started() {
+    for i in {1..60}; do
+        if [[ $(podman inspect --format '{{.State.Running}}' aster-scheduler 2>/dev/null) == true ]]; then return 0; fi
+        sleep 2
+    done
+    return 1
+}
+started
+sleep 5
+podman container exists aster-scheduler
+ready
+systemctl --user enable aster@api aster@scheduler
+if $legacy; then
+    systemctl --user disable aster.service
+    systemctl --user disable --now aster-backup.timer
+fi
