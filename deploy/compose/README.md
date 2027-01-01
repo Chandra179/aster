@@ -7,9 +7,10 @@ back up the local database and apply pending migrations.
 
 ## Image publishing and deployment
 
-Use ~/.config/secrets/aster.env with permissions 0600. See aster.env.example.
-Supply the existing Google OAuth client ID and secret, Cloudflare account ID
-and Workers AI token. Keep the callback at https://aster.chan179.com/auth/callback.
+Store GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Infisical prod /api.
+The launcher uses ~/.config/aster/api.cred (systemd encrypted) and passes only
+OAuth values over stdin. Workers AI is disabled. Neon is untouched.
+Keep the callback at https://aster.chan179.com/auth/callback.
 
 GitHub Actions tests and builds the container, then checks the running image
 with disposable SQLite data. Pushes and manual runs on main publish

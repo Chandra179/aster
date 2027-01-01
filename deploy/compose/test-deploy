@@ -5,19 +5,17 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp" PATH="$tmp/bin:$PATH"
 dest="$tmp/work/aster/deploy/compose"
-mkdir -p "$dest" "$tmp/bin" "$tmp/.config/secrets" "$tmp/.local/share/aster"
-cp install-service check-service aster.service aster-backup.* "$dest/"
+mkdir -p "$dest" "$tmp/bin" "$tmp/.config/aster" "$tmp/.local/share/aster"
+cp run-reader install-service check-service aster.service aster-backup.* "$dest/"
 echo data > "$tmp/.local/share/aster/aster.db"
-for key in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET CLOUDFLARE_ACCOUNT_ID WORKERS_AI_TOKEN; do
-  echo "$key=test"
-done > "$tmp/.config/secrets/aster.env"
-chmod 600 "$tmp/.config/secrets/aster.env"
 echo old > "$tmp/live"
 cat > "$tmp/bin/mock" <<'EOF'
 #!/bin/sh
 echo "${0##*/} $*" >> "$HOME/events"
 case "${0##*/} $*" in
   "id -u") echo 1000 ;;
+  "python3 deploy/compose/run-reader --check") ;;
+  "systemctl --user is-active --quiet aster@api.service") exit 3 ;;
   "git rev-parse"*) echo sha ;;
   "podman image exists"*) test -f "$HOME/cached" ;;
   "podman pull"*) touch "$HOME/cached" ;;

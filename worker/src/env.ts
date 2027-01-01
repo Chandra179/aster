@@ -10,6 +10,7 @@ export interface Env {
   // Optional AI stage for posts the word rules cannot place: the Workers AI binding, and "on" to enable it.
   AI?: Ai;
   AI_CLASSIFY?: string;
+  NEWS_ENABLED?: boolean;
   AI_MODEL?: string;
   // "on" only while measuring topic quality: opens /api/ai-eval (see ai/ai-eval.ts).
   AI_EVAL?: string;

@@ -3,7 +3,6 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { SITE_DESCRIPTION } from '../consts';
 import sources from '../data/sources.json';
 import { newsOutlets, newsSources } from '../lib/news/news-sources.ts';
-import { allowedHosts } from '../lib/sources/summary-hosts.ts';
 import { buildTrustMap } from '../lib/sources/trust.ts';
 
 // Logos and categories come from the build, so they show even before the Worker's stored feed includes them.
@@ -14,7 +13,7 @@ const sourceMeta = Object.fromEntries(
 const allSources = [...sources, ...newsSources];
 const trustMeta = buildTrustMap(allSources);
 const outletMeta = newsOutlets();
-const summaryHosts = allowedHosts(allSources);
+const summaryHosts: string[] = [];
 
 const iconBtn =
   'inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800';
@@ -874,6 +873,7 @@ const tabBtn =
 
   // The button in the story bar and the panel under it, for the picked story (none: both hidden by the bar).
   function renderStory(picked: StoryCard | undefined) {
+    if (!summaryHosts.length) { storyPanelEl.hidden = true; return; }
     if (!picked) {
       storyPanelEl.hidden = true;
       storyPanelEl.replaceChildren();
@@ -1960,7 +1960,7 @@ const tabBtn =
       ?.querySelector('button')?.focus({ preventScroll: true });
     const picked = newsCards.find((c) => c.id === newsStory);
     newsStateBox.hidden = !picked && !selectedTopic;
-    storySum.hidden = !picked;
+    storySum.hidden = true;
     if (selectedTopic && !picked) $('news-state-text').textContent = [selectedTopic.headline, topicLine(selectedTopic), 'Unverified', social?.status].filter(Boolean).join(' · ');
     if (picked) {
       const shown = storyPosts(picked);

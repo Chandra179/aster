@@ -35,7 +35,7 @@ const MAX_RETRY_AFTER_MS = DAY_MS;
 const RETRIES = 1;
 const TITLE_MAX = 300;
 
-export const newsOn = (env: Env): boolean => !!env.DB && aiOn(env);
+export const newsOn = (env: Env): boolean => !!env.DB && (env.NEWS_ENABLED ?? aiOn(env));
 
 interface FeedRow {
   name: string;
@@ -74,7 +74,7 @@ interface NewsRun {
 // vector yet. Never throws: a failed read is recorded against the feed, and the cron simply runs again.
 export async function runNews(env: Env, feeds: NewsSource[], fetcher: NewsFetcher = readFeed, now = new Date()): Promise<NewsRun> {
   const db = env.DB;
-  if (!db || !aiOn(env)) return { added: 0, embedded: 0 };
+  if (!db || !newsOn(env)) return { added: 0, embedded: 0 };
   const run: NewsRun = { added: 0, embedded: 0 };
   try {
     const rows = new Map((await db.prepare('SELECT * FROM news_feeds').all<FeedRow>()).results.map((r) => [r.name, r]));
@@ -89,7 +89,7 @@ export async function runNews(env: Env, feeds: NewsSource[], fetcher: NewsFetche
   } catch (err) {
     console.log(`news failed: ${err instanceof Error ? err.message : String(err)}`);
   }
-  run.embedded = await embedPending(env, db, now.getTime());
+  if (aiOn(env)) run.embedded = await embedPending(env, db, now.getTime());
   return run;
 }
 

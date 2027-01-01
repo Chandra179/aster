@@ -1,0 +1,30 @@
+#!/usr/bin/python3
+"""Pass only OAuth credentials over stdin. Never put them in Podman metadata."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+home = Path.home()
+token = subprocess.check_output([
+    'systemd-creds', 'decrypt', '--user', '--name=infisical',
+    home / '.config/aster/api.cred', '-'], text=True).strip()
+payload = subprocess.check_output([
+    home / '.local/bin/infisical', 'export', '--silent', '--env=prod',
+    '--path=/api', '--format=json'], timeout=40, env={
+        **os.environ, 'INFISICAL_TOKEN': token,
+        'INFISICAL_DISABLE_UPDATE_CHECK': 'true', 'INFISICAL_DISABLE_TELEMETRY': 'true'})
+keys = ('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET')
+oauth = {item['key']: item['value'] for item in json.loads(payload) if item['key'] in keys}
+if not all(oauth.get(k) for k in keys):
+    sys.exit('Missing Aster OAuth credentials in production /api')
+if sys.argv[1:] == ['--check']:
+    sys.exit(0)
+args = ['podman', 'run', '--rm', '--interactive', '--replace', '--pull=never',
+        '--name=aster', '--userns=keep-id:uid=1000,gid=1000', '--user=1000:1000',
+        '--read-only', '--cap-drop=all', '--security-opt=no-new-privileges',
+        '--cpus=0.50', '--memory=512m', '-v', str(home / '.local/share/aster') + ':/data:Z',
+        '-p', '127.0.0.1:8500:8080', 'localhost/aster-reader:latest',
+        'node', '--max-old-space-size=300', '--import=./vps/credentials.mjs', 'vps/server.mjs']
+sys.exit(subprocess.run(args, input=json.dumps(oauth).encode()).returncode)
