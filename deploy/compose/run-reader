@@ -9,17 +9,17 @@ import sys
 home = Path.home()
 token = subprocess.check_output([
     'systemd-creds', 'decrypt', '--user', '--name=infisical',
-    home / '.config/aster/api.cred', '-'], text=True).strip()
+    home / '.config/aster/reader.cred', '-'], text=True).strip()
 payload = subprocess.check_output([
     home / '.local/bin/infisical', 'export', '--silent', '--env=prod',
-    '--path=/api', '--format=json'], timeout=40, env={
+    '--path=/', '--format=json'], timeout=40, env={
         **os.environ, 'INFISICAL_TOKEN': token,
         'INFISICAL_DISABLE_UPDATE_CHECK': 'true', 'INFISICAL_DISABLE_TELEMETRY': 'true'})
 keys = ('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET')
 allowed = (*keys, 'WORKERS_AI_TOKEN', 'CLOUDFLARE_ACCOUNT_ID')
 credentials = {item['key']: item['value'] for item in json.loads(payload) if item['key'] in allowed}
 if not all(credentials.get(k) for k in keys):
-    sys.exit('Missing Aster OAuth credentials in production /api')
+    sys.exit('Missing Aster OAuth credentials in production root')
 if sys.argv[1:] == ['--check']:
     sys.exit(0)
 args = ['podman', 'run', '--rm', '--interactive', '--replace', '--pull=never',

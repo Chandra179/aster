@@ -7,10 +7,10 @@ back up the local database and apply pending migrations.
 
 ## Image publishing and deployment
 
-Store GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Infisical prod /api.
-The launcher uses ~/.config/aster/api.cred (systemd encrypted) and passes only
+Store GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Infisical prod root (/).
+The launcher uses ~/.config/aster/reader.cred (systemd encrypted) and passes only
 OAuth values and optional CLOUDFLARE_ACCOUNT_ID and WORKERS_AI_TOKEN over stdin.
-Without both AI settings the reader still ingests news. Neon is untouched.
+Without both AI settings the reader still ingests news. The retired Neon connection settings stay isolated in the separate aster-neon project.
 Keep the callback at https://aster.chan179.com/auth/callback.
 
 GitHub Actions tests and builds the container, then checks the running image
