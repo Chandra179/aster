@@ -7,7 +7,8 @@ import { CARD_CRON, NEWS_DISCOVERY_CRON, FEED_REFRESH_CRON } from '../worker/src
 import { storage } from './storage.mjs';
 
 const origin = 'https://aster.chan179.com';
-const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = process.env;
+const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, CLOUDFLARE_ACCOUNT_ID, WORKERS_AI_TOKEN } = process.env;
+const enabled = !!WORKERS_AI_TOKEN && /^[a-f0-9]{32}$/.test(CLOUDFLARE_ACCOUNT_ID ?? '');
 if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
   throw Error('Incomplete Aster runtime configuration');
 }
@@ -19,7 +20,23 @@ const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.c
 const limits = new Map();
 const env = {
   DB, FEEDS, SITE_ORIGIN: origin, SITE_URL: origin, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
-  NEWS_ENABLED: true, AI_CLASSIFY: "off", SUMMARY: "off",
+  NEWS_ENABLED: true,
+  ...(enabled ? {
+    AI_CLASSIFY: 'on', SUMMARY: 'on', SUMMARY_MODEL: '@cf/meta/llama-3.2-3b-instruct',
+    SUMMARY_PER_USER_DAY: '20', SUMMARY_SITE_DAY: '200',
+    AI: {
+      async run(model, input) {
+        const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + CLOUDFLARE_ACCOUNT_ID + '/ai/run/' + model, {
+          method: 'POST', headers: { authorization: 'Bearer ' + WORKERS_AI_TOKEN, 'content-type': 'application/json' },
+          body: JSON.stringify(input), signal: AbortSignal.timeout(30000), redirect: 'error',
+        });
+        if (!response.ok) throw Error('AI request failed ' + response.status);
+        const body = await response.json();
+        if (!body.success) throw Error('AI request rejected');
+        return body.result;
+      },
+    },
+  } : {}),
   BLUESKY_LIMIT: {
     async limit({ key }) {
       const count = limits.get(key) ?? 0;

@@ -1,4 +1,5 @@
 ---
+import { allowedHosts } from '../lib/sources/summary-hosts.ts';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { SITE_DESCRIPTION } from '../consts';
 import sources from '../data/sources.json';
@@ -13,7 +14,7 @@ const sourceMeta = Object.fromEntries(
 const allSources = [...sources, ...newsSources];
 const trustMeta = buildTrustMap(allSources);
 const outletMeta = newsOutlets();
-const summaryHosts: string[] = [];
+const summaryHosts = allowedHosts(allSources);
 
 const iconBtn =
   'inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800';
@@ -510,7 +511,7 @@ const tabBtn =
     Object.entries(JSON.parse($('source-meta').textContent ?? '{}')),
   );
   const curatedNames = [...meta.keys()];
-  const summaryHosts: string[] = JSON.parse($('summary-hosts').textContent ?? '[]');
+  let summaryHosts: string[] = [];
   const newsMeta: NewsOutlet[] = JSON.parse($('news-outlets').textContent ?? '[]');
   // Outlets draw their square icon where a tech source draws its glyph (see logoEl): as a one-colour shape, or as it is.
   for (const o of newsMeta) if (o.icon) meta.set(o.outlet, o.iconOriginal ? { icon: o.icon } : { logo: o.icon, color: o.iconColor || undefined });
@@ -1960,7 +1961,7 @@ const tabBtn =
       ?.querySelector('button')?.focus({ preventScroll: true });
     const picked = newsCards.find((c) => c.id === newsStory);
     newsStateBox.hidden = !picked && !selectedTopic;
-    storySum.hidden = true;
+    storySum.hidden = !picked || !summaryHosts.length;
     if (selectedTopic && !picked) $('news-state-text').textContent = [selectedTopic.headline, topicLine(selectedTopic), 'Unverified', social?.status].filter(Boolean).join(' · ');
     if (picked) {
       const shown = storyPosts(picked);
@@ -2687,6 +2688,12 @@ const tabBtn =
       const narrow = params.has('category') || params.has('source') || params.has('sourceId') || !!params.get('q')?.trim();
       await loadReads(narrow);
       void checkNews();
+      void fetchJson<{ binding?: boolean; flag?: boolean }>('/api/ai-status').then(status => {
+        if (status?.binding && status.flag) {
+          summaryHosts = JSON.parse($('summary-hosts').textContent ?? '[]');
+          render();
+        }
+      });
     }
     await startSync();
   }
