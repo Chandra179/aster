@@ -9,7 +9,8 @@ back up the local database and apply pending migrations.
 
 Store GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Infisical prod /api.
 The launcher uses ~/.config/aster/api.cred (systemd encrypted) and passes only
-OAuth values over stdin. Workers AI is disabled. Neon is untouched.
+OAuth values and optional CLOUDFLARE_ACCOUNT_ID and WORKERS_AI_TOKEN over stdin.
+Without both AI settings the reader still ingests news. Neon is untouched.
 Keep the callback at https://aster.chan179.com/auth/callback.
 
 GitHub Actions tests and builds the container, then checks the running image
