@@ -3,13 +3,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 [ "$PWD" = "$HOME/work/aster" ] || { echo "Expected $HOME/work/aster" >&2; exit 1; }
 [ "$(id -u)" != 0 ] || { echo "Run as the deployment user" >&2; exit 1; }
-secrets="$HOME/.config/secrets/aster.env"
 data="$HOME/.local/share/aster"
-test -s "$secrets" || { echo "Missing Aster runtime credentials" >&2; exit 1; }
-test "$(stat -c %a "$secrets")" = 600
-for key in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET CLOUDFLARE_ACCOUNT_ID WORKERS_AI_TOKEN; do
-  grep -q "^$key=." "$secrets" || { echo "Missing $key" >&2; exit 1; }
-done
 revision=$(git rev-parse --verify HEAD)
 image="ghcr.io/chandra179/aster:$revision"
 auth="$HOME/.config/containers/auth.json"
@@ -40,9 +34,10 @@ if [ "$(running_image)" = "$expected true" ] && systemctl --user is-active --qui
   exit 0
 fi
 
+python3 deploy/compose/run-reader --check
 previous=$(podman container inspect --format '{{.Image}}' aster 2>/dev/null || :)
 if [ -n "$previous" ]; then
-  podman tag "$previous" localhost/aster:previous
+  podman tag "$previous" localhost/aster-reader:previous
 fi
 if [ -s "$data/aster.db" ]; then
   python3 deploy/backup.py
@@ -50,24 +45,36 @@ else
   test ! -e "$HOME/.local/share/aster-backups" || { echo "Database missing. Check backups before starting." >&2; exit 1; }
   python3 deploy/initialize.py
 fi
+install -Dm700 deploy/compose/run-reader "$HOME/.local/lib/aster/run-reader"
 install -Dm644 -t "$HOME/.config/systemd/user" deploy/compose/aster.service deploy/compose/aster-backup.*
 systemctl --user daemon-reload
 systemctl --user enable --now aster-backup.timer
 systemctl --user enable aster.service
 
 activate() {
-  podman tag "$1" localhost/aster:latest &&
+  podman tag "$1" localhost/aster-reader:latest &&
   systemctl --user restart aster.service &&
   sh deploy/compose/check-service &&
   [ "$(running_image)" = "$1 true" ]
 }
-if ! activate "$expected"; then
+go_active=false
+if systemctl --user is-active --quiet aster@api.service; then
+  go_active=true
+  systemctl --user stop aster@scheduler.service aster@api.service
+fi
+if ! activate "$expected" || ! check_route; then
+  if "$go_active"; then
+    systemctl --user disable --now aster.service aster-backup.timer
+    systemctl --user start aster@api.service aster@scheduler.service
+    exit 1
+  fi
   if [ -n "$previous" ]; then
     echo "Restoring previous Aster image" >&2
     activate "$previous"
   fi
   exit 1
 fi
-# Caddy and timer failures are independent of the image.
+if "$go_active"; then
+  systemctl --user disable aster@api.service aster@scheduler.service
+fi
 systemctl --user is-active --quiet aster-backup.timer
-check_route

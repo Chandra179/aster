@@ -34,8 +34,7 @@ test('serve existing accounts, sessions, saves, feeds and news after migration',
   ]));
   assert.equal(store.db.prepare('SELECT count(*) n FROM article_state').get().n, 1);
   store.db.close();
-  Object.assign(process.env, { ASTER_DB:path, GOOGLE_CLIENT_ID:'test', GOOGLE_CLIENT_SECRET:'test',
-    CLOUDFLARE_ACCOUNT_ID:'0'.repeat(32), WORKERS_AI_TOKEN:'test' });
+  Object.assign(process.env, { ASTER_DB:path, GOOGLE_CLIENT_ID:'test', GOOGLE_CLIENT_SECRET:'test' });
   const { handle } = await import('./server.mjs');
   for (const url of ['/', '/api/me', '/api/news', '/api/social/stories', '/reads.json', '/auth/login']) {
     const req = Object.assign(Readable.from([]), { url, method:'GET', headers:{ cookie:'__Host-session=test' } });
