@@ -6,13 +6,13 @@ export const MAX_BODY_BYTES = 8 * 1024;
 // 70 words is about 420 characters, and 3 of them need about 320 tokens.
 const MAX_BULLET_CHARS = 450;
 const MAX_REPLY_TOKENS = 400;
-// Sampling for Workers AI's llama-3.2-3b-instruct (its default temperature is 0.6, which is loose for a summary). A low
-// temperature and top_p keep the 3B model on the text. The repetition penalty is mild because a summary has to reuse
+// Sampling for Workers AI's llama-3.1-8b-instruct-fast (its default temperature is 0.6, which is loose for a summary). A low
+// temperature and top_p keep the model on the text. The repetition penalty is mild because a summary has to reuse
 // the article's own names ("GKE", "Agent Compute Engine"); a strong one pushes the model to paraphrase them away.
 const SAMPLING = { temperature: 0.2, top_p: 0.9, repetition_penalty: 1.1 };
 const PER_USER_DAY = 10;
 const SITE_DAY = 300;
-export const DEFAULT_MODEL = '@cf/meta/llama-3.2-3b-instruct';
+export const DEFAULT_MODEL = '@cf/meta/llama-3.1-8b-instruct-fast';
 
 export interface SummaryEnv extends AuthEnv {
   AI?: Ai;
