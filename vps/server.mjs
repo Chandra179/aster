@@ -22,7 +22,7 @@ const env = {
   DB, FEEDS, SITE_ORIGIN: origin, SITE_URL: origin, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
   NEWS_ENABLED: true,
   ...(enabled ? {
-    AI_CLASSIFY: 'on', SUMMARY: 'on', SUMMARY_MODEL: '@cf/meta/llama-3.2-3b-instruct',
+    AI_CLASSIFY: 'on', SUMMARY: 'on', SUMMARY_MODEL: '@cf/meta/llama-3.1-8b-instruct-fast',
     SUMMARY_PER_USER_DAY: '20', SUMMARY_SITE_DAY: '200',
     AI: {
       async run(model, input) {
